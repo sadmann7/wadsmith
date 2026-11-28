@@ -67,6 +67,7 @@ import {
 } from "@/components/ui/segmented-control";
 import { useEditorKeys } from "@/hooks/use-editor-keys";
 import { useIwad } from "@/hooks/use-iwad";
+import { useMapChecks } from "@/hooks/use-map-checks";
 import { usePlusKey } from "@/hooks/use-plus-key";
 import { useVanillaLimits } from "@/hooks/use-vanilla-limits";
 import { actForPerson, agentSession } from "@/lib/editor/agent";
@@ -112,12 +113,7 @@ import {
   thingKinds,
   wallTextures,
 } from "@/lib/map/catalog";
-import {
-  type CheckedIssue,
-  checkMap,
-  fixIssue,
-  issueText,
-} from "@/lib/map/checks";
+import { type CheckedIssue, fixIssue, issueText } from "@/lib/map/checks";
 import {
   addNote,
   addPlayerStarts,
@@ -223,7 +219,6 @@ import { compileMap, type Lump } from "@/lib/wad/compile";
 import {
   type CustomThings,
   customThingsOf,
-  customThingWarnings,
   thingCategory,
   thingLabel,
 } from "@/lib/wad/custom-things";
@@ -650,16 +645,11 @@ export function EditorScreen({
     : thingKinds.filter((kind) => !thingCatalog[kind].doom2);
   const limits = useVanillaLimits(map);
   const limitIssues = limits.issues;
-  // Checking a big map takes longer than a frame, so an edit paints first and
-  // its problems show a moment later.
-  const checkedMap = React.useDeferredValue(map);
+  const mapChecks = useMapChecks(map, context);
+  const checkedMap = mapChecks.map;
   const checks = React.useMemo(
-    () => [
-      ...checkMap(checkedMap, context),
-      ...customThingWarnings(checkedMap, customThings),
-      ...limitIssues,
-    ],
-    [checkedMap, context, customThings, limitIssues],
+    () => [...mapChecks.issues, ...limitIssues],
+    [mapChecks.issues, limitIssues],
   );
   // A join fix reshapes rooms, too slow to redo on every render of a big map.
   const shownChecks = React.useMemo(
