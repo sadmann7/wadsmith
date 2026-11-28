@@ -29,6 +29,7 @@ import {
   signedArea,
   wallKey,
   wallOwners,
+  wallRooms,
   wallStart,
 } from "./geometry";
 import { facingOf, getIsInLineOfFire } from "./line-of-fire";
@@ -1153,6 +1154,7 @@ export function splitWall(
   const vertices = { ...map.vertices };
   const id = findVertexAt(map, at) ?? nextId("v", Object.keys(vertices));
   vertices[id] = at;
+  const rooms = new Set(wallRooms(map, wall));
   const split = (chain: string[], closed: boolean) =>
     chain.flatMap((vertex, index) => {
       if (!closed && index === chain.length - 1) return [vertex];
@@ -1203,13 +1205,7 @@ export function splitWall(
       ...map,
       vertices,
       sectors: map.sectors.map((sector) => {
-        if (
-          !sectorEdges(sector).some(
-            (edge) => wallKey(edge.from, edge.to) === wall,
-          )
-        ) {
-          return sector;
-        }
+        if (!rooms.has(sector)) return sector;
         const painted = sector.wallOverrides?.[wall];
         return {
           ...sector,
@@ -1233,12 +1229,10 @@ export function splitWall(
         };
       }),
       lines: line
-        ? withoutUnset({
-            ...map.lines,
-            [wall]: undefined,
-            [halves[0]]: halfLine(0),
-            [halves[1]]: halfLine(1),
-          })
+        ? replaceLine(map.lines ?? {}, wall, [
+            [halves[0], halfLine(0)],
+            [halves[1], halfLine(1)],
+          ])
         : map.lines,
     },
   };
@@ -1517,6 +1511,29 @@ function looksOf(sector: Sector) {
     ceilingTexture: sector.ceilingTexture,
     wallTexture: sector.wallTexture,
   };
+}
+
+// The same as spreading the lines with the wall unset and the halves set,
+// then dropping what's unset, in one pass over a big map's lines.
+function replaceLine(
+  lines: Record<string, LineSettings | undefined>,
+  wall: string,
+  halves: [string, LineSettings | undefined][],
+) {
+  const next: Record<string, LineSettings> = {};
+  const given = new Map(halves);
+  for (const key of Object.keys(lines)) {
+    const value = given.has(key)
+      ? given.get(key)
+      : key === wall
+        ? undefined
+        : lines[key];
+    if (value !== undefined) next[key] = value;
+  }
+  for (const [key, value] of halves) {
+    if (!(key in lines) && value !== undefined) next[key] = value;
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 function withoutUnset<T extends object>(value: T) {
