@@ -93,6 +93,7 @@ export interface Level {
 
 interface GameViewProps {
   map: GameMap | null;
+  lumps?: Lump[] | null;
   files?: GameFiles | null;
   title: string;
   slot: string;
@@ -116,6 +117,7 @@ interface GameViewProps {
 
 export function GameView({
   map,
+  lumps = null,
   files = null,
   title,
   slot,
@@ -166,6 +168,7 @@ export function GameView({
       <GameSession
         key={`${run}-${screen.resolution}-${screen.widescreen}`}
         map={map}
+        lumps={lumps}
         files={files}
         title={title}
         slot={slot}
@@ -297,6 +300,7 @@ type GameSessionProps = Omit<Level, "map"> & {
 
 function GameSession({
   map,
+  lumps,
   files,
   title,
   slot,
@@ -471,6 +475,7 @@ function GameSession({
                 engineSlot(indexSlot(1), iwad.game),
                 { par, music, sky, intertext },
                 texturesOf(iwad),
+                lumps,
               ));
         client = startGameClient({
           iwad: { game: iwad.game, data: iwad.data },
@@ -619,6 +624,7 @@ function GameSession({
     };
   }, [
     map,
+    lumps,
     files,
     episode,
     screen,

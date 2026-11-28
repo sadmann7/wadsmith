@@ -6,7 +6,7 @@ import { defined } from "@/lib/defined";
 
 import type { BuildCheckRequest, BuildCheckResult } from "./build-worker";
 
-import { buildAndCheck, type EpisodeMap } from "./episode-data";
+import { buildAndCheck, buildMap, type EpisodeMap } from "./episode-data";
 
 type Build = Pick<BuildCheckResult, "problem" | "lumps" | "vanilla">;
 
@@ -24,6 +24,7 @@ interface Result {
 interface Job {
   id: number;
   map: GameMap;
+  vanilla: boolean;
   done: (build: Build) => void;
 }
 
@@ -43,53 +44,6 @@ const noVanilla: CheckedIssue[] = [];
 let results: ReadonlyMap<string, Result> = new Map();
 let snapshot = readChecks(results);
 
-function builderLimit() {
-  return Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
-}
-
-function startBuilder() {
-  const builder: Builder = {
-    worker: new Worker(new URL("./build-worker.ts", import.meta.url), {
-      type: "module",
-    }),
-    job: null,
-  };
-  builder.worker.addEventListener(
-    "message",
-    ({ data }: MessageEvent<BuildCheckResult>) => {
-      if (builder.job?.id !== data.id) return;
-      builder.job.done(data);
-      builder.job = null;
-      runQueue();
-    },
-  );
-  // Without the worker, its map is built on the page instead, a frame later.
-  builder.worker.addEventListener("error", async () => {
-    const { job } = builder;
-    builder.worker.terminate();
-    builders.splice(builders.indexOf(builder), 1);
-    runQueue();
-    if (!job) return;
-    await new Promise((next) => setTimeout(next));
-    job.done(buildAndCheck(job.map));
-  });
-  builders.push(builder);
-  return builder;
-}
-
-function runQueue() {
-  while (queue.length > 0) {
-    const builder =
-      builders.find((item) => !item.job) ??
-      (builders.length < builderLimit() ? startBuilder() : null);
-    if (!builder) return;
-    const job = defined(queue.shift());
-    builder.job = job;
-    const request: BuildCheckRequest = { id: job.id, map: job.map };
-    builder.worker.postMessage(request);
-  }
-}
-
 // Builds a map that isn't saved in an episode yet, like the one being edited,
 // on the same workers. Aborting takes it out of the queue if it hasn't
 // started, and it then resolves with nothing built.
@@ -99,7 +53,7 @@ export function buildInBackground(map: GameMap, signal?: AbortSignal) {
       resolve(buildAndCheck(map));
       return;
     }
-    const job: Job = { id: nextId++, map, done: resolve };
+    const job: Job = { id: nextId++, map, vanilla: true, done: resolve };
     queue.push(job);
     signal?.addEventListener("abort", () => {
       const at = queue.indexOf(job);
@@ -107,6 +61,20 @@ export function buildInBackground(map: GameMap, signal?: AbortSignal) {
       queue.splice(at, 1);
       resolve({ problem: null, lumps: null, vanilla: [] });
     });
+    runQueue();
+  });
+}
+
+// Builds a map about to be played ahead of every other map waiting, without
+// the vanilla checks, which the game doesn't wait for.
+export function buildForPlay(map: GameMap) {
+  return new Promise<Build>((resolve) => {
+    const job: Job = { id: nextId++, map, vanilla: false, done: resolve };
+    if (typeof Worker === "undefined") {
+      resolve(buildOnPage(job));
+      return;
+    }
+    queue.unshift(job);
     runQueue();
   });
 }
@@ -162,6 +130,57 @@ export function subscribeBuildChecks(listener: () => void) {
   };
 }
 
+function runQueue() {
+  while (queue.length > 0) {
+    const builder =
+      builders.find((item) => !item.job) ??
+      (builders.length < builderLimit() ? startBuilder() : null);
+    if (!builder) return;
+    const job = defined(queue.shift());
+    builder.job = job;
+    const request: BuildCheckRequest = {
+      id: job.id,
+      map: job.map,
+      vanilla: job.vanilla,
+    };
+    builder.worker.postMessage(request);
+  }
+}
+
+function builderLimit() {
+  return Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+}
+
+function startBuilder() {
+  const builder: Builder = {
+    worker: new Worker(new URL("./build-worker.ts", import.meta.url), {
+      type: "module",
+    }),
+    job: null,
+  };
+  builder.worker.addEventListener(
+    "message",
+    ({ data }: MessageEvent<BuildCheckResult>) => {
+      if (builder.job?.id !== data.id) return;
+      builder.job.done(data);
+      builder.job = null;
+      runQueue();
+    },
+  );
+  // Without the worker, its map is built on the page instead, a frame later.
+  builder.worker.addEventListener("error", async () => {
+    const { job } = builder;
+    builder.worker.terminate();
+    builders.splice(builders.indexOf(builder), 1);
+    runQueue();
+    if (!job) return;
+    await new Promise((next) => setTimeout(next));
+    job.done(buildOnPage(job));
+  });
+  builders.push(builder);
+  return builder;
+}
+
 function readChecks(from: ReadonlyMap<string, Result>): BuildChecks {
   const build = (entry: EpisodeMap) => {
     const result = from.get(entry.id);
@@ -177,4 +196,10 @@ function readChecks(from: ReadonlyMap<string, Result>): BuildChecks {
 function knownBuild(entry: EpisodeMap) {
   const known = checks.get(entry.id);
   return known?.revision === entry.mapRevision ? known.build : undefined;
+}
+
+function buildOnPage({ map, vanilla }: Job): Build {
+  return vanilla
+    ? buildAndCheck(map)
+    : { ...buildMap(map), vanilla: noVanilla };
 }

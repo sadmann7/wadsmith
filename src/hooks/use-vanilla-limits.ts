@@ -7,20 +7,28 @@ import type {
   VanillaCheckResult,
 } from "@/lib/wad/vanilla-worker";
 
-import { compileLumps } from "@/lib/wad/compile";
+import { compileLumps, type Lump } from "@/lib/wad/compile";
 import { vanillaLimits } from "@/lib/wad/limits";
 
 const settleMs = 1200;
 const none: CheckedIssue[] = [];
 
+export interface MapBuild {
+  map: GameMap;
+  lumps: Lump[] | null;
+  problem: string | null;
+}
+
 export interface VanillaLimits {
   issues: CheckedIssue[];
   pending: boolean;
+  build: MapBuild | null;
 }
 
 interface Found {
   limits: { map: GameMap; issues: CheckedIssue[] } | null;
   views: { map: GameMap; issues: CheckedIssue[] } | null;
+  build?: MapBuild | null;
 }
 
 // Each check gets a fresh worker, so an edit stops a scan that is still
@@ -47,6 +55,7 @@ export function useVanillaLimits(map: GameMap): VanillaLimits {
             limits:
               data.stage === "limits" ? result : (current?.limits ?? null),
             views: data.stage === "views" ? result : (current?.views ?? null),
+            build: data.build ? { map, ...data.build } : current?.build,
           }));
           if (data.stage === "views") worker?.terminate();
         },
@@ -84,6 +93,7 @@ export function useVanillaLimits(map: GameMap): VanillaLimits {
     [found],
   );
   return {
+    build: vanilla ? (found?.build ?? null) : null,
     issues: vanilla ? issues : none,
     pending:
       vanilla && (found?.limits?.map !== map || found.views?.map !== map),
