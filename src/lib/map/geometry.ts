@@ -408,6 +408,12 @@ export function containerOf(map: GameMap, sector: Sector) {
   return sectorContainers(map).get(sector.id) ?? null;
 }
 
+// The rooms that draw a wall, as a side of their outline, a pillar or a line
+// inside them.
+export function wallRooms(map: GameMap, wall: string): Sector[] {
+  return sectorWalls(map.sectors).owners.get(wall) ?? noRooms;
+}
+
 // The rooms on each side of a wall. A room drawn inside another opens onto
 // it through every wall no other room shares, unless the wall is kept solid,
 // and covers the side of any pillar it is drawn against.
@@ -588,6 +594,7 @@ function rayDistance(from: Point, way: Point, a: Point, b: Point) {
   return along > 0 && across >= 0 && across <= 1 ? along : Infinity;
 }
 
+const noRooms: Sector[] = [];
 const wallCache = new WeakMap<
   Sector[],
   { owners: Map<string, Sector[]>; pillarSides: Set<string> }

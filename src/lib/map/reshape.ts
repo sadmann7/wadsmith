@@ -14,6 +14,7 @@ import {
   splitWall,
 } from "./edit";
 import {
+  boxOf,
   containerOf,
   cross,
   loopEdges,
@@ -28,6 +29,7 @@ import {
   signedArea,
   wallKey,
   wallOwners,
+  wallRooms,
   wallStart,
 } from "./geometry";
 import { crossing, getIsWithin, joinWalls } from "./join";
@@ -450,30 +452,45 @@ export function joinCornersToWalls(map: GameMap, ids: string[]): GameMap {
   let next = map;
   let walls = allWalls(next);
   const moved = new Set(ids);
+  // Only a wall around the moved corners can take one of them.
+  const reach = boxOf(
+    ids.flatMap((id) => (map.vertices[id] ? [map.vertices[id]] : [])),
+  );
+  const wallsNear = () =>
+    [...walls].filter(([, { from, to }]) => {
+      const a = next.vertices[from];
+      const b = next.vertices[to];
+      return (
+        a &&
+        b &&
+        Math.min(a.x, b.x) <= reach.right &&
+        Math.max(a.x, b.x) >= reach.left &&
+        Math.min(a.y, b.y) <= reach.bottom &&
+        Math.max(a.y, b.y) >= reach.top
+      );
+    });
+  let near = wallsNear();
   // Puts a corner into a wall, unless a room along the wall already runs
   // through that corner, which would visit it twice.
   const place = (corner: string, wall: string) => {
     const point = next.vertices[corner];
-    const alongside = next.sectors.some(
-      (sector) =>
-        sectorEdges(sector).some(
-          (edge) => wallKey(edge.from, edge.to) === wall,
-        ) &&
-        [...sectorLoops(sector), ...(sector.details ?? [])].some((loop) =>
-          loop.includes(corner),
-        ),
+    const alongside = wallRooms(next, wall).some((sector) =>
+      [...sectorLoops(sector), ...(sector.details ?? [])].some((loop) =>
+        loop.includes(corner),
+      ),
     );
     if (alongside) return false;
     const split = splitWall(next, wall, point, 1, true);
     if (!split || split.id !== corner) return false;
     next = split.map;
     walls = allWalls(next);
+    near = wallsNear();
     return true;
   };
   for (const id of ids) {
     const point = next.vertices[id];
     if (!point) continue;
-    for (const [key, { from, to }] of walls) {
+    for (const [key, { from, to }] of near) {
       if (from === id || to === id) continue;
       if (
         getIsWithin(next.vertices[from], next.vertices[to], point) &&
