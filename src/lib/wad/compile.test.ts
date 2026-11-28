@@ -132,6 +132,13 @@ const openLine = { twoSided: true, doorBehind: false };
 const doorLine = { twoSided: true, doorBehind: true };
 
 describe("compileMap", () => {
+  it("packs a map built ahead of time the same as one built now", () => {
+    const level = { music: "D_RUNNIN", intertext: "On to the next." };
+    expect(
+      compileMap(arenaMap, "MAP07", level, undefined, compileLumps(arenaMap)),
+    ).toEqual(compileMap(arenaMap, "MAP07", level));
+  });
+
   it("writes a patch WAD with every map lump in engine order", () => {
     const wad = compileMap(testMap);
     const view = new DataView(wad.buffer);

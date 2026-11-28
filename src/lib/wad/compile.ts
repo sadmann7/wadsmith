@@ -427,14 +427,16 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
 }
 
 // With a texture source, the WAD also carries the textures and flats the map
-// uses that the game doesn't have.
+// uses that the game doesn't have. Lumps built ahead of time for the map skip
+// building it again.
 export function compileMap(
   map: GameMap,
   slot = mapLumpName,
   level: Omit<EpisodeLevel, "slot" | "map" | "lumps"> = {},
   textures?: TextureSource,
+  built?: Lump[] | null,
 ) {
-  const lumps = compileLumps(map, slot);
+  const lumps = built ? withSlot(built, slot) : compileLumps(map, slot);
   return packWad([
     ...lumps,
     ...customLumps(lumps, [level], textures),
@@ -452,9 +454,7 @@ export function compileEpisode(
   textures?: TextureSource,
 ) {
   const lumps = maps.flatMap(({ slot, map, lumps: built }) =>
-    built
-      ? [{ name: slot, data: new Uint8Array() }, ...built.slice(1)]
-      : compileLumps(map, slot),
+    built ? withSlot(built, slot) : compileLumps(map, slot),
   );
   return packWad([
     ...lumps,
@@ -466,6 +466,10 @@ export function compileEpisode(
     ...umapinfoLump(maps, game),
     complevelLump(maps.map(({ map }) => map)),
   ]);
+}
+
+function withSlot(lumps: Lump[], slot: string): Lump[] {
+  return [{ name: slot, data: new Uint8Array() }, ...lumps.slice(1)];
 }
 
 function customLumps(

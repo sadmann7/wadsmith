@@ -2,11 +2,12 @@ import type { CheckedIssue } from "@/lib/map/checks";
 import type { GameMap } from "@/lib/map/types";
 import type { Lump } from "@/lib/wad/compile";
 
-import { buildAndCheck } from "./episode-data";
+import { buildAndCheck, buildMap } from "./episode-data";
 
 interface BuildCheckRequest {
   id: number;
   map: GameMap;
+  vanilla: boolean;
 }
 interface BuildCheckResult {
   id: number;
@@ -22,7 +23,9 @@ scope.addEventListener(
   ({ data }: MessageEvent<BuildCheckRequest>) => {
     const result: BuildCheckResult = {
       id: data.id,
-      ...buildAndCheck(data.map),
+      ...(data.vanilla
+        ? buildAndCheck(data.map)
+        : { ...buildMap(data.map), vanilla: [] }),
     };
     scope.postMessage(
       result,

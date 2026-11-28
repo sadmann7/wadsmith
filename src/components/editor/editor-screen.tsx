@@ -104,6 +104,7 @@ import {
 import { type EditorShortcut, editorShortcuts } from "@/lib/editor/shortcuts";
 import { defaultGame, defaultSky, engineSlot } from "@/lib/engine/game";
 import { texturesOf } from "@/lib/engine/iwad";
+import { buildForPlay } from "@/lib/episodes/build-checks";
 import {
   floorTextures,
   getIsPlayerStart,
@@ -218,7 +219,7 @@ import {
   type SceneRendererKind,
 } from "@/lib/preview/scene-renderer";
 import { createFlatAssets, readWadAssets } from "@/lib/wad/assets";
-import { compileMap } from "@/lib/wad/compile";
+import { compileMap, type Lump } from "@/lib/wad/compile";
 import {
   type CustomThings,
   customThingsOf,
@@ -395,6 +396,7 @@ interface AppProps {
 
 interface PlayedGame {
   map: GameMap;
+  lumps?: Lump[] | null;
   coop: HostedGame | null;
   // Started where the 3D camera stood and not at the player start.
   fromCamera?: boolean;
@@ -1819,15 +1821,31 @@ export function EditorScreen({
     }
   }, [map, menu, menuTarget]);
 
-  const buildProblem = () => {
-    try {
-      compileMap(map);
-      setFileError(null);
-      return false;
-    } catch (error) {
-      setFileError(`Couldn't build the map. ${(error as Error).message}`);
-      return true;
+  const starting = React.useRef(false);
+  const shownMap = React.useRef<GameMap | null>(map);
+  React.useEffect(() => {
+    shownMap.current = map;
+    return () => {
+      shownMap.current = null;
+    };
+  }, [map]);
+  // Building a big map's nodes takes longer than a frame, so a game starts
+  // from the build the vanilla check already made, or builds off the page. A
+  // build that lands after the map was edited or left starts nothing.
+  const buildToPlay = async (played: GameMap) => {
+    if (starting.current) return null;
+    starting.current = true;
+    const pressed = map;
+    const built =
+      limits.build?.map === played ? limits.build : await buildForPlay(played);
+    starting.current = false;
+    if (shownMap.current !== pressed) return null;
+    if (built.problem !== null) {
+      setFileError(`Couldn't build the map. ${built.problem}`);
+      return null;
     }
+    setFileError(null);
+    return built;
   };
 
   const lineCount = wallOwners(map).size;
@@ -1985,9 +2003,12 @@ export function EditorScreen({
                 : "Click a room, line or thing on the map";
 
   const play = () => {
-    if (canPlay && !buildProblem()) {
-      setGame({ map, coop: null });
-      onPlayingChange(true, false);
+    if (canPlay) {
+      void buildToPlay(map).then((built) => {
+        if (!built) return;
+        setGame({ map, lumps: built.lumps, coop: null });
+        onPlayingChange(true, false);
+      });
     }
     dismissWelcome();
   };
@@ -2002,13 +2023,18 @@ export function EditorScreen({
       );
       return;
     }
-    if (!canPlay || buildProblem()) return;
-    setGame({
-      map: withPlayerStart(map, spot, angle),
-      coop: null,
-      fromCamera: true,
+    if (!canPlay) return;
+    const played = withPlayerStart(map, spot, angle);
+    void buildToPlay(played).then((built) => {
+      if (!built) return;
+      setGame({
+        map: played,
+        lumps: built.lumps,
+        coop: null,
+        fromCamera: true,
+      });
+      onPlayingChange(true, false);
     });
-    onPlayingChange(true, false);
   };
 
   useShortcut(shortcutKeys.play, play, shortcut("play"));
@@ -2030,7 +2056,10 @@ export function EditorScreen({
   const canPlayCoop = canPlay;
 
   const openCoop = () => {
-    if (canPlayCoop && !buildProblem()) setCoopLobby(true);
+    if (!canPlayCoop) return;
+    void buildToPlay(map).then((built) => {
+      if (built) setCoopLobby(true);
+    });
   };
 
   const editPlayedSpot = ({ angle, ...point }: PlayerSpot) => {
@@ -3695,6 +3724,7 @@ export function EditorScreen({
         <GameView
           coop={game.coop?.session ?? null}
           map={game.map}
+          lumps={game.lumps}
           title={mapName}
           slot={slot}
           par={par}
