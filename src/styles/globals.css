@@ -1122,6 +1122,18 @@
     background: var(--color-foreground);
   }
 
+  .map-camera[hidden] {
+    display: none;
+  }
+
+  .map-camera[data-look="faint"]:not(:hover, :focus-visible) {
+    opacity: 0.4;
+  }
+
+  .map-camera[data-look="faint"] .map-camera-cone {
+    display: none;
+  }
+
   .map-camera-cone {
     position: absolute;
     top: 50%;

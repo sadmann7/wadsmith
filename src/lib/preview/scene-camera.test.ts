@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GameMap, Thing } from "@/lib/map/types";
 
@@ -68,6 +68,79 @@ describe("SceneCamera", () => {
     camera.keep(theirs);
     camera.sync(theirs);
     expect(camera.position).toMatchObject({ x: 600, y: 600 });
+  });
+});
+
+describe("gliding", () => {
+  let frames: FrameRequestCallback[] = [];
+  const runFrame = (at: number) => {
+    const due = frames;
+    frames = [];
+    for (const frame of due) frame(at);
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    frames = [];
+  });
+
+  function stubFrames() {
+    vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => {
+      frames.push(frame);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      frames = [];
+    });
+    vi.spyOn(performance, "now").mockReturnValue(0);
+  }
+
+  it("goes there at once without time to glide", () => {
+    const camera = new SceneCamera(hall);
+    camera.glideTo({ x: 32, y: 256, angle: 90 }, 0);
+    expect(camera.position).toMatchObject({ x: 32, y: 256, angle: 90 });
+    expect(camera.isGliding).toBe(false);
+  });
+
+  it("passes partway along, then lands where it was sent", () => {
+    stubFrames();
+    const camera = new SceneCamera(hall);
+    const { x, y } = camera.position;
+    const seen: boolean[] = [];
+    camera.subscribe(() => seen.push(camera.isGliding));
+    camera.glideTo({ x: x + 100, y, angle: 0 }, 100);
+    runFrame(50);
+    expect(camera.position.x).toBeGreaterThan(x);
+    expect(camera.position.x).toBeLessThan(x + 100);
+    runFrame(100);
+    expect(camera.position).toMatchObject({ x: x + 100, y });
+    expect(seen).toEqual([true, true]);
+    expect(camera.isGliding).toBe(false);
+  });
+
+  it("crosses the space between rooms without going back to the start", () => {
+    stubFrames();
+    const camera = new SceneCamera(hall);
+    camera.glideTo({ x: 32, y: 256, angle: 0 }, 0);
+    camera.glideTo({ x: 480, y: 256, angle: 0 }, 100);
+    runFrame(50);
+    camera.sync(hall);
+    expect(camera.position.x).toBeGreaterThan(64);
+    expect(camera.position.x).toBeLessThan(448);
+    runFrame(100);
+    expect(camera.position).toMatchObject({ x: 480, y: 256 });
+  });
+
+  it("stops when the camera is moved by hand", () => {
+    stubFrames();
+    const camera = new SceneCamera(hall);
+    camera.glideTo({ ...camera.position, x: camera.position.x + 100 }, 100);
+    runFrame(50);
+    camera.moveTo(hall, { x: 32, y: 256 });
+    runFrame(100);
+    expect(camera.position).toMatchObject({ x: 32, y: 256 });
+    expect(camera.isGliding).toBe(false);
   });
 });
 

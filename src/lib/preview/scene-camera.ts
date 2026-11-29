@@ -2,6 +2,7 @@ import type { GameMap, Point } from "@/lib/map/types";
 
 import { clearView, sectorAt } from "@/lib/map/geometry";
 
+import { cameraBetween, easeOut } from "./glide";
 import { type Camera, startCamera } from "./render";
 
 export class SceneCamera {
@@ -9,6 +10,8 @@ export class SceneCamera {
   private current: Camera;
   private start: Camera;
   private readonly listeners = new Set<() => void>();
+  private frame: number | null = null;
+  private gliding = false;
 
   constructor(map: GameMap) {
     this.current = startCamera(map);
@@ -20,6 +23,40 @@ export class SceneCamera {
   }
 
   set position(next: Camera) {
+    this.stopGlide();
+    this.place(next);
+  }
+
+  get isGliding() {
+    return this.gliding;
+  }
+
+  glideTo(to: Camera, ms: number) {
+    this.stopGlide();
+    this.walked = true;
+    if (ms <= 0 || typeof requestAnimationFrame !== "function") {
+      this.position = to;
+      return;
+    }
+    const from = this.current;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      this.place(cameraBetween(from, to, easeOut(t)));
+      if (t < 1) this.frame = requestAnimationFrame(step);
+      else this.stopGlide();
+    };
+    this.gliding = true;
+    this.frame = requestAnimationFrame(step);
+  }
+
+  stopGlide() {
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.frame = null;
+    this.gliding = false;
+  }
+
+  private place(next: Camera) {
     const { x, y, angle, pitch, lift } = this.current;
     if (
       next.x === x &&
@@ -45,6 +82,7 @@ export class SceneCamera {
   // it when an edit here moves it. A drag in progress can leave it outside a
   // room for a moment, so it only resets on committed maps.
   sync(map: GameMap, isDraft = false) {
+    if (this.gliding) return;
     const inRoom = isDraft || sectorAt(map, this.current) !== undefined;
     if (this.walked && inRoom) return;
     const start = startCamera(map);
@@ -84,14 +122,20 @@ export class SceneCamera {
   }
 
   lookAt(map: GameMap, from: Point, target: Point | null) {
+    const view = this.viewFrom(map, from, target);
+    if (!view) return false;
+    this.walked = true;
+    this.position = view;
+    return true;
+  }
+
+  viewFrom(map: GameMap, from: Point, target: Point | null): Camera | null {
     const sector = sectorAt(map, from);
-    if (!sector || sector.door) return false;
+    if (!sector || sector.door) return null;
     const angle = target
       ? (Math.atan2(from.y - target.y, target.x - from.x) * 180) / Math.PI
       : clearView(map, sector, from);
-    this.walked = true;
-    this.position = { ...this.current, ...from, angle };
-    return true;
+    return { ...this.current, ...from, angle };
   }
 }
 
