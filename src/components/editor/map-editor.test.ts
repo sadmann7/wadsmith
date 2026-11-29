@@ -754,6 +754,113 @@ describe("map editor drags during a co-op edit", () => {
   });
 });
 
+describe("map editor drags of what someone else moves", () => {
+  it("drop a corner where it's let go, not by the other move as well", () => {
+    let result = null as GameMap | null;
+    let draft = null as GameMap | null;
+    const options = {
+      id,
+      onMapChange: (next: GameMap) => {
+        result = next;
+      },
+      onDraftMapChange: (next: GameMap | null) => {
+        draft = next;
+      },
+    };
+    const instance = mapEditor({ ...options, map: testMap });
+    const { store } = instance.part("handle", { value: "v15" });
+    const surface = dragSurface(true);
+    instance.api.move.pointerdown(pointer(0, 0), "v15", surface.el);
+    surface.move(8, -8);
+    surface.move(16, -16);
+    instance.setOptions({ ...options, map: moved(testMap, "v15", -16) });
+    expect(store.get().positions.v15).toEqual(testMap.vertices.v15);
+    expect(defined(draft).vertices.v15).toEqual({ x: 176, y: -16 });
+    surface.move(32, -32);
+    surface.release(32, -32);
+    expect(defined(result).vertices.v15).toEqual({ x: 192, y: -32 });
+  });
+
+  it("drop a room and its things where they're let go", () => {
+    let result = null as GameMap | null;
+    const options = {
+      id,
+      onMapChange: (next: GameMap) => {
+        result = next;
+      },
+    };
+    const instance = mapEditor({ ...options, map: testMap });
+    const surface = rootSurface(instance);
+    instance.api.pointerdown(pointer(440, 140));
+    surface.move(440, 172);
+    const shotgun = defined(
+      testMap.things.find((thing) => thing.id === "shotgun-1"),
+    );
+    const edited = {
+      ...moved(testMap, "v13", -16),
+      things: testMap.things.map((thing) =>
+        thing === shotgun ? { ...thing, x: thing.x + 32 } : thing,
+      ),
+    };
+    instance.setOptions({ ...options, map: edited });
+    surface.move(440, 204);
+    surface.release(440, 204);
+    expect(defined(result).vertices.v13).toEqual({ x: 496, y: 160 });
+    expect(
+      defined(result).things.find((thing) => thing.id === "shotgun-1"),
+    ).toMatchObject({ x: 448, y: 224 });
+  });
+
+  it("drop a thing where it's let go", () => {
+    let result = null as GameMap | null;
+    const options = {
+      id,
+      onMapChange: (next: GameMap) => {
+        result = next;
+      },
+    };
+    const instance = mapEditor({ ...options, map: testMap });
+    const surface = dragSurface();
+    instance.api.move.pointerdown(pointer(0, 0), "thing:imp-1", surface.el);
+    surface.move(16, 0);
+    instance.setOptions({
+      ...options,
+      map: {
+        ...testMap,
+        things: testMap.things.map((thing) =>
+          thing.id === "imp-1" ? { ...thing, y: thing.y + 64 } : thing,
+        ),
+      },
+    });
+    surface.move(32, 0);
+    surface.release(32, 0);
+    expect(
+      defined(result).things.find((thing) => thing.id === "imp-1"),
+    ).toMatchObject({ x: 864, y: 64 });
+  });
+
+  it("show the other move once a drag of the same corner is let go unmoved", async () => {
+    let changes = 0;
+    const options = {
+      id,
+      onMapChange: () => {
+        changes += 1;
+      },
+    };
+    const instance = mapEditor({ ...options, map: testMap });
+    const { store } = instance.part("handle", { value: "v15" });
+    const surface = dragSurface();
+    instance.api.move.pointerdown(pointer(0, 0), "v15", surface.el);
+    surface.move(16, 0);
+    instance.setOptions({ ...options, map: moved(testMap, "v15", 32) });
+    surface.move(0, 0);
+    surface.release(0, 0);
+    await Promise.resolve();
+    expect(changes).toBe(0);
+    expect(store.get().positions.v15).toEqual({ x: 192, y: 0 });
+  });
+});
+
 describe("map editor drags from inside a room", () => {
   it("move a room with what stands in it in every mode but things", () => {
     for (const editMode of ["vertices", "lines", "sectors"] as const) {
