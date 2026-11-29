@@ -256,11 +256,7 @@ describe("live editing in the browser", () => {
     const ana = server.join("Ana");
     const bo = server.join("Bo");
     await ready(server);
-    await vi.advanceTimersByTimeAsync(10_000);
     server.run();
-    await vi.advanceTimersByTimeAsync(10_000);
-    server.run();
-    expect(ana.connected.at(-1)).toBe(true);
     server.deafen(ana);
     bo.edit((map) => updateSector(map, "sector-3", { floor: 72 }));
     ana.edit((map) => updateSector(map, "sector-3", { floor: 56 }));

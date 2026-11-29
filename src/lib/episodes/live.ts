@@ -224,6 +224,7 @@ export function openLiveMap({
         }
         showPeers();
         welcomed = true;
+        post({ type: "ping" });
         events.onConnected(true);
         replay();
         // Edits not confirmed before a drop go again. The server skips any
