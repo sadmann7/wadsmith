@@ -6,10 +6,10 @@ import { doomKeys, keysByCode } from "./runtime";
 describe("held game keys", () => {
   it("holds a key until every source lets go", () => {
     const keys = new HeldKeys();
-    expect(keys.press("Space", doomKeys.fire)).toBe(true);
+    expect(keys.press("KeyF", doomKeys.fire)).toBe(true);
     expect(keys.press("mouse", doomKeys.fire)).toBe(false);
     expect(keys.release("mouse")).toBeNull();
-    expect(keys.release("Space")).toBe(doomKeys.fire);
+    expect(keys.release("KeyF")).toBe(doomKeys.fire);
   });
 
   it("ignores repeats and releases it never saw", () => {
@@ -24,7 +24,7 @@ describe("held game keys", () => {
     const keys = new HeldKeys();
     keys.press("KeyW", doomKeys.up);
     keys.press("ArrowUp", doomKeys.up);
-    keys.press("Space", doomKeys.fire);
+    keys.press("KeyF", doomKeys.fire);
     expect(keys.keys()).toEqual([doomKeys.up, doomKeys.fire]);
   });
 
@@ -41,7 +41,8 @@ describe("held game keys", () => {
     ["KeyW", "ArrowUp"],
     ["KeyS", "ArrowDown"],
     ["ControlLeft", "ControlRight"],
-    ["ControlLeft", "Space"],
+    ["ControlLeft", "KeyF"],
+    ["KeyE", "Space"],
     ["ShiftLeft", "ShiftRight"],
   ])("keeps %s and %s on one game key", (first, second) => {
     expect(keysByCode[first]).toBe(keysByCode[second]);
