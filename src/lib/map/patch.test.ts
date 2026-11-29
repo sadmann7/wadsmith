@@ -278,6 +278,49 @@ describe("map patches", () => {
     });
   });
 
+  it("skips a whole record someone else changed, and nothing already done", () => {
+    const action = { kind: "door-raise", trigger: "door", repeat: true };
+    const line = (value: object) => ({
+      ...testMap,
+      lines: { "v1|v6": { action: value } },
+    });
+    const keyed = withBase(
+      diffMaps(line(action), line({ ...action, key: "blue" })),
+      line(action),
+    );
+    expect(keepNewerEdits(keyed, line({ ...action, tag: 5 }))).toEqual({
+      patch: {},
+      isSkipped: true,
+    });
+    const sides = (front: object) => ({
+      ...testMap,
+      lines: { "v1|v6": { sides: { front } } },
+    });
+    const painted = withBase(
+      diffMaps(sides({ upper: "A" }), sides({ upper: "C" })),
+      sides({ upper: "A" }),
+    );
+    expect(
+      keepNewerEdits(painted, sides({ upper: "C", lower: "X" })).isSkipped,
+    ).toBe(false);
+  });
+
+  it("moves a corner on both axes or not at all", () => {
+    const at = (x: number, y: number) => ({
+      ...testMap,
+      vertices: { ...testMap.vertices, v1: { x, y } },
+    });
+    const moved = withBase(diffMaps(at(0, 0), at(10, 0)), at(0, 0));
+    expect(moved.base).toEqual({
+      merge: { vertices: { v1: { x: 0, y: 0 } } },
+    });
+    expect(keepNewerEdits(moved, at(0, 10))).toEqual({
+      patch: {},
+      isSkipped: true,
+    });
+    expect(keepNewerEdits(moved, at(0, 0)).isSkipped).toBe(false);
+  });
+
   it("keeps the parts of a record nobody else changed", () => {
     const side = (upper: string, lower: string) => ({
       ...testMap,

@@ -572,7 +572,13 @@ export function withBase(patch: MapPatch, before: object): MapPatch {
       const old = held.get(key);
       if (!getIsRecord(old)) continue;
       const values: Json = {};
-      for (const field of Object.keys(fields)) {
+      const changed = Object.keys(fields);
+      for (const group of linked) {
+        if (group.some((field) => changed.includes(field))) {
+          changed.push(...group.filter((field) => !changed.includes(field)));
+        }
+      }
+      for (const field of changed) {
         if (name === "sectors" && Object.hasOwn(outlines[key] ?? {}, field)) {
           continue;
         }
@@ -631,9 +637,16 @@ export function keepNewerEdits(
         if (fit?.isPart) isSkipped = true;
       }
       for (const group of linked) {
-        if (!group.some((field) => skipped.has(field))) continue;
+        const isMoved = group.some(
+          (field) =>
+            skipped.has(field) ||
+            (Object.hasOwn(was, field) &&
+              !Object.hasOwn(fields, field) &&
+              !getIsSame(current[field] ?? null, was[field] ?? null)),
+        );
+        if (!isMoved) continue;
         for (const field of group) {
-          if (!Object.hasOwn(was, field)) continue;
+          if (!Object.hasOwn(fields, field)) continue;
           delete fitted[field];
           skipped.add(field);
         }
@@ -674,7 +687,11 @@ function fitNewer(now: unknown, base: unknown, wanted: unknown, field: string) {
   }
   const isPerKey = perKey.has(field);
   const fit = fitValue(now, base, wanted, isPerKey);
-  if (!fit) return null;
+  if (!fit) {
+    return getIsMissed(now, base, wanted)
+      ? null
+      : { value: now ?? null, isPart: false };
+  }
   return {
     value: fit.value,
     isPart: isPerKey && getIsMissed(fit.value, base, wanted),
