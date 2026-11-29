@@ -275,6 +275,17 @@ describe("live editing in the browser", () => {
     expect(ana.seen.dropped).toEqual(["changed"]);
   });
 
+  it("keeps a link to a server that doesn't answer pings", async () => {
+    const server = fakeServer(testMap);
+    const ana = server.join("Ana", testMap, { isPongless: true });
+    await ready(server);
+    for (let at = 0; at < 3; at += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      server.run();
+    }
+    expect(ana.connected).toEqual([true]);
+  });
+
   it("renames the map for everyone, even across a drop", async () => {
     const server = fakeServer(testMap);
     const ana = server.join("Ana");
@@ -441,6 +452,7 @@ function fakeServer(start: GameMap) {
     readyState: number = WebSocket.CONNECTING;
     peer = 0;
     client = "";
+    isPongless = false;
     suffix = "";
     send(text: string) {
       if (this.readyState !== WebSocket.OPEN) throw new Error("Not open.");
@@ -472,7 +484,7 @@ function fakeServer(start: GameMap) {
       ];
       if (from.readyState !== WebSocket.OPEN) continue;
       if (data.type === "ping") {
-        from.hear({ type: "pong" });
+        if (!from.isPongless) from.hear({ type: "pong" });
       } else if (data.type === "hello") {
         from.peer = Math.max(0, ...sockets.map((socket) => socket.peer)) + 1;
         from.client = String(data.client);
@@ -548,7 +560,7 @@ function fakeServer(start: GameMap) {
   };
 
   // A browser editing the map, with the map its editor shows.
-  const join = (name: string, from = start) => {
+  const join = (name: string, from = start, { isPongless = false } = {}) => {
     let local = from;
     let current: FakeSocket | null = null;
     const seenBy = {
@@ -564,6 +576,7 @@ function fakeServer(start: GameMap) {
       map: from,
       connect: () => {
         const socket = new FakeSocket();
+        socket.isPongless = isPongless;
         current = socket;
         // Opens on the next turn, like a real socket.
         queueMicrotask(() => {

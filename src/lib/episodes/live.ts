@@ -51,6 +51,7 @@ const cursorEveryMs = 100;
 const reconnectMs = [1000, 2000, 5000, 10_000, 30_000];
 // A link that hears nothing, not even an answer to a ping, for two of these
 // is taken as dead, since a socket can stay open after its network is gone.
+// Only a server that has answered a ping is held to it.
 const pingEveryMs = 10_000;
 // The close code the server uses for a link whose secret it refused.
 export const refusedCode = 4003;
@@ -102,6 +103,7 @@ export function openLiveMap({
   let nextCursor: Point | null = null;
   let pinger: ReturnType<typeof setTimeout> | undefined;
   let isHeard = true;
+  let isPonged = false;
 
   const showPeers = () => events.onPeers([...peers.values()]);
   const post = (message: object) => {
@@ -134,7 +136,6 @@ export function openLiveMap({
   const idle = () => {
     if (pending.length > 0) return;
     events.onIdle(revision);
-    // After idle, so the message about it stays up.
     if (isSkipped) {
       isSkipped = false;
       events.onDropped("changed");
@@ -163,15 +164,13 @@ export function openLiveMap({
   const ping = (opened: WebSocket) => {
     pinger = setTimeout(() => {
       if (socket !== opened) return;
-      if (!isHeard) {
+      if (!isHeard && isPonged) {
         lost(opened, 1006);
         opened.close();
         return;
       }
       isHeard = false;
-      if (opened.readyState === WebSocket.OPEN) {
-        opened.send(JSON.stringify({ type: "ping" }));
-      }
+      post({ type: "ping" });
       ping(opened);
     }, pingEveryMs);
   };
@@ -204,7 +203,9 @@ export function openLiveMap({
       } catch {
         return;
       }
-      if (data.type === "welcome") {
+      if (data.type === "pong") {
+        isPonged = true;
+      } else if (data.type === "welcome") {
         attempts = 0;
         me = Number(data.peer);
         if (
@@ -274,6 +275,7 @@ export function openLiveMap({
         confirm(Number(data.id));
         replay();
         idle();
+        // After idle, so the message about it stays up.
         events.onDropped(typeof data.error === "string" ? data.error : "");
       }
     });
@@ -306,8 +308,8 @@ export function openLiveMap({
     // when there was nothing to send.
     send(next: GameMap) {
       const before = shown;
-      const patch = diffMaps(before, next);
-      shown = { ...next, name: before.name };
+      const patch = diffMaps(shown, next);
+      shown = { ...next, name: shown.name };
       if (getIsEmptyPatch(patch)) return false;
       push(patch, before);
       return true;
