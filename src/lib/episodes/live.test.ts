@@ -183,6 +183,62 @@ describe("live editing in the browser", () => {
     }
   });
 
+  it("keeps a newer edit someone made while it was away", async () => {
+    const server = fakeServer(testMap);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    ana.drop();
+    ana.edit((map) => updateSector(map, "sector-3", { floor: 56, light: 30 }));
+    ana.edit((map) => updateSector(map, "sector-3", { floor: 60 }));
+    bo.edit((map) => updateSector(map, "sector-3", { floor: 72 }));
+    server.run();
+    await vi.advanceTimersByTimeAsync(1000);
+    await ready(server);
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(map.sectors[2]).toMatchObject({ floor: 72, light: 30 });
+    }
+    expect(ana.live.idle).toBe(true);
+    expect(ana.seen.dropped).toEqual(["changed"]);
+  });
+
+  it("keeps its own edits made one on another while away", async () => {
+    const server = fakeServer(testMap);
+    const ana = server.join("Ana");
+    await ready(server);
+    ana.drop();
+    ana.edit((map) => updateSector(map, "sector-3", { floor: 56 }));
+    ana.edit((map) => updateSector(map, "sector-3", { floor: 60 }));
+    await vi.advanceTimersByTimeAsync(1000);
+    await ready(server);
+    expect(server.map.sectors[2].floor).toBe(60);
+    expect(ana.seen.dropped).toEqual([]);
+  });
+
+  it("reconnects when a link stops answering without closing", async () => {
+    const server = fakeServer(testMap);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    await vi.advanceTimersByTimeAsync(10_000);
+    server.run();
+    await vi.advanceTimersByTimeAsync(10_000);
+    server.run();
+    expect(ana.connected.at(-1)).toBe(true);
+    server.deafen(ana);
+    ana.edit((map) => updateSector(map, "sector-3", { floor: 56 }));
+    bo.edit((map) => updateSector(map, "sector-3", { floor: 72 }));
+    server.run();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ana.connected.at(-1)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    await ready(server);
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(map.sectors[2].floor).toBe(72);
+    }
+    expect(ana.seen.dropped).toEqual(["changed"]);
+  });
+
   it("renames the map for everyone, even across a drop", async () => {
     const server = fakeServer(testMap);
     const ana = server.join("Ana");
@@ -341,6 +397,7 @@ function fakeServer(start: GameMap) {
   const seen = new Map<string, number>();
   const patches: MapPatch[] = [];
   let refuse = "";
+  const deaf = new Set<FakeSocket>();
 
   class FakeSocket extends EventTarget {
     readyState: number = WebSocket.CONNECTING;
@@ -371,8 +428,10 @@ function fakeServer(start: GameMap) {
         FakeSocket,
         Record<string, unknown>,
       ];
-      if (from.readyState !== WebSocket.OPEN) continue;
-      if (data.type === "hello") {
+      if (from.readyState !== WebSocket.OPEN || deaf.has(from)) continue;
+      if (data.type === "ping") {
+        from.hear({ type: "pong" });
+      } else if (data.type === "hello") {
         from.peer = Math.max(0, ...sockets.map((socket) => socket.peer)) + 1;
         from.client = String(data.client);
         const peers = sockets.map((socket) => ({
@@ -416,6 +475,7 @@ function fakeServer(start: GameMap) {
         map = applyPatch(map, fitted);
         revision += 1;
         for (const socket of sockets) {
+          if (deaf.has(socket)) continue;
           socket.hear({
             ...data,
             patch: fitted,
@@ -446,6 +506,7 @@ function fakeServer(start: GameMap) {
       idle: [] as number[],
       dropped: [] as string[],
     };
+    const connected: boolean[] = [];
     const live = openLiveMap({
       url: "ws://rooms.test/maps/x/live",
       secret: "s",
@@ -469,12 +530,16 @@ function fakeServer(start: GameMap) {
       },
       onIdle: (at) => seenBy.idle.push(at),
       onRefused: () => {},
-      onConnected: () => {},
+      onConnected: (isConnected) => connected.push(isConnected),
       onDropped: (reason) => seenBy.dropped.push(reason),
     });
     return {
       live,
       seen: seenBy,
+      connected,
+      get socket() {
+        return current;
+      },
       edit(change: (map: GameMap) => GameMap) {
         // Each browser has its own page, so its own id suffix.
         setIdSuffix(live.suffix);
@@ -494,6 +559,11 @@ function fakeServer(start: GameMap) {
     join,
     run,
     patches,
+    // Stops hearing from and talking to a browser's socket, leaving it open,
+    // as when its network goes away.
+    deafen(editor: { socket: FakeSocket | null }) {
+      if (editor.socket) deaf.add(editor.socket);
+    },
     refuseWith(reason: string) {
       refuse = reason;
     },

@@ -399,6 +399,104 @@ export function combinePatches(first: MapPatch, second: MapPatch): MapPatch {
     : combined;
 }
 
+// An edit made against an older map, as it lands on the map now. A field
+// someone else changed since it was made is left out, keeping theirs, and
+// within a record like a wall's sides only the parts they changed are.
+export function keepNewerEdits(
+  patch: MapPatch,
+  before: object,
+  now: object,
+): { patch: MapPatch; isSkipped: boolean } {
+  const was = before as Json;
+  const map = now as Json;
+  let isSkipped = false;
+  const merge: NonNullable<MapPatch["merge"]> = {};
+  for (const [name, changes] of Object.entries(patch.merge ?? {}) as [
+    Collection,
+    Record<string, Json>,
+  ][]) {
+    const old = entries(was, name);
+    const held = entries(map, name);
+    const kept: Record<string, Json> = {};
+    for (const [key, fields] of Object.entries(changes)) {
+      const base = old.get(key);
+      const current = held.get(key);
+      if (!getIsRecord(base) || !getIsRecord(current)) {
+        kept[key] = fields;
+        continue;
+      }
+      const outline = patch.was?.sectors?.[key] ?? {};
+      const fitted: Json = {};
+      for (const [field, value] of Object.entries(fields)) {
+        if (name === "sectors" && Object.hasOwn(outline, field)) {
+          fitted[field] = value;
+          continue;
+        }
+        const fit = fitValue(base[field], value, current[field]);
+        if (fit) fitted[field] = fit.value ?? null;
+        if (!fit || fit.isPart) isSkipped = true;
+      }
+      if (Object.keys(fitted).length > 0) kept[key] = fitted;
+    }
+    merge[name] = kept;
+  }
+  const fields: NonNullable<MapPatch["fields"]> = {};
+  for (const [name, value] of Object.entries(patch.fields ?? {}) as [
+    Field,
+    unknown,
+  ][]) {
+    const fit = fitValue(was[name], value, map[name]);
+    if (fit) fields[name] = fit.value ?? null;
+    if (!fit || fit.isPart) isSkipped = true;
+  }
+  const fitted = tidy({
+    set: { ...patch.set },
+    merge,
+    fields,
+    order: { ...patch.order },
+  });
+  return {
+    patch: patch.was ? { ...fitted, was: patch.was } : fitted,
+    isSkipped,
+  };
+}
+
+function fitValue(
+  base: unknown,
+  wanted: unknown,
+  now: unknown,
+): { value: unknown; isPart: boolean } | null {
+  if (getIsSame(now ?? null, base ?? null) || getIsSame(now, wanted)) {
+    return { value: wanted, isPart: false };
+  }
+  if (
+    !getIsRecord(base ?? {}) ||
+    !getIsRecord(wanted ?? {}) ||
+    !getIsRecord(now ?? {})
+  ) {
+    return null;
+  }
+  const from = (base ?? {}) as Json;
+  const to = (wanted ?? {}) as Json;
+  const next: Json = { ...(now as Json | undefined) };
+  let isFitted = false;
+  let isPart = false;
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    if (getIsSame(from[key] ?? null, to[key] ?? null)) continue;
+    const fit = fitValue(from[key], to[key], next[key]);
+    if (!fit) {
+      isPart = true;
+      continue;
+    }
+    isFitted = true;
+    isPart ||= fit.isPart;
+    if (fit.value === undefined || fit.value === null) delete next[key];
+    else next[key] = fit.value;
+  }
+  if (!isFitted) return null;
+  return { value: Object.keys(next).length > 0 ? next : null, isPart };
+}
+
 function merged(entity: Json, fields: Json) {
   const next = { ...entity };
   for (const [field, value] of Object.entries(fields)) {

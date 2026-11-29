@@ -255,6 +255,18 @@ describe("live editing", () => {
     await expect(live("0000000000000000")).rejects.toThrow();
   });
 
+  it("answers a ping, before and after the hello", async () => {
+    const { id, secret } = await create();
+    const editor = await live(id);
+    editor.socket.send('{"type":"ping"}');
+    expect(await editor.next()).toEqual({ type: "pong" });
+    editor.socket.send(JSON.stringify({ type: "hello", secret }));
+    expect(await editor.next()).toMatchObject({ type: "welcome" });
+    editor.socket.send('{"type":"ping"}');
+    expect(await editor.next()).toEqual({ type: "pong" });
+    editor.socket.close();
+  });
+
   it("keeps edits made in quick succession, and lets a silent link go", async () => {
     const { id, secret } = await create({ ...map, things: [] });
     const editor = await live(id);

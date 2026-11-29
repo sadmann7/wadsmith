@@ -3,6 +3,7 @@ import {
   diffMaps,
   fitPatch,
   getIsEmptyPatch,
+  keepNewerEdits,
   type MapPatch,
   maxPatchLength,
   parsePatch,
@@ -31,7 +32,9 @@ export interface LiveEvents {
   onRefused: () => void;
   // Whether the link is connected, for showing it.
   onConnected: (connected: boolean) => void;
-  // The server turned an edit away, which then came off the map shown.
+  // The server turned an edit away, which then came off the map shown, or
+  // "changed" when edits waiting for a reconnect left out fields someone
+  // else changed in the meantime.
   onDropped: (reason: string) => void;
 }
 
@@ -46,6 +49,9 @@ interface LiveOptions extends LiveEvents {
 
 const cursorEveryMs = 100;
 const reconnectMs = [1000, 2000, 5000, 10_000, 30_000];
+// A link that hears nothing, not even an answer to a ping, for two of these
+// is taken as dead, since a socket can stay open after its network is gone.
+const pingEveryMs = 10_000;
 // The close code the server uses for a link whose secret it refused.
 export const refusedCode = 4003;
 
@@ -82,7 +88,9 @@ export function openLiveMap({
   let revision = 0;
   let suffix = ownSuffix;
   let sent = 0;
-  const pending: { id: number; patch: MapPatch }[] = [];
+  // Each edit waiting for the server, with the map it was made on.
+  const pending: { id: number; patch: MapPatch; before: GameMap }[] = [];
+  let isSkipped = false;
   const peers = new Map<number, LivePeer>();
   let socket: WebSocket | null = null;
   let me = 0;
@@ -93,6 +101,8 @@ export function openLiveMap({
   let cursorAt = 0;
   let cursorTimer: ReturnType<typeof setTimeout> | undefined;
   let nextCursor: Point | null = null;
+  let pinger: ReturnType<typeof setTimeout> | undefined;
+  let isHeard = true;
 
   const showPeers = () => events.onPeers([...peers.values()]);
   const post = (message: object) => {
@@ -123,7 +133,64 @@ export function openLiveMap({
   };
 
   const idle = () => {
-    if (pending.length === 0) events.onIdle(revision);
+    if (pending.length > 0) return;
+    events.onIdle(revision);
+    // After idle, so the message about it stays up.
+    if (isSkipped) {
+      isSkipped = false;
+      events.onDropped("changed");
+    }
+  };
+
+  // Edits waiting since before a drop were made on the map as it was then.
+  // Each leaves out what someone else changed since, so it can't undo that.
+  const rebase = () => {
+    let next = confirmed;
+    if (!next) return;
+    for (const item of pending) {
+      const kept = keepNewerEdits(item.patch, item.before, next);
+      isSkipped ||= kept.isSkipped;
+      item.patch = kept.patch;
+      const fit = fitPatch(next, kept.patch);
+      if ("patch" in fit) next = applyPatch(next, fit.patch);
+    }
+    const left = pending.filter((item) => !getIsEmptyPatch(item.patch));
+    pending.splice(0, pending.length, ...left);
+  };
+
+  const lost = (opened: WebSocket, code: number) => {
+    if (socket !== opened) return;
+    socket = null;
+    welcomed = false;
+    clearTimeout(pinger);
+    peers.clear();
+    showPeers();
+    events.onConnected(false);
+    if (stopped) return;
+    if (code === refusedCode) {
+      stopped = true;
+      events.onRefused();
+      return;
+    }
+    const wait = reconnectMs[Math.min(attempts, reconnectMs.length - 1)];
+    attempts += 1;
+    retry = setTimeout(open, wait);
+  };
+
+  const ping = (opened: WebSocket) => {
+    pinger = setTimeout(() => {
+      if (socket !== opened) return;
+      if (!isHeard) {
+        lost(opened, 1006);
+        opened.close();
+        return;
+      }
+      isHeard = false;
+      if (opened.readyState === WebSocket.OPEN) {
+        opened.send(JSON.stringify({ type: "ping" }));
+      }
+      ping(opened);
+    }, pingEveryMs);
   };
 
   const open = () => {
@@ -141,25 +208,13 @@ export function openLiveMap({
         }),
       ),
     );
-    opened.addEventListener("close", (event) => {
-      if (socket !== opened) return;
-      socket = null;
-      welcomed = false;
-      peers.clear();
-      showPeers();
-      events.onConnected(false);
-      if (stopped) return;
-      if (event.code === refusedCode) {
-        stopped = true;
-        events.onRefused();
-        return;
-      }
-      const wait = reconnectMs[Math.min(attempts, reconnectMs.length - 1)];
-      attempts += 1;
-      retry = setTimeout(open, wait);
-    });
+    isHeard = true;
+    clearTimeout(pinger);
+    ping(opened);
+    opened.addEventListener("close", (event) => lost(opened, event.code));
     opened.addEventListener("message", (event) => {
       if (socket !== opened) return;
+      isHeard = true;
       let data: Record<string, unknown>;
       try {
         data = JSON.parse(String(event.data)) as Record<string, unknown>;
@@ -186,6 +241,7 @@ export function openLiveMap({
         showPeers();
         welcomed = true;
         events.onConnected(true);
+        rebase();
         replay();
         // Edits not confirmed before a drop go again. The server skips any
         // it already took.
@@ -231,7 +287,6 @@ export function openLiveMap({
         confirm(Number(data.id));
         replay();
         idle();
-        // After idle, so the message about it stays up.
         events.onDropped(typeof data.error === "string" ? data.error : "");
       }
     });
@@ -242,7 +297,7 @@ export function openLiveMap({
     if (at >= 0) pending.splice(at, 1);
   };
 
-  const push = (patch: MapPatch) => {
+  const push = (patch: MapPatch, before: GameMap) => {
     // An edit too long to send would close the link on every try, so it is
     // taken back here instead.
     if (JSON.stringify(patch).length > maxPatchLength) {
@@ -251,7 +306,7 @@ export function openLiveMap({
       return;
     }
     sent += 1;
-    pending.push({ id: sent, patch });
+    pending.push({ id: sent, patch, before });
     post({ type: "patch", id: sent, patch });
   };
 
@@ -262,17 +317,19 @@ export function openLiveMap({
     // Sends what changed from the map this browser shows. It returns false
     // when there was nothing to send.
     send(next: GameMap) {
-      const patch = diffMaps(shown, next);
-      shown = { ...next, name: shown.name };
+      const before = shown;
+      const patch = diffMaps(before, next);
+      shown = { ...next, name: before.name };
       if (getIsEmptyPatch(patch)) return false;
-      push(patch);
+      push(patch, before);
       return true;
     },
     // Renames the map for everyone. A map's name isn't part of its edits.
     rename(next: string) {
       if (next === shown.name) return;
-      shown = { ...shown, name: next };
-      push({ fields: { name: next } });
+      const before = shown;
+      shown = { ...before, name: next };
+      push({ fields: { name: next } }, before);
     },
     get idle() {
       return pending.length === 0 && welcomed;
@@ -303,6 +360,7 @@ export function openLiveMap({
       stopped = true;
       clearTimeout(retry);
       clearTimeout(cursorTimer);
+      clearTimeout(pinger);
       socket?.close();
       socket = null;
     },

@@ -3,6 +3,7 @@ import {
   diffMaps,
   fitPatch,
   getIsEmptyPatch,
+  keepNewerEdits,
   parsePatch,
   patchKeys,
   withoutKeys,
@@ -231,6 +232,35 @@ describe("map patches", () => {
     expect(
       "patch" in fit && fit.patch.merge?.sectors?.["sector-1"].vertices,
     ).toEqual(["v1", "v2", "z", "v3", "y", "x"]);
+  });
+
+  it("leaves out of an older edit the fields someone changed since", () => {
+    const ours = updateSector(testMap, "sector-2", { floor: 56, light: 40 });
+    const theirs = updateSector(testMap, "sector-2", { floor: 72 });
+    const kept = keepNewerEdits(diffMaps(testMap, ours), testMap, theirs);
+    expect(kept.isSkipped).toBe(true);
+    expect(kept.patch).toEqual({
+      merge: { sectors: { "sector-2": { light: 40 } } },
+    });
+    const same = keepNewerEdits(diffMaps(testMap, ours), testMap, ours);
+    expect(same).toEqual({ patch: diffMaps(testMap, ours), isSkipped: false });
+  });
+
+  it("keeps the parts of a record nobody else changed", () => {
+    const side = (upper: string, lower: string) => ({
+      ...testMap,
+      lines: { "v1|v6": { sides: { front: { upper, lower } } } },
+    });
+    const base = side("A", "B");
+    const kept = keepNewerEdits(
+      diffMaps(base, side("C", "D")),
+      base,
+      side("A", "E"),
+    );
+    expect(kept.isSkipped).toBe(true);
+    expect(applyPatch(side("A", "E"), kept.patch).lines).toEqual(
+      side("C", "E").lines,
+    );
   });
 
   it("refuses a patch that isn't one", () => {

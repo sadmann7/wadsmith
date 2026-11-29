@@ -75,6 +75,14 @@ class MapCopy extends DurableObject<MapsEnv> {
   // limit.
   private size = 0;
 
+  constructor(ctx: DurableObjectState, env: MapsEnv) {
+    super(ctx, env);
+    // Answered without waking the object, so a browser can tell a dead link.
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'),
+    );
+  }
+
   // How long a live connection has to show the secret before it is let go.
   private get helloMs() {
     return Number(this.env.MAP_HELLO_SECONDS ?? 10) * 1000;
