@@ -165,6 +165,32 @@ it("asks the host before Esc ends the game for a guest", async () => {
   expect(onExit).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["guest", "asks before leaving the game"],
+  ["host", "asks before ending the game for everyone"],
+] as const)("tells the %s that a second Esc %s", async (role, action) => {
+  const client = await renderCoop(role);
+  report(client, status, network(10));
+  expect(gameCanvas().getAttribute("aria-label")).toMatch(
+    new RegExp(
+      `F or Ctrl fires, Space or E uses.*pressing it again ${action}\\.$`,
+    ),
+  );
+});
+
+it("tells a guest that Esc leaves a finished game", async () => {
+  const client = await renderCoop("guest");
+  report(client, status, network(10));
+  report(client, { ...status, map: 2 }, network(20));
+  expect(gameCanvas().getAttribute("aria-label")).toMatch(
+    /pressing it again leaves the game\.$/,
+  );
+});
+
+function gameCanvas() {
+  return defined(document.querySelector("canvas"));
+}
+
 function pressEscape() {
   React.act(() => {
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));

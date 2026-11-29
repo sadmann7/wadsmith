@@ -874,6 +874,11 @@ function GameSession({
   }, []);
 
   const gameExit = gameExits[coop?.role === "guest" ? "leave" : exit];
+  const escapeAction = !exitConfirm
+    ? gameExit.action
+    : coop?.role === "guest"
+      ? "asks before leaving the game"
+      : "asks before ending the game for everyone";
 
   return (
     <>
@@ -1022,7 +1027,7 @@ function GameSession({
               width={width}
               height={height}
               tabIndex={0}
-              aria-label={`Game. Click to capture the mouse, which then turns the player and fires with the left button. Arrows or W, A, S and D move, F or Ctrl fires, Space or E uses${canEdit ? ", N leaves a note, F2 edits this spot" : ""}. Escape releases the mouse, and pressing it again ${gameExits[coop?.role === "guest" ? "leave" : exit].action}.`}
+              aria-label={`Game. Click to capture the mouse, which then turns the player and fires with the left button. Arrows or W, A, S and D move, F or Ctrl fires, Space or E uses${canEdit ? ", N leaves a note, F2 edits this spot" : ""}. Escape releases the mouse, and pressing it again ${escapeAction}.`}
               onBlur={() => {
                 releaseAllKeys();
                 setScoresOpen(false);
