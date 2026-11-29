@@ -782,6 +782,69 @@ describe("map editor drags during a co-op edit", () => {
     expect(changes).toEqual([]);
   });
 
+  it("stop the drag of a deleted room whose corners its neighbours keep", () => {
+    const left = addRoom(empty, box(0, 0, 256, 256), {}, 1).map;
+    const middle = addRoom(left, box(256, 0, 512, 256), {}, 1);
+    const map = addRoom(middle.map, box(512, 0, 768, 256), {}, 1).map;
+    const changes: GameMap[] = [];
+    const options = {
+      id,
+      editMode: "sectors" as const,
+      onMapChange: (next: GameMap) => {
+        changes.push(next);
+      },
+    };
+    const instance = mapEditor({ ...options, map });
+    const surface = rootSurface(instance, true);
+    const { store } = instance.part("handle", { value: "v1" });
+    instance.api.pointerdown(pointer(384, 128));
+    surface.move(400, 160);
+    surface.move(416, 192);
+    expect(store.get().moving).not.toBeNull();
+    announced.length = 0;
+    const edited = removeSector(map, middle.id);
+    expect(edited.vertices).toEqual(map.vertices);
+    instance.setOptions({ ...options, map: edited });
+    expect(store.get().moving).toBeNull();
+    expect(announced).toEqual([
+      "Someone else deleted the room you were dragging, so the drag stopped.",
+    ]);
+    surface.move(448, 224);
+    surface.release(448, 224);
+    expect(changes).toEqual([]);
+  });
+
+  it("keep dragging a room when a thing it carries is deleted", () => {
+    const room = addRoom(empty, box(0, 0, 256, 256), {}, 1).map;
+    const placed = addThing(room, "imp", { x: 128, y: 128 });
+    const thing = defined(placed.map.things.at(-1)).id;
+    const changes: GameMap[] = [];
+    const options = {
+      id,
+      editMode: "sectors" as const,
+      onMapChange: (next: GameMap) => {
+        changes.push(next);
+      },
+    };
+    const instance = mapEditor({ ...options, map: placed.map });
+    const surface = rootSurface(instance, true);
+    const { store } = instance.part("handle", { value: "v1" });
+    instance.api.pointerdown(pointer(64, 64));
+    surface.move(80, 64);
+    surface.move(128, 64);
+    expect(store.get().moving?.keys).toContain(`thing:${thing}`);
+    announced.length = 0;
+    instance.setOptions({ ...options, map: removeThing(placed.map, thing) });
+    expect(store.get().moving).not.toBeNull();
+    expect(announced).toEqual([]);
+    surface.release(128, 64);
+    expect(changes).toHaveLength(1);
+    expect(changes[0].things).toEqual([]);
+    expect(
+      Object.values(changes[0].vertices).map((point) => point.x),
+    ).toContain(64);
+  });
+
   it("show a co-op edit in the draft of a drag it leaves alone", () => {
     let draft = null as GameMap | null;
     const options = {

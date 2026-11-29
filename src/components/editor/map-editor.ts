@@ -596,29 +596,44 @@ export const mapEditor = definePrimitive({
 
     let lastDraft: MoveDraft | null = null;
     let lastPositions = store.get().positions;
+    let lastMap = store.get().map;
+    const endDrag = (lost: string | null) => {
+      lastDraft = null;
+      carried = null;
+      carriedRooms = [];
+      if (lost) {
+        announce(
+          `Someone else deleted the ${lost} you were dragging, so the drag stopped.`,
+        );
+      }
+      store.set({ moving: null, ...dropPatch(null) });
+      context.options().onDraftMapChange?.(null);
+    };
     const stopWatching = store.subscribe(() => {
       const { moving, map, positions } = store.get();
       const isRemapped = positions !== lastPositions;
+      const isEdited = map !== lastMap;
       lastPositions = positions;
+      lastMap = map;
+      // Someone editing with you can delete what you're dragging. A deleted
+      // room can leave every corner behind when its neighbours share them.
+      if (moving && isEdited && carriedRooms.length > 0) {
+        const lost = lostRooms(map, carriedRooms);
+        if (lost) {
+          endDrag(lost);
+          return;
+        }
+      }
       if (moving === lastDraft && !(moving && isRemapped)) return;
-      // Someone editing with you can delete what you're dragging.
       if (moving?.keys.some((key) => !(key in positions))) {
         const keys = moving.keys.filter((key) => key in positions);
-        const lost = lostDragged(map, carriedRooms, moving.keys, positions);
+        const lost =
+          carriedRooms.length > 0 ? null : lostThings(moving.keys, positions);
         if (keys.length > 0 && !lost) {
           store.set({ moving: { ...moving, keys } });
           return;
         }
-        lastDraft = null;
-        carried = null;
-        carriedRooms = [];
-        if (lost) {
-          announce(
-            `Someone else deleted the ${lost} you were dragging, so the drag stopped.`,
-          );
-        }
-        store.set({ moving: null, ...dropPatch(null) });
-        context.options().onDraftMapChange?.(null);
+        endDrag(lost);
         return;
       }
       // A dragged room lands on the grid, flush against a wall it comes near,
@@ -2942,20 +2957,19 @@ function captionPoint(
   return roomPoint(draftMap(state, moving), sector);
 }
 
-function lostDragged(
-  map: GameMap,
-  rooms: string[],
-  keys: string[],
-  positions: Record<string, Point>,
-) {
+function lostRooms(map: GameMap, rooms: string[]) {
   const kept = new Set(map.sectors.map((sector) => sector.id));
   const lost = rooms.filter((id) => !kept.has(id));
-  if (lost.length > 0) return lost.length > 1 ? "rooms" : "room";
-  const things = keys.filter(
+  if (lost.length === 0) return null;
+  return lost.length > 1 ? "rooms" : "room";
+}
+
+function lostThings(keys: string[], positions: Record<string, Point>) {
+  const lost = keys.filter(
     (key) => key.startsWith(thingKeyPrefix) && !(key in positions),
   );
-  if (things.length === 0) return null;
-  return things.length > 1 ? "things" : "thing";
+  if (lost.length === 0) return null;
+  return lost.length > 1 ? "things" : "thing";
 }
 
 // A drag keeps one key list, and each frame is a new draft, so the names
