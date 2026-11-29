@@ -504,7 +504,9 @@ export function EpisodeScreen() {
                   ? "That edit was taken back: someone added something with the same id at the same moment."
                   : reason === "reshaped"
                     ? "That edit was taken back: someone changed the same wall at the same moment."
-                    : "The online copy turned an edit away, so it was taken back.",
+                    : reason === "changed"
+                      ? "Someone else changed the same thing before your edit reached the online copy, so their edit was kept."
+                      : "The online copy turned an edit away, so it was taken back.",
           ),
         onPeers: setPeers,
         onIdle: () => {

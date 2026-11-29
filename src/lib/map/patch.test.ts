@@ -3,8 +3,10 @@ import {
   diffMaps,
   fitPatch,
   getIsEmptyPatch,
+  keepNewerEdits,
   parsePatch,
   patchKeys,
+  withBase,
   withoutKeys,
 } from "@rooms/map-patch";
 import { describe, expect, it } from "vitest";
@@ -233,6 +235,107 @@ describe("map patches", () => {
     ).toEqual(["v1", "v2", "z", "v3", "y", "x"]);
   });
 
+  it("leaves out of an older edit the fields someone changed since", () => {
+    const ours = updateSector(testMap, "sector-2", { floor: 56, light: 40 });
+    const theirs = updateSector(testMap, "sector-2", { floor: 72 });
+    const patch = withBase(diffMaps(testMap, ours), testMap);
+    expect(patch.base).toEqual({
+      merge: { sectors: { "sector-2": { floor: -16, light: 128 } } },
+    });
+    expect(keepNewerEdits(patch, theirs)).toEqual({
+      patch: { merge: { sectors: { "sector-2": { light: 40 } } } },
+      isSkipped: true,
+    });
+    expect(keepNewerEdits(patch, ours)).toEqual({
+      patch: diffMaps(testMap, ours),
+      isSkipped: false,
+    });
+    const renamed = withBase({ fields: { name: "Hangar" } }, testMap);
+    expect(keepNewerEdits(renamed, { ...testMap, name: "Yard" }).patch).toEqual(
+      {},
+    );
+  });
+
+  it("never leaves part of a record added or removed whole", () => {
+    const action = { kind: "door-raise", trigger: "door", repeat: true };
+    const line = (value?: object) => ({
+      ...testMap,
+      lines: { "v1|v6": { secret: true, ...(value && { action: value }) } },
+    });
+    const removed = withBase(diffMaps(line(action), line()), line(action));
+    const tagged = line({ ...action, tag: 5 });
+    expect(keepNewerEdits(removed, tagged)).toEqual({
+      patch: {},
+      isSkipped: true,
+    });
+    const keyed = withBase(
+      diffMaps(line(action), line({ ...action, key: "blue" })),
+      line(action),
+    );
+    expect(keepNewerEdits(keyed, line())).toEqual({
+      patch: {},
+      isSkipped: true,
+    });
+  });
+
+  it("skips a whole record someone else changed, and nothing already done", () => {
+    const action = { kind: "door-raise", trigger: "door", repeat: true };
+    const line = (value: object) => ({
+      ...testMap,
+      lines: { "v1|v6": { action: value } },
+    });
+    const keyed = withBase(
+      diffMaps(line(action), line({ ...action, key: "blue" })),
+      line(action),
+    );
+    expect(keepNewerEdits(keyed, line({ ...action, tag: 5 }))).toEqual({
+      patch: {},
+      isSkipped: true,
+    });
+    const sides = (front: object) => ({
+      ...testMap,
+      lines: { "v1|v6": { sides: { front } } },
+    });
+    const painted = withBase(
+      diffMaps(sides({ upper: "A" }), sides({ upper: "C" })),
+      sides({ upper: "A" }),
+    );
+    expect(
+      keepNewerEdits(painted, sides({ upper: "C", lower: "X" })).isSkipped,
+    ).toBe(false);
+  });
+
+  it("moves a corner on both axes or not at all", () => {
+    const at = (x: number, y: number) => ({
+      ...testMap,
+      vertices: { ...testMap.vertices, v1: { x, y } },
+    });
+    const moved = withBase(diffMaps(at(0, 0), at(10, 0)), at(0, 0));
+    expect(moved.base).toEqual({
+      merge: { vertices: { v1: { x: 0, y: 0 } } },
+    });
+    expect(keepNewerEdits(moved, at(0, 10))).toEqual({
+      patch: {},
+      isSkipped: true,
+    });
+    expect(keepNewerEdits(moved, at(0, 0)).isSkipped).toBe(false);
+  });
+
+  it("keeps the parts of a record nobody else changed", () => {
+    const side = (upper: string, lower: string) => ({
+      ...testMap,
+      lines: { "v1|v6": { sides: { front: { upper, lower } } } },
+    });
+    const base = side("A", "B");
+    const patch = withBase(diffMaps(base, side("C", "D")), base);
+    expect(parsePatch(JSON.parse(JSON.stringify(patch)))).toEqual(patch);
+    const kept = keepNewerEdits(patch, side("A", "E"));
+    expect(kept.isSkipped).toBe(true);
+    expect(applyPatch(side("A", "E"), kept.patch).lines).toEqual(
+      side("C", "E").lines,
+    );
+  });
+
   it("refuses a patch that isn't one", () => {
     expect(
       parsePatch({ was: { sectors: { a: { vertices: ["v1"] } } } }),
@@ -250,6 +353,9 @@ describe("map patches", () => {
     expect(parsePatch({ merge: { things: { a: { id: "b" } } } })).toBeNull();
     expect(parsePatch({ merge: { things: { a: null } } })).toBeNull();
     expect(parsePatch("x")).toBeNull();
+    expect(parsePatch({ base: { merge: { secrets: {} } } })).toBeNull();
+    expect(parsePatch({ base: { fields: { title: "x" } } })).toBeNull();
+    expect(parsePatch({ base: { extra: {} } })).toBeNull();
     expect(
       parsePatch(JSON.parse('{"set":{"lines":{"__proto__":{}}}}')),
     ).toBeNull();

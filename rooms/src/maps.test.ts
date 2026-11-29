@@ -255,6 +255,63 @@ describe("live editing", () => {
     await expect(live("0000000000000000")).rejects.toThrow();
   });
 
+  it("keeps a field someone changed since an edit was made", async () => {
+    const thing = { id: "t", kind: "imp", x: 0, y: 0, angle: 0 };
+    const { id, secret } = await create({ ...map, things: [thing] });
+    const ana = await live(id);
+    const client = "a".repeat(24);
+    ana.socket.send(JSON.stringify({ type: "hello", secret, client }));
+    await ana.next();
+    const edit = (at: number, x: number, angle?: number) =>
+      ana.socket.send(
+        JSON.stringify({
+          type: "patch",
+          id: at,
+          patch: {
+            merge: { things: { t: { x, ...(angle && { angle }) } } },
+            base: {
+              merge: { things: { t: { x: 0, ...(angle && { angle: 0 }) } } },
+            },
+          },
+        }),
+      );
+    edit(1, 72);
+    expect(await ana.next()).toMatchObject({ type: "patch", id: 1 });
+    edit(2, 56, 90);
+    const skipped = await ana.next();
+    expect(skipped).toMatchObject({
+      id: 2,
+      patch: { merge: { things: { t: { angle: 90 } } } },
+      skipped: true,
+    });
+    expect(skipped.patch).not.toHaveProperty("base");
+    // Sent again after a drop lost that echo, it is still said.
+    edit(2, 56, 90);
+    expect(await ana.next()).toMatchObject({
+      type: "ack",
+      id: 2,
+      skipped: true,
+    });
+    edit(1, 72);
+    expect(await ana.next()).toMatchObject({ type: "ack", id: 1 });
+    expect(await (await send(`/maps/${id}`)).json()).toMatchObject({
+      map: { things: [{ x: 72, angle: 90 }] },
+    });
+    ana.socket.close();
+  });
+
+  it("answers a ping, before and after the hello", async () => {
+    const { id, secret } = await create();
+    const editor = await live(id);
+    editor.socket.send('{"type":"ping"}');
+    expect(await editor.next()).toEqual({ type: "pong" });
+    editor.socket.send(JSON.stringify({ type: "hello", secret }));
+    expect(await editor.next()).toMatchObject({ type: "welcome" });
+    editor.socket.send('{"type":"ping"}');
+    expect(await editor.next()).toEqual({ type: "pong" });
+    editor.socket.close();
+  });
+
   it("keeps edits made in quick succession, and lets a silent link go", async () => {
     const { id, secret } = await create({ ...map, things: [] });
     const editor = await live(id);

@@ -1,8 +1,9 @@
 // A change to a map as the things it adds, removes or changes, and for a
 // changed thing only the fields that changed, so two people's edits to
-// different things, or to different fields of one thing, combine, and the
-// later of two edits to one field wins. It works on a map as plain JSON, so
-// the editor and the rooms server share it.
+// different things, or to different fields of one thing, combine. A field
+// someone else changed after an edit was made keeps their value, so of two
+// edits to one field the first to reach the server wins. It works on a map as
+// plain JSON, so the editor and the rooms server share it.
 
 type Json = Record<string, unknown>;
 
@@ -25,6 +26,11 @@ type Collection = (typeof keyed)[number] | (typeof listed)[number];
 type Listed = (typeof listed)[number];
 type Field = (typeof allowed)[number];
 
+interface Base {
+  merge?: Partial<Record<Collection, Record<string, Json>>>;
+  fields?: Partial<Record<Field, unknown>>;
+}
+
 export interface MapPatch {
   // Things added whole, or null for things removed.
   set?: Partial<Record<Collection, Record<string, unknown>>>;
@@ -35,6 +41,8 @@ export interface MapPatch {
   order?: Partial<Record<Listed, string[]>>;
   // What those fields of a room held before the edit changed them.
   was?: { sectors?: Record<string, Json> };
+  // What the other fields it changes held on the map it was made from.
+  base?: Base;
 }
 
 // What turns one map into the other.
@@ -205,8 +213,15 @@ export function getIsEmptyPatch(patch: MapPatch) {
 // that keep each item's id.
 export function parsePatch(value: unknown): MapPatch | null {
   if (!getIsRecord(value)) return null;
-  const { set = {}, merge = {}, fields = {}, order = {}, was = {} } = value;
-  if (!getIsRecord(was)) return null;
+  const {
+    set = {},
+    merge = {},
+    fields = {},
+    order = {},
+    was = {},
+    base = {},
+  } = value;
+  if (!getIsRecord(was) || !getIsBase(base)) return null;
   for (const [name, items] of Object.entries(was)) {
     if (name !== "sectors" || !getIsRecord(items)) return null;
     for (const [key, item] of Object.entries(items)) {
@@ -541,6 +556,169 @@ export function keepLaterEdits(
   };
 }
 
+// The patch with the values the fields it changes held on the map it was
+// made from, so the server can keep what others changed since.
+export function withBase(patch: MapPatch, before: object): MapPatch {
+  const map = before as Json;
+  const merge: NonNullable<Base["merge"]> = {};
+  for (const [name, changes] of Object.entries(patch.merge ?? {}) as [
+    Collection,
+    Record<string, Json>,
+  ][]) {
+    const held = entries(map, name);
+    const outlines = patch.was?.sectors ?? {};
+    const based: Record<string, Json> = {};
+    for (const [key, fields] of Object.entries(changes)) {
+      const old = held.get(key);
+      if (!getIsRecord(old)) continue;
+      const values: Json = {};
+      const changed = Object.keys(fields);
+      for (const group of linked) {
+        if (group.some((field) => changed.includes(field))) {
+          changed.push(...group.filter((field) => !changed.includes(field)));
+        }
+      }
+      for (const field of changed) {
+        if (name === "sectors" && Object.hasOwn(outlines[key] ?? {}, field)) {
+          continue;
+        }
+        values[field] = old[field] ?? null;
+      }
+      if (Object.keys(values).length > 0) based[key] = values;
+    }
+    if (Object.keys(based).length > 0) merge[name] = based;
+  }
+  const fields: NonNullable<Base["fields"]> = {};
+  for (const name of Object.keys(patch.fields ?? {}) as Field[]) {
+    fields[name] = map[name] ?? null;
+  }
+  const base: Base = {
+    ...(Object.keys(merge).length > 0 && { merge }),
+    ...(Object.keys(fields).length > 0 && { fields }),
+  };
+  return Object.keys(base).length > 0 ? { ...patch, base } : patch;
+}
+
+// A patch as it lands on the map now. A field someone else changed since the
+// patch's base is left out, keeping theirs, with the same rules as undo for
+// fields that go one key at a time and fields that go together.
+export function keepNewerEdits(
+  patch: MapPatch,
+  now: object,
+): { patch: MapPatch; isSkipped: boolean } {
+  const { base, ...rest } = patch;
+  if (!base) return { patch, isSkipped: false };
+  const map = now as Json;
+  let isSkipped = false;
+  const merge: Parts = {};
+  for (const [name, changes] of Object.entries(rest.merge ?? {}) as [
+    Collection,
+    Record<string, Json>,
+  ][]) {
+    const held = entries(map, name);
+    const kept: Record<string, Json> = {};
+    for (const [key, fields] of Object.entries(changes)) {
+      const was = base.merge?.[name]?.[key];
+      const current = held.get(key);
+      if (!was || !getIsRecord(current)) {
+        kept[key] = fields;
+        continue;
+      }
+      const fitted: Json = {};
+      const skipped = new Set<string>();
+      for (const [field, value] of Object.entries(fields)) {
+        if (!Object.hasOwn(was, field)) {
+          fitted[field] = value;
+          continue;
+        }
+        const fit = fitNewer(current[field], was[field], value, field);
+        if (!fit) skipped.add(field);
+        else fitted[field] = fit.value;
+        if (fit?.isPart) isSkipped = true;
+      }
+      for (const group of linked) {
+        const isMoved = group.some(
+          (field) =>
+            skipped.has(field) ||
+            (Object.hasOwn(was, field) &&
+              !Object.hasOwn(fields, field) &&
+              !getIsSame(current[field] ?? null, was[field] ?? null)),
+        );
+        if (!isMoved) continue;
+        for (const field of group) {
+          if (!Object.hasOwn(fields, field)) continue;
+          delete fitted[field];
+          skipped.add(field);
+        }
+      }
+      if (skipped.size > 0) isSkipped = true;
+      if (Object.keys(fitted).length > 0) kept[key] = fitted;
+    }
+    merge[name] = kept;
+  }
+  const fields: NonNullable<MapPatch["fields"]> = {};
+  for (const [name, value] of Object.entries(rest.fields ?? {}) as [
+    Field,
+    unknown,
+  ][]) {
+    if (!Object.hasOwn(base.fields ?? {}, name)) {
+      fields[name] = value;
+      continue;
+    }
+    const fit = fitNewer(map[name], base.fields?.[name], value, name);
+    if (fit) fields[name] = fit.value;
+    if (!fit || fit.isPart) isSkipped = true;
+  }
+  const fitted = tidy({
+    set: { ...rest.set },
+    merge,
+    fields,
+    order: { ...rest.order },
+  });
+  return {
+    patch: rest.was ? { ...fitted, was: rest.was } : fitted,
+    isSkipped,
+  };
+}
+
+function fitNewer(now: unknown, base: unknown, wanted: unknown, field: string) {
+  if (getIsSame(now ?? null, wanted ?? null)) {
+    return { value: wanted ?? null, isPart: false };
+  }
+  const isPerKey = perKey.has(field);
+  const fit = fitValue(now, base, wanted, isPerKey);
+  if (!fit) {
+    return getIsMissed(now, base, wanted)
+      ? null
+      : { value: now ?? null, isPart: false };
+  }
+  return {
+    value: fit.value,
+    isPart: isPerKey && getIsMissed(fit.value, base, wanted),
+  };
+}
+
+// Whether a value fitted key by key lost any of the changes from one value
+// to the other.
+function getIsMissed(got: unknown, from: unknown, to: unknown): boolean {
+  if (getIsSame(got ?? null, to ?? null)) return false;
+  if (
+    !getIsRecord(got ?? {}) ||
+    !getIsRecord(from ?? {}) ||
+    !getIsRecord(to ?? {})
+  ) {
+    return true;
+  }
+  const was = (from ?? {}) as Json;
+  const wanted = (to ?? {}) as Json;
+  const fitted = (got ?? {}) as Json;
+  return [...new Set([...Object.keys(was), ...Object.keys(wanted)])].some(
+    (key) =>
+      !getIsSame(was[key] ?? null, wanted[key] ?? null) &&
+      getIsMissed(fitted[key], was[key], wanted[key]),
+  );
+}
+
 function expectedFields(patch: MapPatch, name: Collection, key: string) {
   const fields = patch.merge?.[name]?.[key];
   if (fields) return fields;
@@ -589,6 +767,24 @@ function fitValue(
   return { value: orNull(next), inverse: orNull(back) };
 }
 
+function getIsBase(value: unknown) {
+  if (!getIsRecord(value)) return false;
+  const { merge = {}, fields = {}, ...rest } = value;
+  if (Object.keys(rest).length > 0) return false;
+  if (!getIsRecord(merge) || !getIsRecord(fields)) return false;
+  for (const name of Object.keys(fields)) {
+    if (!(allowed as readonly string[]).includes(name)) return false;
+  }
+  for (const [name, changes] of Object.entries(merge)) {
+    if (![...keyed, ...listed].includes(name as Collection)) return false;
+    if (!getIsRecord(changes)) return false;
+    for (const [key, entity] of Object.entries(changes)) {
+      if (key === "__proto__" || !getIsRecord(entity)) return false;
+    }
+  }
+  return true;
+}
+
 function merged(entity: Json, fields: Json) {
   const next = { ...entity };
   for (const [field, value] of Object.entries(fields)) {
@@ -598,7 +794,7 @@ function merged(entity: Json, fields: Json) {
   return next;
 }
 
-function tidy(patch: Required<Omit<MapPatch, "was">>): MapPatch {
+function tidy(patch: Required<Omit<MapPatch, "was" | "base">>): MapPatch {
   const set = parts(patch.set);
   const merge = parts(patch.merge);
   return {

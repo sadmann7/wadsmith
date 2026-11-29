@@ -28,6 +28,8 @@ const droppedReasons: Record<string, string> = {
     "Someone added something with the same id at the same moment, so that edit was taken back. Redo it.",
   reshaped:
     "Someone changed the same wall of that room at the same moment, so that edit was taken back. Look at the room again and redo it.",
+  changed:
+    "Someone else changed some of the same fields first, so their values were kept and the rest of that edit landed. Look at the map again before changing them back.",
 };
 
 // Joins an online map's live link, so the server's edits land on the map

@@ -7,6 +7,7 @@ import { ConnectionLimits } from "./limits";
 import {
   applyPatch,
   fitPatch,
+  keepNewerEdits,
   type MapPatch,
   maxPatchLength,
   missingCorners,
@@ -48,6 +49,14 @@ const clientPattern = /^[0-9a-f]{24}$/;
 // sent again after a drop.
 const seenMs = 24 * 60 * 60 * 1000;
 
+// The last edit a browser sent that the map took, and the last one that left
+// out fields someone else changed first.
+interface Seen {
+  id: number;
+  at: number;
+  skipped?: number;
+}
+
 interface Stored {
   revision: number;
   secret: string;
@@ -74,6 +83,14 @@ class MapCopy extends DurableObject<MapsEnv> {
   // At least the cached map's size in bytes, measured again only near the
   // limit.
   private size = 0;
+
+  constructor(ctx: DurableObjectState, env: MapsEnv) {
+    super(ctx, env);
+    // Answered without waking the object, so a browser can tell a dead link.
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'),
+    );
+  }
 
   // How long a live connection has to show the secret before it is let go.
   private get helloMs() {
@@ -226,15 +243,23 @@ class MapCopy extends DurableObject<MapsEnv> {
     const current = await this.current();
     const seenKey = editor.client ? `seen:${editor.client}` : null;
     const seen = seenKey
-      ? await this.ctx.storage.get<{ id: number; at: number }>(seenKey)
+      ? await this.ctx.storage.get<Seen>(seenKey)
       : undefined;
     if (seen && id <= seen.id) {
+      // An edit sent again after a drop may have lost its echo saying so.
+      const isSkipped = id <= (seen.skipped ?? 0);
       socket.send(
-        JSON.stringify({ type: "ack", id, revision: current.revision }),
+        JSON.stringify({
+          type: "ack",
+          id,
+          revision: current.revision,
+          ...(isSkipped && { skipped: true }),
+        }),
       );
       return;
     }
-    const fit = fitPatch(current.map, patch);
+    const kept = keepNewerEdits(patch, current.map);
+    const fit = fitPatch(current.map, kept.patch);
     if ("error" in fit) {
       socket.send(JSON.stringify({ type: "refused", id, error: fit.error }));
       return;
@@ -267,7 +292,13 @@ class MapCopy extends DurableObject<MapsEnv> {
     await this.ctx.storage.put({
       [logKey(revision)]: JSON.stringify(fitted),
       revision,
-      ...(seenKey && { [seenKey]: { id, at: Date.now() } }),
+      ...(seenKey && {
+        [seenKey]: {
+          id,
+          at: Date.now(),
+          skipped: kept.isSkipped ? id : seen?.skipped,
+        } satisfies Seen,
+      }),
     });
     this.cached = { revision, map };
     this.dirty = true;
@@ -281,6 +312,7 @@ class MapCopy extends DurableObject<MapsEnv> {
         peer: editor.peer,
         client: editor.client,
         id,
+        ...(kept.isSkipped && { skipped: true }),
       }),
     );
   }
