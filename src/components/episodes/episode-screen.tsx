@@ -1,16 +1,16 @@
 "use client";
 
 import { diffMaps, getIsEmptyPatch, type MapPatch } from "@rooms/map-patch";
+import dynamic from "next/dynamic";
 import * as React from "react";
 
+import type { Level } from "@/components/play/play-panel";
+import type { HostedGame } from "@/components/play/play-together";
 import type { GameFiles, Skill } from "@/lib/engine/runtime";
 import type { GameMap } from "@/lib/map/types";
 
 import { SidebarDrawer, type SidebarProps } from "@/components/app-sidebar";
 import { mapFileName, wadFileName } from "@/components/editor/build-dialog";
-import { EditorScreen } from "@/components/editor/editor-screen";
-import { GameView, type Level } from "@/components/play/play-panel";
-import { type HostedGame, PlayTogether } from "@/components/play/play-together";
 import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -127,15 +127,42 @@ import { readMaps } from "@/lib/wad/read-map";
 import { getHasTextures } from "@/lib/wad/resources";
 import { getIsZip, unzip } from "@/lib/wad/zip";
 
-import { EpisodeBuildDialog } from "./episode-build-dialog";
+import type { MapDetails } from "./map-dialog";
+import type { ImportedMap } from "./wad-import-dialog";
+
 import { EpisodeHome } from "./episode-home";
 import { FeaturedMaps } from "./featured-maps";
-import { type MapDetails, MapDialog } from "./map-dialog";
-import { PublishDialog } from "./publish-dialog";
-import { ResourcesDialog } from "./resources-dialog";
-import { ShareDialog } from "./share-dialog";
-import { type ImportedMap, WadImportDialog } from "./wad-import-dialog";
-import { WadPlayDialog } from "./wad-play-dialog";
+
+const EditorScreen = dynamic(() =>
+  import("@/components/editor/editor-screen").then((m) => m.EditorScreen),
+);
+const GameView = dynamic(() =>
+  import("@/components/play/play-panel").then((m) => m.GameView),
+);
+const PlayTogether = dynamic(() =>
+  import("@/components/play/play-together").then((m) => m.PlayTogether),
+);
+const EpisodeBuildDialog = dynamic(() =>
+  import("./episode-build-dialog").then((m) => m.EpisodeBuildDialog),
+);
+const MapDialog = dynamic(() =>
+  import("./map-dialog").then((m) => m.MapDialog),
+);
+const PublishDialog = dynamic(() =>
+  import("./publish-dialog").then((m) => m.PublishDialog),
+);
+const ResourcesDialog = dynamic(() =>
+  import("./resources-dialog").then((m) => m.ResourcesDialog),
+);
+const ShareDialog = dynamic(() =>
+  import("./share-dialog").then((m) => m.ShareDialog),
+);
+const WadImportDialog = dynamic(() =>
+  import("./wad-import-dialog").then((m) => m.WadImportDialog),
+);
+const WadPlayDialog = dynamic(() =>
+  import("./wad-play-dialog").then((m) => m.WadPlayDialog),
+);
 
 interface Session {
   id: string;
