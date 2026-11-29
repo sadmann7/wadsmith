@@ -21,13 +21,22 @@ interface CheckJob {
 // page once an edit has painted.
 export function useMapChecks(map: GameMap, context: CheckContext): MapChecks {
   const [found, setFound] = React.useState<MapChecks | null>(null);
+  const [hasFailed, setHasFailed] = React.useState(false);
   const job = React.useRef<CheckJob | null>(null);
   React.useEffect(() => {
     if (typeof Worker === "undefined") return;
-    const started = startChecks(setFound, () => {
-      job.current = null;
-      setFound(null);
-    });
+    const started = startChecks(
+      (next) =>
+        setFound((current) =>
+          current && sameIssues(current.issues, next.issues)
+            ? { map: next.map, issues: current.issues }
+            : next,
+        ),
+      () => {
+        job.current = null;
+        setHasFailed(true);
+      },
+    );
     job.current = started;
     return () => {
       started.stop();
@@ -37,13 +46,26 @@ export function useMapChecks(map: GameMap, context: CheckContext): MapChecks {
   React.useEffect(() => {
     job.current?.send(map, context);
   }, [map, context]);
-  const deferred = React.useDeferredValue(map);
+  const fromWorker = hasFailed ? null : found;
+  const deferred = React.useDeferredValue(fromWorker ? null : map);
   const onPage = React.useMemo(
     () =>
-      found ? null : { map: deferred, issues: checkOnPage(deferred, context) },
-    [found, deferred, context],
+      fromWorker || !deferred
+        ? null
+        : { map: deferred, issues: checkOnPage(deferred, context) },
+    [fromWorker, deferred, context],
   );
-  return found ?? onPage ?? { map: deferred, issues: [] };
+  // The worker's last result stands in until the page has checked the map,
+  // so a failed worker never reports an unchecked map as clean.
+  return fromWorker ?? onPage ?? found ?? { map, issues: noIssues };
+}
+
+const noIssues: CheckedIssue[] = [];
+
+function sameIssues(left: CheckedIssue[], right: CheckedIssue[]) {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 // One check runs at a time, and the edits made meanwhile are checked once,

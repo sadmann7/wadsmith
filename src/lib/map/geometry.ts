@@ -611,14 +611,18 @@ function sectorWalls(sectors: Sector[]) {
     sectorLoops(sector).forEach((loop, at) => {
       for (const { from, to } of loopEdges(loop)) {
         const key = wallKey(from, to);
-        owners.set(key, [...(owners.get(key) ?? []), sector]);
+        const list = owners.get(key);
+        if (list) list.push(sector);
+        else owners.set(key, [sector]);
         if (at > 0) pillarSides.add(`${sector.id}:${key}`);
       }
     });
     // A line drawn inside a room has that room on both of its sides.
     for (const { from, to } of sectorDetails(sector)) {
       const key = wallKey(from, to);
-      owners.set(key, [...(owners.get(key) ?? []), sector, sector]);
+      const list = owners.get(key);
+      if (list) list.push(sector, sector);
+      else owners.set(key, [sector, sector]);
     }
   }
   const walls = { owners, pillarSides };

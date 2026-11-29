@@ -62,6 +62,7 @@ const farZoom = 0.5;
 const zoomSettleMs = 150;
 const labelWidth = 80;
 const noSelection: string[] = [];
+const noPeers: LivePeer[] = [];
 const nowhere = { left: 0, top: 0, right: -1, bottom: -1 };
 
 interface Area {
@@ -94,14 +95,14 @@ interface MapCanvasProps extends React.ComponentProps<typeof MapEditor> {
   customThings?: CustomThings;
 }
 
-export function MapCanvas({
+export const MapCanvas = React.memo(function MapCanvas({
   map,
   sound = null,
   customThings = noCustomThings,
   callouts,
   links,
   trail,
-  peers = [],
+  peers = noPeers,
   agentAt = null,
   gridSize = 64,
   onViewChange,
@@ -119,6 +120,47 @@ export function MapCanvas({
     hasShown: boolean;
     timer?: ReturnType<typeof setTimeout>;
   }>({ zoom: 1, at: Number.NEGATIVE_INFINITY, hasShown: false });
+  const viewChangeRef = React.useRef(onViewChange);
+  React.useLayoutEffect(() => {
+    viewChangeRef.current = onViewChange;
+  });
+  const handleViewChange = React.useCallback(
+    (status: Parameters<NonNullable<MapCanvasProps["onViewChange"]>>[0]) => {
+      // Placing a big map's names, icons and corners again can take longer
+      // than a frame, so it waits behind the view the viewport is drawing,
+      // and until a zoom has settled.
+      const zoom = zooming.current;
+      const hasSize = status.view.right > status.view.left;
+      const showView = () =>
+        React.startTransition(() => {
+          setStep(zoomStep(status.zoom));
+          setZoomedOut(status.zoom < farZoom);
+          // A hidden pane reports no size, which says nothing about its view.
+          if (hasSize) {
+            const next = areaAround(status.view);
+            setSeen((current) => (keepsArea(current, next) ? current : next));
+          }
+        });
+      setDrawStep(zoomStep(status.zoom));
+      clearTimeout(zoom.timer);
+      const now = performance.now();
+      if (status.zoom !== zoom.zoom) {
+        zoom.zoom = status.zoom;
+        zoom.at = now;
+      }
+      // A pane's first view and the fit that follows it in the same task
+      // show at once. After that, every zoom waits until it has been still
+      // for a moment.
+      if (zoom.hasShown && now - zoom.at < zoomSettleMs) {
+        zoom.timer = setTimeout(showView, zoom.at + zoomSettleMs - now);
+      } else {
+        if (hasSize) queueMicrotask(() => (zoom.hasShown = true));
+        showView();
+      }
+      viewChangeRef.current?.(status);
+    },
+    [],
+  );
   React.useEffect(() => {
     const zoom = zooming.current;
     return () => clearTimeout(zoom.timer);
@@ -320,40 +362,7 @@ export function MapCanvas({
       map={map}
       data-crowded={crowded ? "" : undefined}
       data-far={far ? "" : undefined}
-      onViewChange={(status) => {
-        // Placing a big map's names, icons and corners again can take longer
-        // than a frame, so it waits behind the view the viewport is drawing,
-        // and until a zoom has settled.
-        const zoom = zooming.current;
-        const hasSize = status.view.right > status.view.left;
-        const showView = () =>
-          React.startTransition(() => {
-            setStep(zoomStep(status.zoom));
-            setZoomedOut(status.zoom < farZoom);
-            // A hidden pane reports no size, which says nothing about its view.
-            if (hasSize) {
-              const next = areaAround(status.view);
-              setSeen((current) => (keepsArea(current, next) ? current : next));
-            }
-          });
-        setDrawStep(zoomStep(status.zoom));
-        clearTimeout(zoom.timer);
-        const now = performance.now();
-        if (status.zoom !== zoom.zoom) {
-          zoom.zoom = status.zoom;
-          zoom.at = now;
-        }
-        // A pane's first view and the fit that follows it in the same task
-        // show at once. After that, every zoom waits until it has been still
-        // for a moment.
-        if (zoom.hasShown && now - zoom.at < zoomSettleMs) {
-          zoom.timer = setTimeout(showView, zoom.at + zoomSettleMs - now);
-        } else {
-          if (hasSize) queueMicrotask(() => (zoom.hasShown = true));
-          showView();
-        }
-        onViewChange?.(status);
-      }}
+      onViewChange={handleViewChange}
       {...props}
     >
       <MapWorld className="map-world">
@@ -520,7 +529,7 @@ export function MapCanvas({
       </div>
     </MapEditor>
   );
-}
+});
 
 function wallsOf(map: GameMap) {
   return [...wallOwners(map)].map(([key, owners]) => {
