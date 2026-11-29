@@ -1,4 +1,4 @@
-import { formatShortcut } from "@ui-sdk/core";
+import { ariaKeyshortcuts } from "@ui-sdk/core";
 import {
   Menu,
   MenuCheckboxItem,
@@ -52,12 +52,13 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
+import type { Keymap } from "@/lib/editor/keymap";
 import type { EditorShortcut } from "@/lib/editor/shortcuts";
 import type { Transform } from "@/lib/map/fragment";
 import type { TextureKind } from "@/lib/map/texture-tools";
 import type { GameMap, Point, Thing, ThingKind } from "@/lib/map/types";
 
-import { currentKeys } from "@/lib/editor/keymap";
+import { MenuShortcut } from "@/components/ui/menu";
 import {
   getCanStand,
   type MapTarget,
@@ -176,6 +177,8 @@ interface TextureActions {
 
 interface MapContextMenuProps {
   controller: MenuController;
+  // The keys that work where the menu opened, blank for the rest.
+  keys: Keymap;
   map: GameMap;
   target: MapTarget | null;
   thingKind: ThingKind;
@@ -221,6 +224,48 @@ export function MapContextMenu({
     </Menu>
   );
 }
+
+export const selectionTransforms: {
+  value: string;
+  label: string;
+  shortcut?: EditorShortcut;
+  transform: Transform;
+}[] = [
+  {
+    value: "rotate-right",
+    label: "Turn a quarter right",
+    shortcut: "rotateRight",
+    transform: { kind: "rotate", degrees: 90 },
+  },
+  {
+    value: "rotate-left",
+    label: "Turn a quarter left",
+    shortcut: "rotateLeft",
+    transform: { kind: "rotate", degrees: -90 },
+  },
+  {
+    value: "flip-across",
+    label: "Flip left to right",
+    shortcut: "flipAcross",
+    transform: { kind: "mirror", axis: "horizontal" },
+  },
+  {
+    value: "flip-over",
+    label: "Flip top to bottom",
+    shortcut: "flipOver",
+    transform: { kind: "mirror", axis: "vertical" },
+  },
+  {
+    value: "double",
+    label: "Double the size",
+    transform: { kind: "scale", factor: 2 },
+  },
+  {
+    value: "halve",
+    label: "Halve the size",
+    transform: { kind: "scale", factor: 0.5 },
+  },
+];
 
 interface MenuBodyProps extends BodyProps {
   target: MapTarget;
@@ -328,11 +373,15 @@ function ThingsMenu({ ids, ...props }: ThingsMenuProps) {
           <Rule />
         </>
       ) : null}
-      <EditItems edit={props.edit} point={{ x: first.x, y: first.y }} />
+      <EditItems
+        edit={props.edit}
+        keys={props.keys}
+        point={{ x: first.x, y: first.y }}
+      />
       <Rule />
       <Item
         icon={Trash2}
-        hint="⌫"
+        shortcut="backspace"
         destructive
         onSelect={() =>
           onCommit(removeThings(map, ids), { keys: [], sector: null })
@@ -426,35 +475,12 @@ function Choices({ value, items, onChange }: ChoicesProps) {
   );
 }
 
-function Rule() {
-  return <MenuSeparator className="-mx-1 my-1 h-px bg-border" />;
-}
-
-interface ShowItemProps extends BodyProps {
-  target: MapTarget;
-}
-
-function ShowItem({ map, target, onShow }: ShowItemProps) {
-  return (
-    <Item
-      icon={Box}
-      disabled={!viewOfTarget(map, target)}
-      onSelect={() => onShow(target)}
-    >
-      Show in 3D
-    </Item>
-  );
-}
-
-const hintClass = "ml-auto font-mono text-xs text-muted-foreground";
-const destructiveHintClass = "ml-auto font-mono text-xs text-destructive";
-
 const destructiveIconClass =
   "flex w-3.5 shrink-0 justify-center text-destructive";
 
 interface ItemProps {
   icon: LucideIcon;
-  hint?: string;
+  shortcut?: string;
   children: React.ReactNode;
   disabled?: boolean;
   destructive?: boolean;
@@ -463,7 +489,7 @@ interface ItemProps {
 
 function Item({
   icon: Icon,
-  hint,
+  shortcut,
   children,
   destructive,
   ...props
@@ -472,32 +498,56 @@ function Item({
     <MenuItem
       className={`${itemClass} data-[destructive]:text-destructive data-[destructive]:data-[highlighted]:bg-destructive/15`}
       destructive={destructive}
+      aria-keyshortcuts={shortcut ? ariaKeyshortcuts(shortcut) : undefined}
       {...props}
     >
       <MenuItemIcon className={destructive ? destructiveIconClass : iconClass}>
         <Icon size={14} />
       </MenuItemIcon>
       {children}
-      {hint ? (
-        <span className={destructive ? destructiveHintClass : hintClass}>
-          {hint}
-        </span>
+      {shortcut ? (
+        <MenuShortcut
+          keys={shortcut}
+          className={destructive ? "bg-destructive/10 text-destructive" : ""}
+        />
       ) : null}
     </MenuItem>
   );
 }
 
+function Rule() {
+  return <MenuSeparator className="-mx-1 my-1 h-px bg-border" />;
+}
+
+interface ShowItemProps extends BodyProps {
+  target: MapTarget;
+}
+
+function ShowItem({ map, keys, target, onShow }: ShowItemProps) {
+  return (
+    <Item
+      icon={Box}
+      shortcut={keys.showSelection}
+      disabled={!viewOfTarget(map, target)}
+      onSelect={() => onShow(target)}
+    >
+      Show in 3D
+    </Item>
+  );
+}
+
 interface EditItemsProps {
   edit: EditActions;
+  keys: Keymap;
   point: Point | null;
 }
 
-function EditItems({ edit, point }: EditItemsProps) {
+function EditItems({ edit, keys, point }: EditItemsProps) {
   return (
     <>
       <Item
         icon={Scissors}
-        hint={formatShortcut("mod+x")}
+        shortcut="mod+x"
         disabled={!edit.canCopy}
         onSelect={edit.onCut}
       >
@@ -505,28 +555,41 @@ function EditItems({ edit, point }: EditItemsProps) {
       </Item>
       <Item
         icon={Copy}
-        hint={formatShortcut("mod+c")}
+        shortcut="mod+c"
         disabled={!edit.canCopy}
         onSelect={edit.onCopy}
       >
         Copy
       </Item>
-      <PasteItem edit={edit} point={point} />
+      <PasteItem edit={edit} keys={keys} point={point} />
       <Item
         icon={CopyPlus}
-        hint={formatShortcut(currentKeys().duplicate)}
+        shortcut={keys.duplicate}
         disabled={!edit.canCopy}
         onSelect={edit.onDuplicate}
       >
         Duplicate
       </Item>
       <TransformMenu
+        keys={keys}
         disabled={!edit.canTransform}
         onTransform={edit.onTransform}
         onTransformBy={edit.onTransformBy}
       />
-      <PrefabsItem edit={edit} point={point} />
+      <PrefabsItem edit={edit} keys={keys} point={point} />
     </>
+  );
+}
+
+function PasteItem({ edit, point }: EditItemsProps) {
+  return (
+    <Item
+      icon={ClipboardPaste}
+      shortcut="mod+v"
+      onSelect={() => edit.onPaste(point)}
+    >
+      Paste here
+    </Item>
   );
 }
 
@@ -538,67 +601,15 @@ function PrefabsItem({ edit, point }: EditItemsProps) {
   );
 }
 
-function PasteItem({ edit, point }: EditItemsProps) {
-  return (
-    <Item
-      icon={ClipboardPaste}
-      hint={formatShortcut("mod+v")}
-      onSelect={() => edit.onPaste(point)}
-    >
-      Paste here
-    </Item>
-  );
-}
-
-export const selectionTransforms: {
-  value: string;
-  label: string;
-  shortcut?: EditorShortcut;
-  transform: Transform;
-}[] = [
-  {
-    value: "rotate-right",
-    label: "Turn a quarter right",
-    shortcut: "rotateRight",
-    transform: { kind: "rotate", degrees: 90 },
-  },
-  {
-    value: "rotate-left",
-    label: "Turn a quarter left",
-    shortcut: "rotateLeft",
-    transform: { kind: "rotate", degrees: -90 },
-  },
-  {
-    value: "flip-across",
-    label: "Flip left to right",
-    shortcut: "flipAcross",
-    transform: { kind: "mirror", axis: "horizontal" },
-  },
-  {
-    value: "flip-over",
-    label: "Flip top to bottom",
-    shortcut: "flipOver",
-    transform: { kind: "mirror", axis: "vertical" },
-  },
-  {
-    value: "double",
-    label: "Double the size",
-    transform: { kind: "scale", factor: 2 },
-  },
-  {
-    value: "halve",
-    label: "Halve the size",
-    transform: { kind: "scale", factor: 0.5 },
-  },
-];
-
 interface TransformMenuProps {
+  keys: Keymap;
   disabled?: boolean;
   onTransform: (transform: Transform) => void;
   onTransformBy: () => void;
 }
 
 function TransformMenu({
+  keys,
   disabled,
   onTransform,
   onTransformBy,
@@ -609,13 +620,16 @@ function TransformMenu({
         <MenuItem
           key={value}
           className={itemClass}
+          aria-keyshortcuts={
+            shortcut && keys[shortcut]
+              ? ariaKeyshortcuts(keys[shortcut])
+              : undefined
+          }
           onSelect={() => onTransform(transform)}
         >
           {label}
-          {shortcut ? (
-            <span className={hintClass}>
-              {formatShortcut(currentKeys()[shortcut])}
-            </span>
+          {shortcut && keys[shortcut] ? (
+            <MenuShortcut keys={keys[shortcut]} />
           ) : null}
         </MenuItem>
       ))}
@@ -631,11 +645,11 @@ interface CameraItemProps extends BodyProps {
   point: Point | null;
 }
 
-function CameraItem({ map, point, onMoveCamera }: CameraItemProps) {
+function CameraItem({ map, keys, point, onMoveCamera }: CameraItemProps) {
   return (
     <Item
       icon={Video}
-      hint="C"
+      shortcut={keys.look}
       disabled={!getCanStand(map, point)}
       onSelect={() => point && onMoveCamera(point)}
     >
@@ -691,6 +705,7 @@ function CornersMenu({ ids, ...props }: CornersMenuProps) {
         {corners.length === 1 ? "Delete corner" : "Delete corners"}
       </Item>
       <TransformMenu
+        keys={props.keys}
         disabled={!props.edit.canTransform}
         onTransform={props.edit.onTransform}
         onTransformBy={props.edit.onTransformBy}
@@ -762,6 +777,7 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
       <PlaceItem {...props} point={point} />
       <Item
         icon={DoorOpen}
+        shortcut={props.keys.makeDoor}
         disabled={!room.door && holdsPlayer}
         onSelect={() =>
           onCommit(
@@ -852,14 +868,14 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
         ))}
       </SubMenu>
       <Rule />
-      <EditItems edit={props.edit} point={point} />
+      <EditItems edit={props.edit} keys={props.keys} point={point} />
       <Rule />
       <ShowItem {...props} />
       <CameraItem {...props} point={point} />
       <Rule />
       <Item
         icon={Trash2}
-        hint="⌫"
+        shortcut="backspace"
         destructive
         onSelect={() =>
           onCommit(removeSector(map, room.id), { keys: [], sector: null })
@@ -946,7 +962,7 @@ function SwitchMenu({ id, ...props }: SwitchMenuProps) {
       <Rule />
       <Item
         icon={Trash2}
-        hint="⌫"
+        shortcut="backspace"
         destructive
         onSelect={() =>
           onCommit(removeSwitch(map, id), { keys: [], sector: null })
@@ -1076,6 +1092,7 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
       </Item>
       {props.edit.canTransform ? (
         <TransformMenu
+          keys={props.keys}
           onTransform={props.edit.onTransform}
           onTransformBy={props.edit.onTransformBy}
         />
@@ -1084,14 +1101,14 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
         <>
           <Item
             icon={FlipHorizontal2}
-            hint={formatShortcut(currentKeys().flipWalls)}
+            shortcut={props.keys.flipWalls}
             onSelect={() => props.edit.onFlip(wall, false)}
           >
             Flip line
           </Item>
           <Item
             icon={FlipHorizontal2}
-            hint={formatShortcut(currentKeys().swapSides)}
+            shortcut={props.keys.swapSides}
             onSelect={() => props.edit.onFlip(wall, true)}
           >
             Swap sides' textures
@@ -1337,14 +1354,18 @@ function EmptyMenu(props: EmptyMenuProps) {
         Draw room here
       </Item>
       <PlaceItem {...props} point={point} />
-      <PasteItem edit={props.edit} point={point} />
-      <PrefabsItem edit={props.edit} point={point} />
+      <PasteItem edit={props.edit} keys={props.keys} point={point} />
+      <PrefabsItem edit={props.edit} keys={props.keys} point={point} />
       <Rule />
       <CameraItem {...props} point={point} />
-      <Item icon={LocateFixed} onSelect={onFindCamera}>
+      <Item
+        icon={LocateFixed}
+        shortcut={props.keys.findCamera}
+        onSelect={onFindCamera}
+      >
         Find camera
       </Item>
-      <Item icon={Maximize} onSelect={onFitMap}>
+      <Item icon={Maximize} shortcut={props.keys.fitMap} onSelect={onFitMap}>
         Fit map
       </Item>
     </>

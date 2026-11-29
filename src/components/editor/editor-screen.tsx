@@ -2,6 +2,7 @@
 
 import { applyPatch, type MapPatch } from "@rooms/map-patch";
 import {
+  ariaKeyshortcuts,
   createLocalStorage,
   formatShortcut,
   matchesShortcut,
@@ -81,6 +82,7 @@ import {
 } from "@/lib/editor/clipboard";
 import { createEditHistory } from "@/lib/editor/edit-history";
 import { endsFieldEdit, notTyping } from "@/lib/editor/field-keys";
+import { keysIn } from "@/lib/editor/keymap";
 import {
   parseLayout,
   type SavedLayout,
@@ -543,7 +545,10 @@ export function EditorScreen({
   const [zoomRequest, setZoomRequest] = React.useState<ZoomRequest | null>(
     null,
   );
-  const [selectAllRequest, setSelectAllRequest] = React.useState(0);
+  const [selectAllRequest, setSelectAllRequest] = React.useState<{
+    id: number;
+    invert: boolean;
+  } | null>(null);
   const [groups, setGroups] = React.useState<Record<string, SelectionGroup>>(
     {},
   );
@@ -558,6 +563,7 @@ export function EditorScreen({
   } | null>(null);
   const [menu] = React.useState(() => createMenuController());
   const [menuTarget, setMenuTarget] = React.useState<MapTarget | null>(null);
+  const [menuScope, setMenuScope] = React.useState<"map" | "scene">("map");
   const menuTargetRef = React.useRef<MapTarget | null>(null);
   const menuOpen = React.useRef(false);
   const [contextMenuOpen, setContextMenuOpen] = React.useState(false);
@@ -1312,7 +1318,9 @@ export function EditorScreen({
 
   const runZoomAction = (action: string) => {
     if (action === "fit") setFitRequest((request) => request + 1);
-    else if (action === "selection") {
+    else if (action === "in" || action === "out") {
+      zoomMap(action === "in" ? 1 : -1);
+    } else if (action === "selection") {
       setFitSelectionRequest((request) => request + 1);
     } else {
       setZoomRequest((request) => ({
@@ -1464,6 +1472,11 @@ export function EditorScreen({
     if (visibleLayout === "scene") changeLayout(narrow ? "map" : "split");
     setFindCameraRequest((request) => request + 1);
   };
+  useShortcut(
+    shortcutKeys.findCamera,
+    findCameraOnMap,
+    shortcut("findCamera", modeKeys),
+  );
 
   const selectedKey = selection[0];
   const selectedSceneSwitch = selectedKey?.startsWith(switchKeyPrefix)
@@ -1629,9 +1642,13 @@ export function EditorScreen({
     }
   };
 
-  const reportMenuTarget = (target: MapTarget | null) => {
+  const reportMenuTarget = (
+    target: MapTarget | null,
+    scope: "map" | "scene" = "map",
+  ) => {
     menuTargetRef.current = target;
     setMenuTarget(target);
+    setMenuScope(scope);
     if (!menuOpen.current) return;
     if (target) selectTarget(target);
     else menu.close();
@@ -1653,6 +1670,7 @@ export function EditorScreen({
         : null;
     reportMenuTarget(
       fromSelection ?? (key ? targetForSurface(map, key, point) : null),
+      "scene",
     );
   };
 
@@ -1700,10 +1718,42 @@ export function EditorScreen({
 
   const showInScene = (target: MapTarget) => {
     const view = viewOfTarget(map, target);
-    if (!view) return;
+    if (!view) return false;
     camera.lookAt(map, view.from, view.at);
     revealScene();
+    return true;
   };
+
+  const selectionTarget = (): MapTarget | null => {
+    const [room] = selectedRooms;
+    if (room) return { kind: "room", sector: room.id, point: null };
+    const picked = targetForKeys(selection, null);
+    if (picked) return picked;
+    const shown = surface ? parseSurface(surface) : null;
+    if (shown?.kind === "wall") {
+      return {
+        kind: "wall",
+        sector: shown.sector,
+        wall: shown.wall,
+        point: null,
+      };
+    }
+    const [wall] = selectedWalls;
+    const owner = wall ? wallOwners(map).get(wall)?.[0] : undefined;
+    return wall && owner
+      ? { kind: "wall", sector: owner.id, wall, point: null }
+      : null;
+  };
+  useShortcut(
+    shortcutKeys.showSelection,
+    () => {
+      const target = selectionTarget();
+      if (!target || !showInScene(target)) {
+        setNotice("Select a room, a wall or a thing to show it in 3D.");
+      }
+    },
+    shortcut("showSelection", modeKeys),
+  );
 
   const scene = (
     <MenuContextTrigger
@@ -1900,14 +1950,18 @@ export function EditorScreen({
     else if (action === "paste") pasteFragment(heldFragment(), pastePoint());
     else if (action === "duplicate") duplicateSelection();
     else if (action === "transform") setTransforming(transformKeys);
-    else if (action === "selectAll")
-      setSelectAllRequest((request) => request + 1);
-    else if (action === "find") setFinding(true);
+    else if (action === "selectAll" || action === "invertSelection") {
+      setSelectAllRequest((request) => ({
+        id: (request?.id ?? 0) + 1,
+        invert: action === "invertSelection",
+      }));
+    } else if (action === "find") setFinding(true);
   };
 
   const runMapAction = (action: string) => {
     if (action === "check") showMapCheck();
     else if (action === "play") play();
+    else if (action === "playHere") playFromCamera();
     else if (action === "coop") openCoop();
   };
 
@@ -2107,6 +2161,14 @@ export function EditorScreen({
     }
   };
 
+  const saveMapFile = () =>
+    downloadFile(
+      mapFileName(mapName),
+      serializeMap({ ...map, name: mapName }),
+      "application/json",
+    );
+  useShortcut(shortcutKeys.save, saveMapFile, shortcut("save"));
+
   const runFileAction = (action: string) => {
     if (action === "new") onNewMap();
     else if (action === "episodes") onOpenEpisodes();
@@ -2114,15 +2176,8 @@ export function EditorScreen({
     else if (action === "share") onShare?.();
     else if (action === "publish") onPublish?.();
     else if (action === "open") fileInput.current?.click();
-    else if (action === "save") {
-      downloadFile(
-        mapFileName(mapName),
-        serializeMap({ ...map, name: mapName }),
-        "application/json",
-      );
-    } else if (action === "wad") {
-      setBuilding(true);
-    }
+    else if (action === "save") saveMapFile();
+    else if (action === "wad") setBuilding(true);
   };
 
   const runAgent = async (action: string, args: unknown[]) => {
@@ -2294,7 +2349,7 @@ export function EditorScreen({
       },
       onMapSelect: () => setSurface(null),
       onDraftMapChange: (draft) => drafts.publish(draft),
-      onContextTarget: reportMenuTarget,
+      onContextTarget: (target) => reportMenuTarget(target),
     };
   });
   const handleCanvasWallSelect = React.useCallback<
@@ -2374,7 +2429,9 @@ export function EditorScreen({
                   <MenuItem value="share">Keep online…</MenuItem>
                 ) : null}
                 <MenuItem value="open">Replace with map file…</MenuItem>
-                <MenuItem value="save">Save map file</MenuItem>
+                <MenuItem value="save" shortcut={shortcutKeys.save}>
+                  Save map file
+                </MenuItem>
                 <MenuSeparator />
                 <MenuItem value="wad">Build WAD…</MenuItem>
                 {onPublish ? (
@@ -2448,6 +2505,13 @@ export function EditorScreen({
                 >
                   Select all
                 </MenuItem>
+                <MenuItem
+                  value="invertSelection"
+                  shortcut={shortcutKeys.invertSelection}
+                  disabled={layout === "scene" || tool !== "select"}
+                >
+                  Invert selection
+                </MenuItem>
                 <MenuItem value="find" shortcut={shortcutKeys.find}>
                   Find and select…
                 </MenuItem>
@@ -2477,7 +2541,9 @@ export function EditorScreen({
                     ? "Expand player view"
                     : "Collapse player view"}
                 </MenuItem>
-                <MenuItem value="camera">Find camera on map</MenuItem>
+                <MenuItem value="camera" shortcut={shortcutKeys.findCamera}>
+                  Find camera on map
+                </MenuItem>
                 <MenuItem value="sound">
                   {sound ? "Hide sound" : "Show sound"}
                 </MenuItem>
@@ -2514,8 +2580,19 @@ export function EditorScreen({
                 <MenuItem value="check" disabled={checks.length === 0}>
                   Check map
                 </MenuItem>
-                <MenuItem value="play" disabled={!canPlay}>
+                <MenuItem
+                  value="play"
+                  shortcut={shortcutKeys.play}
+                  disabled={!canPlay}
+                >
                   Play
+                </MenuItem>
+                <MenuItem
+                  value="playHere"
+                  shortcut={shortcutKeys.playHere}
+                  disabled={!canPlay}
+                >
+                  Play from the 3D camera
                 </MenuItem>
                 <MenuItem value="coop" disabled={!canPlayCoop}>
                   Play together…
@@ -2561,7 +2638,8 @@ export function EditorScreen({
               variant="ghost"
               size="icon"
               aria-label="Undo"
-              title="Undo"
+              aria-keyshortcuts={ariaKeys(shortcutKeys.undo)}
+              title={`Undo${keyHint(shortcutKeys.undo)}`}
               disabled={!undoable.undo}
               onClick={undo}
             >
@@ -2571,7 +2649,8 @@ export function EditorScreen({
               variant="ghost"
               size="icon"
               aria-label="Redo"
-              title="Redo"
+              aria-keyshortcuts={ariaKeys(shortcutKeys.redo)}
+              title={`Redo${keyHint(shortcutKeys.redo)}`}
               disabled={!undoable.redo}
               onClick={redo}
             >
@@ -2610,7 +2689,13 @@ export function EditorScreen({
               <Users size={14} aria-hidden="true" />
               <span className="max-xl:sr-only">Play together</span>
             </Button>
-            <Button variant="primary" disabled={!canPlay} onClick={play}>
+            <Button
+              variant="primary"
+              disabled={!canPlay}
+              aria-keyshortcuts={ariaKeys(shortcutKeys.play)}
+              title={`Play${keyHint(shortcutKeys.play)}`}
+              onClick={play}
+            >
               <Play size={14} aria-hidden="true" />
               Play
             </Button>
@@ -2629,7 +2714,7 @@ export function EditorScreen({
               <SegmentedControlPrimitive.SegmentedControlItem
                 key={value}
                 value={value}
-                aria-keyshortcuts={shortcutKeys[key] || undefined}
+                aria-keyshortcuts={ariaKeys(shortcutKeys[key])}
                 title={`${modeNames[value]}${keyHint(shortcutKeys[key])}`}
                 disabled={
                   visibleLayout === "scene" &&
@@ -3493,6 +3578,7 @@ export function EditorScreen({
                 <MenuSeparator />
                 <MenuCheckboxItem
                   value="snap"
+                  shortcut={shortcutKeys.snap}
                   checked={gridSetting.snap}
                   onCheckedChange={(snap) =>
                     changeGrid({ ...gridSetting, snap })
@@ -3540,8 +3626,19 @@ export function EditorScreen({
                   Fit selection
                 </MenuItem>
                 <MenuSeparator />
+                <MenuItem value="in" shortcut={shortcutKeys.zoomIn}>
+                  Zoom in
+                </MenuItem>
+                <MenuItem value="out" shortcut={shortcutKeys.zoomOut}>
+                  Zoom out
+                </MenuItem>
+                <MenuSeparator />
                 {zoomPresets.map((zoom) => (
-                  <MenuItem key={zoom} value={String(zoom)}>
+                  <MenuItem
+                    key={zoom}
+                    value={String(zoom)}
+                    shortcut={zoom === 1 ? "0" : undefined}
+                  >
                     {zoom * 100}%
                   </MenuItem>
                 ))}
@@ -3553,6 +3650,7 @@ export function EditorScreen({
       </div>
       <MapContextMenu
         controller={menu}
+        keys={keysIn(shortcutKeys, menuScope)}
         map={map}
         target={menuTarget}
         thingKind={thingKind}
@@ -3950,6 +4048,10 @@ function sceneLabel(keys: Record<EditorShortcut, string>) {
   return `3D view. Click a surface to select it, and drag a wall or press the arrows to move its texture. ${clauses.join(", ")}.`;
 }
 
+function ariaKeys(keys: string) {
+  return keys ? ariaKeyshortcuts(keys) : undefined;
+}
+
 function keyHint(keys: string, format = true) {
   if (!keys) return "";
   return ` (${format ? formatShortcut(keys) : keys})`;
@@ -3957,7 +4059,12 @@ function keyHint(keys: string, format = true) {
 
 // Any key can be given a modifier, which the registry lets through in a text
 // field, so only these few still work while typing.
-const typingShortcuts = new Set<EditorShortcut>(["help", "play", "playHere"]);
+const typingShortcuts = new Set<EditorShortcut>([
+  "help",
+  "play",
+  "playHere",
+  "save",
+]);
 
 function shortcut(name: EditorShortcut, when?: () => boolean) {
   return {

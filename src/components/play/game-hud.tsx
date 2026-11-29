@@ -21,6 +21,7 @@ import type { GameMap, KeyColor, Point } from "@/lib/map/types";
 import { MapPlan } from "@/components/map-plan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { Slider } from "@/components/ui/slider";
 import { skillNames } from "@/lib/engine/coop";
 import {
@@ -172,11 +173,7 @@ export function GameTopBar({
             </span>
           ) : null}
         </span>
-        {fullscreen ? null : (
-          <kbd className="font-mono text-xs text-muted-foreground max-[640px]:hidden">
-            Esc
-          </kbd>
-        )}
+        {fullscreen ? null : <Kbd className="max-[640px]:hidden">Esc</Kbd>}
       </Button>
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <span className="shrink-0 font-mono text-xs text-muted-foreground max-[480px]:hidden">
@@ -627,9 +624,7 @@ export function GameHud({
             >
               <span className="@max-xl:hidden">Leave a note</span>
               <span className="hidden @max-xl:inline">Note</span>
-              <kbd className="font-mono text-xs text-muted-foreground @max-xl:hidden">
-                N
-              </kbd>
+              <Kbd className="@max-xl:hidden">N</Kbd>
             </button>
             <button
               type="button"
@@ -639,9 +634,7 @@ export function GameHud({
             >
               <span className="@max-xl:hidden">Edit this spot</span>
               <span className="hidden @max-xl:inline">Edit</span>
-              <kbd className="font-mono text-xs text-muted-foreground @max-xl:hidden">
-                F2
-              </kbd>
+              <Kbd className="@max-xl:hidden">F2</Kbd>
             </button>
           </div>
           {map && status && inLevel && !automap ? (

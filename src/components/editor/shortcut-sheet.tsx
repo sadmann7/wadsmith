@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldItem } from "@/components/ui/field";
+import { Kbd } from "@/components/ui/kbd";
 import {
   Select,
   SelectCheck,
@@ -283,12 +284,7 @@ function Keys({ keys }: KeysProps) {
           <span className="sr-only">or</span>
         </span>
       ) : null}
-      <kbd
-        aria-label={entry.spoken}
-        className="rounded-[3px] border border-input px-1.5 font-mono text-xs text-foreground"
-      >
-        {entry.text}
-      </kbd>
+      <Kbd aria-label={entry.spoken}>{entry.text}</Kbd>
     </span>
   ));
 }
