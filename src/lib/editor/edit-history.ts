@@ -3,6 +3,7 @@ import {
   combinePatches,
   diffMaps,
   getIsEmptyPatch,
+  keepLaterEdits,
   type MapPatch,
   missingCorners,
 } from "@rooms/map-patch";
@@ -30,8 +31,8 @@ interface EditHistoryOptions {
 }
 
 // Undo and redo for one person's edits. Each step keeps what it changed, not
-// the whole map, and undoing puts back only those things, so an edit someone
-// else made since stays.
+// the whole map, and undoing puts back only the fields that still hold what
+// the step set, so an edit someone else made since stays.
 export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
   const done: Step[] = [];
   const undone: Step[] = [];
@@ -85,19 +86,25 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     undo(current: GameMap) {
       const step = done.pop();
       if (!step) return undefined;
-      const next = keepCorners(current, applyPatch(current, step.undo));
+      const { patch, inverse } = keepLaterEdits(current, step.undo, step.redo);
+      const next = keepCorners(current, applyPatch(current, patch));
       // A room can't come back on corners someone else removed since, so
       // that step is gone.
       if (getHasLostCorners(current, next)) return undefined;
-      undone.push(step);
+      if (!getIsEmptyPatch(inverse)) {
+        undone.push({ ...step, undo: patch, redo: inverse });
+      }
       return next;
     },
     redo(current: GameMap) {
       const step = undone.pop();
       if (!step) return undefined;
-      const next = keepCorners(current, applyPatch(current, step.redo));
+      const { patch, inverse } = keepLaterEdits(current, step.redo, step.undo);
+      const next = keepCorners(current, applyPatch(current, patch));
       if (getHasLostCorners(current, next)) return undefined;
-      done.push({ ...step, group: undefined });
+      if (!getIsEmptyPatch(inverse)) {
+        done.push({ ...step, undo: inverse, redo: patch, group: undefined });
+      }
       return next;
     },
     // Takes back every step of one batch, wherever it sits in the history.
@@ -107,12 +114,10 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       if (!getHasBatch(batch)) return undefined;
       const ofBatch = (step: Step) => step.batch === batch;
       const steps = [...evicted.filter(ofBatch), ...done.filter(ofBatch)];
-      const next = steps
-        .toReversed()
-        .reduce(
-          (map, step) => keepCorners(map, applyPatch(map, step.undo)),
-          current,
-        );
+      const next = steps.toReversed().reduce((map, step) => {
+        const { patch } = keepLaterEdits(map, step.undo, step.redo);
+        return keepCorners(map, applyPatch(map, patch));
+      }, current);
       if (getHasLostCorners(current, next)) return undefined;
       evicted = evicted.filter((step) => !ofBatch(step));
       done.splice(0, done.length, ...done.filter((step) => !ofBatch(step)));
