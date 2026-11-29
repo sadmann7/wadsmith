@@ -1249,10 +1249,10 @@ export function EpisodeScreen() {
   const updateMap = async (id: string, form: MapDetails) => {
     try {
       const saved = await store.updateMap(id, (entry) => {
-        const { music, sky, intertext, ...rest } = entry;
-        void music;
-        void sky;
-        void intertext;
+        const rest = { ...entry };
+        delete rest.music;
+        delete rest.sky;
+        delete rest.intertext;
         return {
           ...rest,
           slot: form.slot,
