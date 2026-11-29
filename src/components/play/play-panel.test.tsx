@@ -133,6 +133,56 @@ it("names a guest the host waits on at the tally", async () => {
   ]);
 });
 
+it("asks a guest before Esc leaves a running game", async () => {
+  const onExit = vi.fn();
+  const client = await renderCoop("guest", onExit);
+  report(client, status, network(10));
+
+  pressEscape();
+  expect(onExit).not.toHaveBeenCalled();
+  expect(exitConfirm()?.textContent).toContain("Leave the game?");
+
+  pressEscape();
+  expect(exitConfirm()).toBeNull();
+  expect(onExit).not.toHaveBeenCalled();
+
+  pressEscape();
+  React.act(() => button("Leave game").click());
+  expect(onExit).toHaveBeenCalledOnce();
+});
+
+it("asks the host before Esc ends the game for a guest", async () => {
+  const onExit = vi.fn();
+  const client = await renderCoop("host", onExit);
+  report(client, status, network(10));
+
+  pressEscape();
+  expect(exitConfirm()?.textContent).toContain(
+    "End the game for everyone?Guest is still playing",
+  );
+  React.act(() => button("Keep playing").click());
+  expect(exitConfirm()).toBeNull();
+  expect(onExit).not.toHaveBeenCalled();
+});
+
+function pressEscape() {
+  React.act(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
+  });
+}
+
+function exitConfirm() {
+  return document.querySelector('[role="alertdialog"]');
+}
+
+function button(name: string) {
+  return defined(
+    [...document.querySelectorAll("button")].find(
+      (element) => element.textContent === name,
+    ),
+  );
+}
+
 function network(gameTic: number, lagging = 0): NetworkState {
   return {
     connected: true,
@@ -175,7 +225,10 @@ function coopSession(role: CoopSession["role"]): CoopSession {
   };
 }
 
-async function renderCoop(role: CoopSession["role"]) {
+async function renderCoop(
+  role: CoopSession["role"],
+  onExit: () => void = () => {},
+) {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -188,7 +241,7 @@ async function renderCoop(role: CoopSession["role"]) {
         par={null}
         intertext="The end."
         coop={coopSession(role)}
-        onExit={() => {}}
+        onExit={onExit}
       />,
     ),
   );
