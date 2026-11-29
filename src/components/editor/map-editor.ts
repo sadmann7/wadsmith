@@ -448,6 +448,7 @@ export const mapEditor = definePrimitive({
     // What a press on a selected room drags: its corners, the rooms inside it
     // and the things standing in them, whether or not each is selected.
     let carried: string[] | null = null;
+    let carriedRooms: string[] = [];
     const move = createMove<MapEditorState>(context, {
       key: "positions",
       draft: "moving",
@@ -603,12 +604,19 @@ export const mapEditor = definePrimitive({
       // Someone editing with you can delete what you're dragging.
       if (moving?.keys.some((key) => !(key in positions))) {
         const keys = moving.keys.filter((key) => key in positions);
-        if (keys.length > 0) {
+        const lost = lostDragged(map, carriedRooms, moving.keys, positions);
+        if (keys.length > 0 && !lost) {
           store.set({ moving: { ...moving, keys } });
           return;
         }
         lastDraft = null;
         carried = null;
+        carriedRooms = [];
+        if (lost) {
+          announce(
+            `Someone else deleted the ${lost} you were dragging, so the drag stopped.`,
+          );
+        }
         store.set({ moving: null, ...dropPatch(null) });
         context.options().onDraftMapChange?.(null);
         return;
@@ -1163,16 +1171,16 @@ export const mapEditor = definePrimitive({
     const roomDrag = (room: Sector) => {
       const { map, selection, positions, editMode } = store.get();
       const alone = partKeys(map, selectedParts(map, [], room.id));
-      const held =
-        editMode !== "lines" && pickedParts().sectors.includes(room.id);
-      if (!held) return { held, keys: alone, alone };
+      const parts = pickedParts();
+      const held = editMode !== "lines" && parts.sectors.includes(room.id);
+      if (!held) return { held, keys: alone, alone, rooms: [room.id] };
       const keys = [
         ...new Set([
-          ...partKeys(map, pickedParts()),
+          ...partKeys(map, parts),
           ...movableKeys(selection, positions),
         ]),
       ];
-      return { held, keys, alone };
+      return { held, keys, alone, rooms: parts.sectors };
     };
     const wallDrag = (wall: string) => {
       const { selection, positions, editMode } = store.get();
@@ -1869,7 +1877,10 @@ export const mapEditor = definePrimitive({
         pressing = true;
         altHeld = event.altKey;
         // A second finger joins the press it follows and doesn't start one.
-        if (event.isPrimary) carried = null;
+        if (event.isPrimary) {
+          carried = null;
+          carriedRooms = [];
+        }
         root()?.focus({ preventScroll: true });
         touchPress = null;
         ignoreClick = false;
@@ -1941,9 +1952,10 @@ export const mapEditor = definePrimitive({
             ? sectorAt(map, at)
             : undefined;
         if (room) {
-          const { held, keys } = roomDrag(room);
+          const { held, keys, rooms } = roomDrag(room);
           if (!held && editMode !== "lines") select([], room.id);
           carried = keys;
+          carriedRooms = rooms;
           move.pointerdown(event, carried[0], surface);
           // The move turns away a press that is already cancelled, so the
           // page's text selection is held off only after it has begun.
@@ -2928,6 +2940,22 @@ function captionPoint(
     return { x: spot.x + moving.dx, y: spot.y + moving.dy };
   }
   return roomPoint(draftMap(state, moving), sector);
+}
+
+function lostDragged(
+  map: GameMap,
+  rooms: string[],
+  keys: string[],
+  positions: Record<string, Point>,
+) {
+  const kept = new Set(map.sectors.map((sector) => sector.id));
+  const lost = rooms.filter((id) => !kept.has(id));
+  if (lost.length > 0) return lost.length > 1 ? "rooms" : "room";
+  const things = keys.filter(
+    (key) => key.startsWith(thingKeyPrefix) && !(key in positions),
+  );
+  if (things.length === 0) return null;
+  return things.length > 1 ? "things" : "thing";
 }
 
 // A drag keeps one key list, and each frame is a new draft, so the names
