@@ -102,6 +102,7 @@ import {
   loadPlaytest,
   savePlaytest,
 } from "@/lib/editor/playtests";
+import { selectionHeading } from "@/lib/editor/selection-heading";
 import { type EditorShortcut, editorShortcuts } from "@/lib/editor/shortcuts";
 import { defaultGame, defaultSky, engineSlot } from "@/lib/engine/game";
 import { texturesOf } from "@/lib/engine/iwad";
@@ -1947,50 +1948,43 @@ export function EditorScreen({
         : tool === "switch"
           ? "lines"
           : editMode;
-  const selectionTitle = selectedSwitch
-    ? "Switch"
-    : selectedThings.length > 1
-      ? `${selectedThings.length} things`
-      : thing
-        ? thingLabel(thing, customThings)
-        : selectedWalls.length > 1
-          ? `${selectedWalls.length} lines`
-          : line
-            ? `Line ${line.wall}`
-            : surfaceInfo && !surfaceInfo.thing
-              ? surfaceInfo.label
-              : placingThings
-                ? "Things"
-                : (sector?.name ?? "Nothing selected");
-  const selectionMeta = selectedSwitch
-    ? selectedSwitch.door
-      ? "Wired to a door"
-      : "Not connected"
-    : selectedThings.length > 1
-      ? "Changes apply to every selected thing"
-      : thing
-        ? thingMeta
-        : selectedWalls.length > 1
-          ? "Changes apply to every selected line"
-          : placingThings
-            ? tool === "thing"
-              ? `Placing ${placingLabel}`
-              : "Pick a thing to place"
-            : line
-              ? `${
-                  line.back === line.front
-                    ? "Inside a room"
-                    : line.back
-                      ? "Two-sided"
-                      : "One-sided"
-                } · ${line.length} long · ${
-                  line.back && line.back !== line.front
-                    ? `${line.front.name} to ${line.back.name}`
-                    : line.front.name
-                }`
-              : sector
-                ? `${sector.door ? "Door" : "Sector"} · ${sectorLoops(sector).flatMap(loopEdges).length} walls`
-                : "Click a room, line or thing on the map";
+  const { title: selectionTitle, meta: selectionMeta } = selectionHeading({
+    switchDoor: selectedSwitch ? Boolean(selectedSwitch.door) : undefined,
+    things: selectedThings.length,
+    thing: thing
+      ? { name: thingLabel(thing, customThings), meta: thingMeta }
+      : undefined,
+    lines: selectedWalls.length,
+    line: line
+      ? {
+          name: `Line ${line.wall}`,
+          meta: `${
+            line.back === line.front
+              ? "Inside a room"
+              : line.back
+                ? "Two-sided"
+                : "One-sided"
+          } · ${line.length} long · ${
+            line.back && line.back !== line.front
+              ? `${line.front.name} to ${line.back.name}`
+              : line.front.name
+          }`,
+        }
+      : undefined,
+    surface: surfaceInfo && !surfaceInfo.thing ? surfaceInfo.label : undefined,
+    placing: placingThings
+      ? tool === "thing"
+        ? `Placing ${placingLabel}`
+        : "Pick a thing to place"
+      : undefined,
+    rooms: selectedRooms.length,
+    room: sector
+      ? {
+          name: sector.name,
+          meta: `${sector.door ? "Door" : "Sector"} · ${sectorLoops(sector).flatMap(loopEdges).length} walls`,
+        }
+      : undefined,
+  });
 
   const play = () => {
     if (canPlay) {
