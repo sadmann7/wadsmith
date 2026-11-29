@@ -1,8 +1,9 @@
 // A change to a map as the things it adds, removes or changes, and for a
 // changed thing only the fields that changed, so two people's edits to
-// different things, or to different fields of one thing, combine, and the
-// later of two edits to one field wins. It works on a map as plain JSON, so
-// the editor and the rooms server share it.
+// different things, or to different fields of one thing, combine. A field
+// someone else changed after an edit was made keeps their value, so of two
+// edits to one field the first to reach the server wins. It works on a map as
+// plain JSON, so the editor and the rooms server share it.
 
 type Json = Record<string, unknown>;
 
@@ -522,16 +523,13 @@ function fitValue(
   if (getIsSame(now ?? null, base ?? null) || getIsSame(now, wanted)) {
     return { value: wanted, isPart: false };
   }
-  if (
-    !getIsRecord(base ?? {}) ||
-    !getIsRecord(wanted ?? {}) ||
-    !getIsRecord(now ?? {})
-  ) {
+  // A record added or removed whole, like a line's action, goes whole too.
+  if (!getIsRecord(base) || !getIsRecord(wanted) || !getIsRecord(now)) {
     return null;
   }
-  const from = (base ?? {}) as Json;
-  const to = (wanted ?? {}) as Json;
-  const next: Json = { ...(now as Json | undefined) };
+  const from = base;
+  const to = wanted;
+  const next: Json = { ...now };
   let isFitted = false;
   let isPart = false;
   for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
@@ -547,7 +545,7 @@ function fitValue(
     else next[key] = fit.value;
   }
   if (!isFitted) return null;
-  return { value: Object.keys(next).length > 0 ? next : null, isPart };
+  return { value: next, isPart };
 }
 
 function getIsBase(value: unknown) {

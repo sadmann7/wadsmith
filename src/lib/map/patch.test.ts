@@ -256,6 +256,28 @@ describe("map patches", () => {
     );
   });
 
+  it("never leaves part of a record added or removed whole", () => {
+    const action = { kind: "door-raise", trigger: "door", repeat: true };
+    const line = (value?: object) => ({
+      ...testMap,
+      lines: { "v1|v6": { secret: true, ...(value && { action: value }) } },
+    });
+    const removed = withBase(diffMaps(line(action), line()), line(action));
+    const tagged = line({ ...action, tag: 5 });
+    expect(keepNewerEdits(removed, tagged)).toEqual({
+      patch: {},
+      isSkipped: true,
+    });
+    const keyed = withBase(
+      diffMaps(line(action), line({ ...action, key: "blue" })),
+      line(action),
+    );
+    expect(keepNewerEdits(keyed, line())).toEqual({
+      patch: {},
+      isSkipped: true,
+    });
+  });
+
   it("keeps the parts of a record nobody else changed", () => {
     const side = (upper: string, lower: string) => ({
       ...testMap,
