@@ -119,7 +119,11 @@ export const editorShortcuts = {
     keys: "m",
     description: "Maximise the pane under the pointer, or split again",
   },
-  look: { keys: "c", description: "Point the 3D camera at the pointer" },
+  look: {
+    keys: "c",
+    description: "Point the 3D camera at the pointer",
+    area: "map",
+  },
   showSelection: {
     keys: "shift+c",
     description: "Show the selection in the 3D view",
