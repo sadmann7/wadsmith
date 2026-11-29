@@ -660,52 +660,46 @@ export function GameHud({
   );
 }
 
-interface EndGameConfirmProps {
-  names: string[];
+interface ExitConfirmProps {
+  title: string;
+  description: string;
+  action: string;
   onKeepPlaying: () => void;
-  onEndGame: () => void;
+  onExit: () => void;
 }
 
-export function EndGameConfirm({
-  names,
+export function ExitConfirm({
+  title,
+  description,
+  action,
   onKeepPlaying,
-  onEndGame,
-}: EndGameConfirmProps) {
+  onExit,
+}: ExitConfirmProps) {
   const keepPlaying = React.useRef<HTMLButtonElement>(null);
-  const list = new Intl.ListFormat("en").format(names);
 
   React.useEffect(() => keepPlaying.current?.focus(), []);
 
   return (
     <section
       role="alertdialog"
-      aria-labelledby="end-game-title"
-      aria-describedby="end-game-body"
+      aria-labelledby="exit-confirm-title"
+      aria-describedby="exit-confirm-body"
       className={`${panelClass} absolute top-3 left-3 z-30 grid w-[min(320px,calc(100%-24px))] gap-3.5 border border-input p-4 shadow-lg`}
     >
       <div className="grid gap-1.5">
-        <h2 id="end-game-title" className="m-0 text-base font-semibold">
-          End the game for everyone?
+        <h2 id="exit-confirm-title" className="m-0 text-base font-semibold">
+          {title}
         </h2>
-        <p id="end-game-body" className="m-0 text-sm text-foreground">
-          {list} {names.length === 1 ? "is" : "are"} still playing, and their
-          game ends too.
+        <p id="exit-confirm-body" className="m-0 text-sm text-foreground">
+          {description}
         </p>
       </div>
       <div className="flex justify-end gap-2">
-        <Button
-          ref={keepPlaying}
-
-          onClick={onKeepPlaying}
-        >
+        <Button ref={keepPlaying} onClick={onKeepPlaying}>
           Keep playing
         </Button>
-        <Button
-          variant="destructive"
-
-          onClick={onEndGame}
-        >
-          End game
+        <Button variant="destructive" onClick={onExit}>
+          {action}
         </Button>
       </div>
     </section>

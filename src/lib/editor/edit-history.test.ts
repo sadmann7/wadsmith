@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
-import { addRoom, updateSector, updateThing } from "@/lib/map/edit";
+import {
+  addRoom,
+  setRoomDoor,
+  splitWall,
+  updateLine,
+  updateLineSide,
+  updateSector,
+  updateThing,
+} from "@/lib/map/edit";
 import { testMap } from "@/lib/map/test-map";
 
 import { createEditHistory } from "./edit-history";
@@ -20,7 +28,7 @@ describe("an edit history", () => {
     expect(back).toEqual(testMap);
     expect(history.canRedo()).toBe(true);
     expect(history.redo(testMap)).toEqual(moved);
-    expect(history.undo(testMap)).toBeDefined();
+    expect(history.undo(moved)).toEqual(testMap);
     expect(history.undo(testMap)).toBeUndefined();
   });
 
@@ -33,6 +41,139 @@ describe("an edit history", () => {
     const undone = history.undo(theirs);
     expect(undone?.things[3].x).toBe(testMap.things[3].x);
     expect(undone?.sectors[2].light).toBe(90);
+  });
+
+  it("leaves a field someone else changed since", () => {
+    const history = createEditHistory(options);
+    const mine = updateSector(testMap, "sector-3", { light: 240, floor: 8 });
+    history.record(testMap, mine);
+    const theirs = updateSector(mine, "sector-3", { light: 96 });
+    const undone = defined(history.undo(theirs));
+    expect(room(undone).light).toBe(96);
+    expect(room(undone).floor).toBe(room(testMap).floor);
+    // Redo sets again only what the undo took back.
+    const redone = defined(history.redo(undone));
+    expect(room(redone).light).toBe(96);
+    expect(room(redone).floor).toBe(8);
+  });
+
+  it("goes back past a step none of whose changes are its own any more", () => {
+    const history = createEditHistory(options);
+    const first = updateSector(testMap, "sector-3", { floor: 8 });
+    history.record(testMap, first);
+    const mine = updateSector(first, "sector-3", { ceilingTexture: "F_SKY1" });
+    history.record(first, mine);
+    const theirs = updateSector(mine, "sector-3", {
+      ceilingTexture: "CEIL5_1",
+    });
+    const undone = defined(history.undo(theirs));
+    expect(room(undone).ceilingTexture).toBe("CEIL5_1");
+    expect(room(undone).floor).toBe(room(testMap).floor);
+    expect(history.canUndo()).toBe(false);
+    expect(room(defined(history.redo(undone))).floor).toBe(8);
+    expect(history.canRedo()).toBe(false);
+  });
+
+  it("takes back a door whole or not at all", () => {
+    const history = createEditHistory(options);
+    const door = { opensBy: "use", closes: true, texture: "BIGDOOR1" } as const;
+    const mine = setRoomDoor(testMap, "sector-3", door);
+    history.record(testMap, mine);
+    const theirs = setRoomDoor(mine, "sector-3", {
+      ...door,
+      texture: "BIGDOOR4",
+    });
+    expect(history.undo(theirs)).toBeUndefined();
+    expect(history.canUndo()).toBe(false);
+  });
+
+  it("moves a thing back only if nobody moved it since", () => {
+    const history = createEditHistory(options);
+    const mine = updateThing(testMap, "imp-1", { x: 700, y: 200 });
+    history.record(testMap, mine);
+    const theirs = updateThing(mine, "imp-1", { x: 720 });
+    expect(history.undo(theirs)).toBeUndefined();
+  });
+
+  it("leaves a split wall whole when someone reshaped its rooms since", () => {
+    const history = createEditHistory(options);
+    const start = updateSector(
+      updateLine(testMap, "v5|v6", { hidden: true }),
+      "sector-1",
+      { wallOverrides: { "v5|v6": "SKIN2" } },
+    );
+    const mine = defined(splitWall(start, "v5|v6", { x: 192, y: 320 }));
+    history.record(start, mine.map);
+    const theirs = defined(splitWall(mine.map, "v1|v6", { x: 0, y: 160 }));
+    expect(history.undo(theirs.map)).toBeUndefined();
+    expect(history.canUndo()).toBe(false);
+  });
+
+  it("keeps a wall's settings someone else added since", () => {
+    const history = createEditHistory(options);
+    const mine = updateLine(testMap, "v5|v6", { hidden: true });
+    history.record(testMap, mine);
+    const theirs = updateLineSide(mine, "v5|v6", "sector-1", {
+      middle: "SKIN2",
+    });
+    const undone = defined(history.undo(theirs));
+    expect(undone.lines?.["v5|v6"]).toEqual({
+      sides: { "sector-1": { middle: "SKIN2" } },
+    });
+    expect(defined(history.redo(undone)).lines?.["v5|v6"]).toEqual(
+      theirs.lines?.["v5|v6"],
+    );
+  });
+
+  it("leaves a field someone else changed between undo and redo", () => {
+    const history = createEditHistory(options);
+    const mine = updateSector(testMap, "sector-3", { light: 240 });
+    history.record(testMap, mine);
+    const undone = defined(history.undo(mine));
+    const theirs = updateSector(undone, "sector-3", { light: 64 });
+    expect(history.redo(theirs)).toBeUndefined();
+    expect(history.canUndo()).toBe(false);
+    expect(history.canRedo()).toBe(false);
+  });
+
+  it("undoes one wall's paint and leaves the paint someone else changed", () => {
+    const history = createEditHistory(options);
+    const mine = updateSector(testMap, "sector-3", {
+      wallOverrides: { "v1|v2": "BROWN1", "v2|v3": "BROWN1" },
+    });
+    history.record(testMap, mine);
+    const theirs = updateSector(mine, "sector-3", {
+      wallOverrides: { "v1|v2": "METAL", "v2|v3": "BROWN1", "v3|v4": "SKIN2" },
+    });
+    const undone = defined(history.undo(theirs));
+    expect(room(undone).wallOverrides).toEqual({
+      "v1|v2": "METAL",
+      "v3|v4": "SKIN2",
+    });
+    expect(room(defined(history.redo(undone))).wallOverrides).toEqual({
+      "v1|v2": "METAL",
+      "v2|v3": "BROWN1",
+      "v3|v4": "SKIN2",
+    });
+  });
+
+  it("brings back a drawn room with others' edits to it", () => {
+    const history = createEditHistory(options);
+    const drawn = addRoom(testMap, [
+      { x: -200, y: 0 },
+      { x: -100, y: 0 },
+      { x: -100, y: 100 },
+      { x: -200, y: 100 },
+    ]);
+    history.record(testMap, drawn.map);
+    const theirs = updateSector(drawn.map, drawn.id, {
+      floor: 40,
+      floorTexture: "NUKAGE1",
+    });
+    const undone = defined(history.undo(theirs));
+    expect(undone.sectors.some((sector) => sector.id === drawn.id)).toBe(false);
+    const redone = defined(history.redo(undone));
+    expect(redone).toEqual(theirs);
   });
 
   it("keeps corners someone else's room uses since", () => {
@@ -109,7 +250,9 @@ describe("an edit history", () => {
       map = next;
     }
     let steps = 0;
-    while (history.undo(map)) steps += 1;
+    for (let back = history.undo(map); back; back = history.undo(back)) {
+      steps += 1;
+    }
     expect(steps).toBe(3);
     // An edit that changes nothing adds no step.
     const fresh = createEditHistory(options);
@@ -286,4 +429,8 @@ function imp(map: GameMap) {
 
 function player(map: GameMap) {
   return map.things.find((thing) => thing.id === "player-1")?.x;
+}
+
+function room(map: GameMap) {
+  return defined(map.sectors.find((sector) => sector.id === "sector-3"));
 }

@@ -414,6 +414,148 @@ export function combinePatches(first: MapPatch, second: MapPatch): MapPatch {
     : combined;
 }
 
+// Fields holding one setting per wall or side, which go back one key at a
+// time. Any other field goes back whole or not at all.
+const perKey = new Set(["wallOverrides", "sides"]);
+// Fields of one thing that go back together or not at all.
+const linked = [["x", "y"]];
+
+interface Fitted {
+  value: unknown;
+  inverse: unknown;
+}
+type Parts = Partial<Record<Collection, Record<string, Json>>>;
+
+// A step's patch cut to what still holds the values its inverse would put
+// back, so later edits stay. A step whose corners or room outlines someone
+// changed since stays whole, since its walls' settings hang on that shape. A
+// removed thing goes as it is now, and the inverse brings it back that way.
+export function keepLaterEdits(
+  source: object,
+  patch: MapPatch,
+  inverse: MapPatch,
+): { patch: MapPatch; inverse: MapPatch } {
+  const map = source as Json;
+  const set: NonNullable<MapPatch["set"]> = {};
+  const backSet: NonNullable<MapPatch["set"]> = {};
+  const merge: Parts = {};
+  const backMerge: Parts = {};
+  const put = (name: Collection, key: string, field: string, fit: Fitted) => {
+    merge[name] = { ...merge[name] };
+    merge[name][key] = { ...merge[name][key], [field]: fit.value ?? null };
+    backMerge[name] = { ...backMerge[name] };
+    backMerge[name][key] = {
+      ...backMerge[name][key],
+      [field]: fit.inverse ?? null,
+    };
+  };
+  for (const name of [...keyed, ...listed]) {
+    const held = entries(map, name);
+    const added: Record<string, unknown> = {};
+    const addedBack: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch.set?.[name] ?? {})) {
+      const now = held.get(key) ?? null;
+      const expected = inverse.set?.[name]?.[key];
+      if (expected === undefined || getIsSame(now, expected)) {
+        added[key] = value;
+        if (expected !== undefined) addedBack[key] = expected;
+        continue;
+      }
+      if (value !== null || now === null) continue;
+      if (name !== "lines" || !getIsRecord(now) || !getIsRecord(expected)) {
+        added[key] = null;
+        addedBack[key] = now;
+        continue;
+      }
+      // A wall's settings someone else changed since lose only this step's.
+      const left: Json = { ...now };
+      const removed: Record<string, Fitted> = {};
+      for (const [field, was] of Object.entries(expected)) {
+        const fitted = fitValue(now[field], was, null, perKey.has(field));
+        if (!fitted) continue;
+        removed[field] = fitted;
+        if (fitted.value === null) delete left[field];
+        else left[field] = fitted.value;
+      }
+      if (Object.keys(removed).length === 0) continue;
+      if (Object.keys(left).length > 0) {
+        for (const [field, fitted] of Object.entries(removed)) {
+          put(name, key, field, fitted);
+        }
+        continue;
+      }
+      added[key] = null;
+      addedBack[key] = Object.fromEntries(
+        Object.entries(removed)
+          .filter(([, fitted]) => fitted.inverse !== null)
+          .map(([field, fitted]) => [field, fitted.inverse]),
+      );
+    }
+    set[name] = added;
+    backSet[name] = addedBack;
+    for (const [key, fields] of Object.entries(patch.merge?.[name] ?? {})) {
+      const entity = held.get(key);
+      if (!getIsRecord(entity)) continue;
+      const expected = expectedFields(inverse, name, key);
+      const results = new Map<string, Fitted | null>();
+      for (const [field, value] of Object.entries(fields)) {
+        if (!expected || !Object.hasOwn(expected, field)) {
+          merge[name] = { ...merge[name] };
+          merge[name][key] = { ...merge[name][key], [field]: value };
+          continue;
+        }
+        results.set(
+          field,
+          fitValue(entity[field], expected[field], value, perKey.has(field)),
+        );
+      }
+      for (const group of linked) {
+        if (group.some((field) => results.get(field) === null)) {
+          for (const field of group) {
+            if (results.has(field)) results.set(field, null);
+          }
+        }
+      }
+      for (const [field, fitted] of results) {
+        if (fitted) put(name, key, field, fitted);
+        else if (
+          name === "vertices" ||
+          (name === "sectors" &&
+            (field === "vertices" || field === "holes" || field === "details"))
+        ) {
+          return { patch: {}, inverse: {} };
+        }
+      }
+    }
+  }
+  const fields: NonNullable<MapPatch["fields"]> = {};
+  const backFields: NonNullable<MapPatch["fields"]> = {};
+  for (const [name, value] of Object.entries(patch.fields ?? {}) as [
+    Field,
+    unknown,
+  ][]) {
+    if (!Object.hasOwn(inverse.fields ?? {}, name)) {
+      fields[name] = value;
+      continue;
+    }
+    const fitted = fitValue(map[name], inverse.fields?.[name], value, false);
+    if (!fitted) continue;
+    fields[name] = fitted.value ?? null;
+    backFields[name] = fitted.inverse ?? null;
+  }
+  const fitted = tidy({ set, merge, fields, order: { ...patch.order } });
+  const back = tidy({
+    set: backSet,
+    merge: backMerge,
+    fields: backFields,
+    order: { ...inverse.order },
+  });
+  return {
+    patch: patch.was ? { ...fitted, was: patch.was } : fitted,
+    inverse: inverse.was ? { ...back, was: inverse.was } : back,
+  };
+}
+
 // The patch with the values the fields it changes held on the map it was
 // made from, so the server can keep what others changed since.
 export function withBase(patch: MapPatch, before: object): MapPatch {
@@ -452,8 +594,8 @@ export function withBase(patch: MapPatch, before: object): MapPatch {
 }
 
 // A patch as it lands on the map now. A field someone else changed since the
-// patch's base is left out, keeping theirs, and within a record like a wall's
-// sides only the parts they changed are.
+// patch's base is left out, keeping theirs, with the same rules as undo for
+// fields that go one key at a time and fields that go together.
 export function keepNewerEdits(
   patch: MapPatch,
   now: object,
@@ -462,7 +604,7 @@ export function keepNewerEdits(
   if (!base) return { patch, isSkipped: false };
   const map = now as Json;
   let isSkipped = false;
-  const merge: NonNullable<MapPatch["merge"]> = {};
+  const merge: Parts = {};
   for (const [name, changes] of Object.entries(rest.merge ?? {}) as [
     Collection,
     Record<string, Json>,
@@ -477,15 +619,26 @@ export function keepNewerEdits(
         continue;
       }
       const fitted: Json = {};
+      const skipped = new Set<string>();
       for (const [field, value] of Object.entries(fields)) {
         if (!Object.hasOwn(was, field)) {
           fitted[field] = value;
           continue;
         }
-        const fit = fitValue(was[field], value, current[field]);
-        if (fit) fitted[field] = fit.value ?? null;
-        if (!fit || fit.isPart) isSkipped = true;
+        const fit = fitNewer(current[field], was[field], value, field);
+        if (!fit) skipped.add(field);
+        else fitted[field] = fit.value;
+        if (fit?.isPart) isSkipped = true;
       }
+      for (const group of linked) {
+        if (!group.some((field) => skipped.has(field))) continue;
+        for (const field of group) {
+          if (!Object.hasOwn(was, field)) continue;
+          delete fitted[field];
+          skipped.add(field);
+        }
+      }
+      if (skipped.size > 0) isSkipped = true;
       if (Object.keys(fitted).length > 0) kept[key] = fitted;
     }
     merge[name] = kept;
@@ -499,8 +652,8 @@ export function keepNewerEdits(
       fields[name] = value;
       continue;
     }
-    const fit = fitValue(base.fields?.[name], value, map[name]);
-    if (fit) fields[name] = fit.value ?? null;
+    const fit = fitNewer(map[name], base.fields?.[name], value, name);
+    if (fit) fields[name] = fit.value;
     if (!fit || fit.isPart) isSkipped = true;
   }
   const fitted = tidy({
@@ -515,37 +668,86 @@ export function keepNewerEdits(
   };
 }
 
-function fitValue(
-  base: unknown,
-  wanted: unknown,
-  now: unknown,
-): { value: unknown; isPart: boolean } | null {
-  if (getIsSame(now ?? null, base ?? null) || getIsSame(now, wanted)) {
-    return { value: wanted, isPart: false };
+function fitNewer(now: unknown, base: unknown, wanted: unknown, field: string) {
+  if (getIsSame(now ?? null, wanted ?? null)) {
+    return { value: wanted ?? null, isPart: false };
   }
-  // A record added or removed whole, like a line's action, goes whole too.
-  if (!getIsRecord(base) || !getIsRecord(wanted) || !getIsRecord(now)) {
+  const isPerKey = perKey.has(field);
+  const fit = fitValue(now, base, wanted, isPerKey);
+  if (!fit) return null;
+  return {
+    value: fit.value,
+    isPart: isPerKey && getIsMissed(fit.value, base, wanted),
+  };
+}
+
+// Whether a value fitted key by key lost any of the changes from one value
+// to the other.
+function getIsMissed(got: unknown, from: unknown, to: unknown): boolean {
+  if (getIsSame(got ?? null, to ?? null)) return false;
+  if (
+    !getIsRecord(got ?? {}) ||
+    !getIsRecord(from ?? {}) ||
+    !getIsRecord(to ?? {})
+  ) {
+    return true;
+  }
+  const was = (from ?? {}) as Json;
+  const wanted = (to ?? {}) as Json;
+  const fitted = (got ?? {}) as Json;
+  return [...new Set([...Object.keys(was), ...Object.keys(wanted)])].some(
+    (key) =>
+      !getIsSame(was[key] ?? null, wanted[key] ?? null) &&
+      getIsMissed(fitted[key], was[key], wanted[key]),
+  );
+}
+
+function expectedFields(patch: MapPatch, name: Collection, key: string) {
+  const fields = patch.merge?.[name]?.[key];
+  if (fields) return fields;
+  const whole = patch.set?.[name]?.[key];
+  return getIsRecord(whole) ? whole : undefined;
+}
+
+// A value set back only where it still holds what the step left, and the
+// value that takes that back again. Null when none of it is the step's any
+// more.
+function fitValue(
+  now: unknown,
+  expected: unknown,
+  value: unknown,
+  isPerKey: boolean,
+): Fitted | null {
+  if (getIsSame(now ?? null, expected ?? null)) {
+    return { value: value ?? null, inverse: expected ?? null };
+  }
+  if (
+    !isPerKey ||
+    !getIsRecord(expected ?? {}) ||
+    !getIsRecord(value ?? {}) ||
+    !getIsRecord(now ?? {})
+  ) {
     return null;
   }
-  const from = base;
-  const to = wanted;
-  const next: Json = { ...now };
+  const was = (expected ?? {}) as Json;
+  const wanted = (value ?? {}) as Json;
+  const next: Json = { ...(now as Json | undefined) };
+  const back: Json = { ...next };
   let isFitted = false;
-  let isPart = false;
-  for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
-    if (getIsSame(from[key] ?? null, to[key] ?? null)) continue;
-    const fit = fitValue(from[key], to[key], next[key]);
-    if (!fit) {
-      isPart = true;
-      continue;
-    }
+  for (const key of new Set([...Object.keys(was), ...Object.keys(wanted)])) {
+    if (getIsSame(was[key] ?? null, wanted[key] ?? null)) continue;
+    const fitted = fitValue(next[key], was[key], wanted[key], true);
+    if (!fitted) continue;
     isFitted = true;
-    isPart ||= fit.isPart;
-    if (fit.value === undefined || fit.value === null) delete next[key];
-    else next[key] = fit.value;
+    if (fitted.value === null) delete next[key];
+    else next[key] = fitted.value;
+    if (fitted.inverse === null) delete back[key];
+    else back[key] = fitted.inverse;
   }
   if (!isFitted) return null;
-  return { value: next, isPart };
+  const orNull = (record: Json) =>
+    Object.keys(record).length > 0 ? record : null;
+  return { value: orNull(next), inverse: orNull(back) };
 }
 
 function getIsBase(value: unknown) {

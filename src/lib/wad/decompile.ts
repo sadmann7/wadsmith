@@ -154,6 +154,7 @@ export function decompileMap(
   const walls = new Set(names.walls);
   const flats = new Set(names.flats);
   const middles = new Set(names.middles);
+  const textures = new Set(names.textures);
   const report: ImportReport = {
     rooms: 0,
     splitSectors: 0,
@@ -183,11 +184,12 @@ export function decompileMap(
     return fallback;
   };
   const switchTexture = (name: string) => {
-    if ((switchTextures as readonly string[]).includes(name)) {
-      return name;
-    }
+    if (textures.has(name)) return name;
     replaced.add(name);
-    return switchTextures[0];
+    const pressed = `SW2${switchTextures[0].slice(3)}`;
+    return name.startsWith("SW2") && textures.has(pressed)
+      ? pressed
+      : switchTextures[0];
   };
   const flat = (name: string, fallback: string) => {
     if (flats.has(name)) return name;

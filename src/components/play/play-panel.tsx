@@ -48,7 +48,7 @@ import { RunRecorder } from "@/lib/engine/trail";
 import { compileEpisode, compileMap, type Lump } from "@/lib/wad/compile";
 import { inspectWads } from "@/lib/wad/inspect";
 
-import { EndGameConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
+import { ExitConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
 
 interface SoundSettings {
   volume: number;
@@ -810,10 +810,28 @@ function GameSession({
             .filter((score) => score.peer !== coop.peer)
             .map((score) => nameOf(coop, score.peer));
 
-  const showExitConfirm = confirmingExit && stillPlaying.length > 0;
+  const exitConfirm =
+    coop?.role === "guest"
+      ? !finished && !error
+        ? {
+            title: "Leave the game?",
+            description:
+              "A running game can't be rejoined. To play again, the host opens a new room.",
+            action: "Leave game",
+          }
+        : null
+      : stillPlaying.length > 0
+        ? {
+            title: "End the game for everyone?",
+            description: `${new Intl.ListFormat("en").format(stillPlaying)} ${stillPlaying.length === 1 ? "is" : "are"} still playing, and their game ends too.`,
+            action: "End game",
+          }
+        : null;
+
+  const showExitConfirm = confirmingExit && exitConfirm !== null;
 
   const requestExit = () => {
-    if (stillPlaying.length > 0) setConfirmingExit(true);
+    if (exitConfirm) setConfirmingExit(true);
     else onExit();
   };
 
@@ -974,11 +992,11 @@ function GameSession({
             }}
             onEditSpot={editSpot}
           />
-          {showExitConfirm ? (
-            <EndGameConfirm
-              names={stillPlaying}
+          {confirmingExit && exitConfirm ? (
+            <ExitConfirm
+              {...exitConfirm}
               onKeepPlaying={keepPlaying}
-              onEndGame={onExit}
+              onExit={onExit}
             />
           ) : null}
           {coop && !error && !finished && !coopStarted ? (
