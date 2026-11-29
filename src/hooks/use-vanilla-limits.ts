@@ -50,13 +50,25 @@ export function useVanillaLimits(map: GameMap): VanillaLimits {
       worker.addEventListener(
         "message",
         ({ data }: MessageEvent<VanillaCheckResult>) => {
-          const result = { map, issues: data.issues };
-          setFound((current) => ({
-            limits:
-              data.stage === "limits" ? result : (current?.limits ?? null),
-            views: data.stage === "views" ? result : (current?.views ?? null),
-            build: data.build ? { map, ...data.build } : current?.build,
-          }));
+          setFound((current) => {
+            const prevIssues =
+              data.stage === "limits"
+                ? current?.limits?.issues
+                : current?.views?.issues;
+            const issues =
+              prevIssues &&
+              prevIssues.length === data.issues.length &&
+              JSON.stringify(prevIssues) === JSON.stringify(data.issues)
+                ? prevIssues
+                : data.issues;
+            const result = { map, issues };
+            return {
+              limits:
+                data.stage === "limits" ? result : (current?.limits ?? null),
+              views: data.stage === "views" ? result : (current?.views ?? null),
+              build: data.build ? { map, ...data.build } : current?.build,
+            };
+          });
           if (data.stage === "views") worker?.terminate();
         },
       );
@@ -85,12 +97,14 @@ export function useVanillaLimits(map: GameMap): VanillaLimits {
   }, [map, vanilla]);
   // The last result holds until the next one lands, so warnings don't
   // flicker away on every edit.
+  const limitIssues = found?.limits?.issues ?? none;
+  const viewIssues = found?.views?.issues ?? none;
   const issues = React.useMemo(
-    () => [
-      ...(found?.limits?.issues ?? none),
-      ...(found?.views?.issues ?? none),
-    ],
-    [found],
+    () =>
+      limitIssues.length === 0 && viewIssues.length === 0
+        ? none
+        : [...limitIssues, ...viewIssues],
+    [limitIssues, viewIssues],
   );
   return {
     build: vanilla ? (found?.build ?? null) : null,

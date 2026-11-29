@@ -155,8 +155,9 @@ export async function openEpisodeStore(): Promise<EpisodeStore> {
         const request = items.get(id) as IDBRequest<SavedMap | undefined>;
         request.addEventListener("success", () => {
           if (!request.result) return;
-          updated = change(loaded(request.result));
-          items.put(saved(updated));
+          const current = loaded(request.result);
+          updated = change(current);
+          if (updated !== current) items.put(saved(updated));
         });
       });
       return updated;
@@ -240,8 +241,9 @@ export function createMemoryStore(): EpisodeStore {
     updateMap: async (id, change) => {
       const entry = maps.get(id);
       if (!entry) return null;
-      const updated = change(structuredClone(entry));
-      store(updated);
+      const current = structuredClone(entry);
+      const updated = change(current);
+      if (updated !== current) store(updated);
       return structuredClone(updated);
     },
     deleteEpisode: async (id) => {

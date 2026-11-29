@@ -53,46 +53,98 @@ export function diffMaps(from: object, to: object): MapPatch {
   const merge: NonNullable<MapPatch["merge"]> = {};
   const order: NonNullable<MapPatch["order"]> = {};
   const outlinesWere: Record<string, Json> = {};
-  for (const name of [...keyed, ...listed]) {
+  for (const name of keyed) {
+    const rawWas = before[name];
+    const rawNow = after[name];
+    if (rawWas === rawNow) continue;
+    const wasObj = (rawWas as Json | undefined) ?? {};
+    const nowObj = (rawNow as Json | undefined) ?? {};
+    const added: Record<string, unknown> = {};
+    const changed: Record<string, Json> = {};
+    let hasAdded = false;
+    let hasChanged = false;
+    for (const key in nowObj) {
+      if (!Object.hasOwn(nowObj, key)) continue;
+      const value = nowObj[key];
+      const old = Object.hasOwn(wasObj, key) ? wasObj[key] : undefined;
+      if (old === value) continue;
+      if (!getIsRecord(old) || !getIsRecord(value)) {
+        if (!getIsSame(old, value)) {
+          added[key] = value;
+          hasAdded = true;
+        }
+        continue;
+      }
+      if (diffEntity(old, value, false, key, changed, outlinesWere)) {
+        hasChanged = true;
+      }
+    }
+    for (const key in wasObj) {
+      if (!Object.hasOwn(wasObj, key) || Object.hasOwn(nowObj, key)) continue;
+      added[key] = null;
+      hasAdded = true;
+    }
+    if (hasAdded) set[name] = added;
+    if (hasChanged) merge[name] = changed;
+  }
+  for (const name of listed) {
+    const rawWas = before[name];
+    const rawNow = after[name];
+    if (rawWas === rawNow) continue;
+    const wasList = (rawWas as Json[] | undefined) ?? [];
+    const nowList = (rawNow as Json[] | undefined) ?? [];
+    const isSectors = name === "sectors";
+    const changed: Record<string, Json> = {};
+    let hasChanged = false;
+    if (sameListIds(wasList, nowList)) {
+      for (let at = 0; at < nowList.length; at += 1) {
+        const old = wasList[at];
+        const value = nowList[at];
+        if (old === value) continue;
+        if (
+          diffEntity(
+            old,
+            value,
+            isSectors,
+            String(value.id),
+            changed,
+            outlinesWere,
+          )
+        ) {
+          hasChanged = true;
+        }
+      }
+      if (hasChanged) merge[name] = changed;
+      continue;
+    }
     const was = entries(before, name);
     const now = entries(after, name);
     const added: Record<string, unknown> = {};
-    const changed: Record<string, Json> = {};
+    let hasAdded = false;
     for (const [key, value] of now) {
       const old = was.get(key);
       if (old === value) continue;
       if (!getIsRecord(old) || !getIsRecord(value)) {
-        if (!getIsSame(old, value)) added[key] = value;
+        if (!getIsSame(old, value)) {
+          added[key] = value;
+          hasAdded = true;
+        }
         continue;
       }
-      const fields: Json = {};
-      for (const field of new Set([
-        ...Object.keys(old),
-        ...Object.keys(value),
-      ])) {
-        if (!getIsSame(old[field], value[field])) {
-          fields[field] = value[field] ?? null;
-        }
+      if (diffEntity(old, value, isSectors, key, changed, outlinesWere)) {
+        hasChanged = true;
       }
-      if (Object.keys(fields).length > 0) changed[key] = fields;
-      if (name !== "sectors") continue;
-      const outline: Json = {};
-      for (const field of outlines) {
-        if (Object.hasOwn(fields, field)) outline[field] = old[field] ?? null;
-      }
-      if (Object.keys(outline).length > 0) outlinesWere[key] = outline;
     }
     for (const key of was.keys()) {
-      if (!now.has(key)) added[key] = null;
+      if (!now.has(key)) {
+        added[key] = null;
+        hasAdded = true;
+      }
     }
-    if (Object.keys(added).length > 0) set[name] = added;
-    if (Object.keys(changed).length > 0) merge[name] = changed;
-    if ((listed as readonly string[]).includes(name)) {
-      const ids = [...now.keys()];
-      const kept = [...was.keys()].filter((key) => now.has(key));
-      const joined = ids.filter((key) => !was.has(key));
-      if (!getIsSame(ids, [...kept, ...joined])) order[name as Listed] = ids;
-    }
+    if (hasAdded) set[name] = added;
+    if (hasChanged) merge[name] = changed;
+    const ids = [...now.keys()];
+    if (getIsReordered(ids, was, now)) order[name] = ids;
   }
   const fields: NonNullable<MapPatch["fields"]> = {};
   for (const name of compared) {
@@ -813,6 +865,74 @@ function parts(part: Record<string, Record<string, unknown> | undefined>) {
   );
 }
 
+function diffEntity(
+  old: Json,
+  value: Json,
+  isSectors: boolean,
+  key: string,
+  changed: Record<string, Json>,
+  outlinesWere: Record<string, Json>,
+) {
+  const fields: Json = {};
+  let hasFields = false;
+  for (const field in value) {
+    if (!Object.hasOwn(value, field)) continue;
+    if (!getIsSame(old[field], value[field])) {
+      fields[field] = value[field] ?? null;
+      hasFields = true;
+    }
+  }
+  for (const field in old) {
+    if (!Object.hasOwn(old, field) || Object.hasOwn(value, field)) continue;
+    if (!getIsSame(old[field], undefined)) {
+      fields[field] = null;
+      hasFields = true;
+    }
+  }
+  if (!hasFields) return false;
+  changed[key] = fields;
+  if (!isSectors) return true;
+  const outline: Json = {};
+  let hasOutline = false;
+  for (const field of outlines) {
+    if (Object.hasOwn(fields, field)) {
+      outline[field] = old[field] ?? null;
+      hasOutline = true;
+    }
+  }
+  if (hasOutline) outlinesWere[key] = outline;
+  return true;
+}
+
+function sameListIds(wasList: Json[], nowList: Json[]) {
+  if (wasList.length !== nowList.length) return false;
+  for (let at = 0; at < nowList.length; at += 1) {
+    if (wasList[at] === nowList[at]) continue;
+    if (
+      !getIsRecord(wasList[at]) ||
+      !getIsRecord(nowList[at]) ||
+      String(wasList[at].id) !== String(nowList[at].id)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function getIsReordered(
+  ids: string[],
+  was: Map<string, unknown>,
+  now: Map<string, unknown>,
+) {
+  let at = 0;
+  for (const key of was.keys()) {
+    if (!now.has(key)) continue;
+    if (ids[at] !== key) return true;
+    at += 1;
+  }
+  return false;
+}
+
 function entries(map: Json, name: Collection): Map<string, unknown> {
   const value = map[name];
   if (Array.isArray(value)) {
@@ -821,8 +941,37 @@ function entries(map: Json, name: Collection): Map<string, unknown> {
   return new Map(Object.entries((value as Json | undefined) ?? {}));
 }
 
-function getIsSame(a: unknown, b: unknown) {
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
+function getIsSame(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (
+    a === null ||
+    b === null ||
+    typeof a !== "object" ||
+    typeof b !== "object"
+  ) {
+    return false;
+  }
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let at = 0; at < a.length; at += 1) {
+      if (!getIsSame(a[at] ?? null, b[at] ?? null)) return false;
+    }
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const left = a as Json;
+  const right = b as Json;
+  for (const key in left) {
+    if (!Object.hasOwn(left, key) || left[key] === undefined) continue;
+    if (!Object.hasOwn(right, key) || !getIsSame(left[key], right[key])) {
+      return false;
+    }
+  }
+  for (const key in right) {
+    if (!Object.hasOwn(right, key) || right[key] === undefined) continue;
+    if (!Object.hasOwn(left, key) || left[key] === undefined) return false;
+  }
+  return true;
 }
 
 function getIsRecord(value: unknown): value is Json {

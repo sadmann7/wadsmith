@@ -350,6 +350,7 @@ interface GridSetting {
 
 const savedGrid = createLocalStorage("wadsmith:grid");
 const savedRenderer = createLocalStorage("wadsmith:scene-renderer");
+const noCallouts: { id: string; x: number; y: number; text: string }[] = [];
 
 interface AppProps {
   initialMap: GameMap;
@@ -360,7 +361,7 @@ interface AppProps {
   sky?: string;
   intertext?: string;
   saveStatus: "saving" | "saved" | "failed" | "session";
-  onSave: (map: GameMap) => void;
+  onSave: (map: GameMap, options?: { remote?: boolean }) => void;
   watchExternal: (listener: (map: GameMap) => void) => () => void;
   // Edits other people make to the map at the same time, as patches.
   watchRemote?: (listener: (patch: MapPatch) => void) => () => void;
@@ -686,13 +687,19 @@ export function EditorScreen({
     checks.length === 0
       ? "Ready"
       : `${checks.length} ${checks.length === 1 ? "problem" : "problems"}`;
-  const callouts = issues.slice(0, 5).flatMap((issue) => {
-    const target = issue.target ? targetForIssue(map, issue.target) : null;
-    const point = target ? pointOfTarget(map, target) : null;
-    return point
-      ? [{ id: issue.id, ...point, text: issueText(issue).title }]
-      : [];
-  });
+  const callouts = React.useMemo(() => {
+    const next = checks
+      .filter((issue) => issue.severity === "error")
+      .slice(0, 5)
+      .flatMap((issue) => {
+        const target = issue.target ? targetForIssue(map, issue.target) : null;
+        const point = target ? pointOfTarget(map, target) : null;
+        return point
+          ? [{ id: issue.id, ...point, text: issueText(issue).title }]
+          : [];
+      });
+    return next.length > 0 ? next : noCallouts;
+  }, [checks, map]);
   const sector = map.sectors.find((item) => item.id === activeSector);
   const selectedThingKey = selection.find((key) =>
     key.startsWith(thingKeyPrefix),
@@ -1791,13 +1798,13 @@ export function EditorScreen({
   );
 
   // Someone else's edit, or a new name, lands on the map as it stands,
-  // without an undo step, and is saved like any edit, which sends nothing back.
+  // without an undo step, and saves locally without sending anything back.
   const showPatch = (patch: MapPatch) => {
     const next = applyPatch(mapRef.current, patch);
     camera.keep(next);
     mapRef.current = next;
     setMap(next);
-    onSave(next);
+    onSave(next, { remote: true });
   };
   const takeRemote = React.useEffectEvent(showPatch);
   React.useEffect(
@@ -2215,6 +2222,125 @@ export function EditorScreen({
         .join(" "),
     );
 
+  // Keeping canvas callbacks stable lets unrelated renders like save status
+  // and worker checks skip the map canvas and its thousands of parts.
+  const canvasActions = React.useRef<{
+    onWallSelect: NonNullable<
+      React.ComponentProps<typeof MapCanvas>["onWallSelect"]
+    >;
+    onViewChange: NonNullable<
+      React.ComponentProps<typeof MapCanvas>["onViewChange"]
+    >;
+    onMapChange: NonNullable<
+      React.ComponentProps<typeof MapCanvas>["onMapChange"]
+    >;
+    onAgentAction: NonNullable<
+      React.ComponentProps<typeof MapCanvas>["onAgentAction"]
+    >;
+    onRename: NonNullable<React.ComponentProps<typeof MapCanvas>["onRename"]>;
+    onSelectionChange: NonNullable<
+      React.ComponentProps<typeof MapCanvas>["onSelectionChange"]
+    >;
+    onMapSelect: NonNullable<
+      React.ComponentProps<typeof MapCanvas>["onMapSelect"]
+    >;
+    onDraftMapChange: NonNullable<
+      React.ComponentProps<typeof MapCanvas>["onDraftMapChange"]
+    >;
+    onContextTarget: NonNullable<
+      React.ComponentProps<typeof MapCanvas>["onContextTarget"]
+    >;
+  }>({
+    onWallSelect: () => {},
+    onViewChange: () => {},
+    onMapChange: () => {},
+    onAgentAction: () => {},
+    onRename: () => {},
+    onSelectionChange: () => {},
+    onMapSelect: () => {},
+    onDraftMapChange: () => {},
+    onContextTarget: () => {},
+  });
+  React.useLayoutEffect(() => {
+    canvasActions.current = {
+      onWallSelect: (wallSector, wall, walls) => {
+        selectSurface(
+          surfaceKey({
+            kind: "wall",
+            sector: wallSector,
+            wall,
+            part: "middle",
+          }),
+        );
+        setSelection(walls);
+      },
+      onViewChange: updateViewStatus,
+      onMapChange: (next, details) => {
+        if (details.reason === "agent") {
+          commitAgentEdit(next);
+          return;
+        }
+        commit(
+          next,
+          details.reason === "move-key"
+            ? "nudge"
+            : details.reason === "height-key"
+              ? "heights"
+              : undefined,
+        );
+      },
+      onAgentAction: logAgentAction,
+      onRename: (name) => {
+        showPatch({ fields: { name } });
+        onRename?.(name);
+      },
+      onSelectionChange: (next) => {
+        setSelection(next);
+        setScenePicked([]);
+      },
+      onMapSelect: () => setSurface(null),
+      onDraftMapChange: (draft) => drafts.publish(draft),
+      onContextTarget: reportMenuTarget,
+    };
+  });
+  const handleCanvasWallSelect = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onWallSelect"]>
+  >(
+    (wallSector, wall, walls) =>
+      canvasActions.current.onWallSelect(wallSector, wall, walls),
+    [],
+  );
+  const handleCanvasViewChange = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onViewChange"]>
+  >((status) => canvasActions.current.onViewChange(status), []);
+  const handleCanvasMapChange = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onMapChange"]>
+  >((next, details) => canvasActions.current.onMapChange(next, details), []);
+  const handleCanvasAgentAction = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onAgentAction"]>
+  >(
+    (action, report) => canvasActions.current.onAgentAction(action, report),
+    [],
+  );
+  const handleCanvasRename = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onRename"]>
+  >((name) => canvasActions.current.onRename(name), []);
+  const handleCanvasSelectionChange = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onSelectionChange"]>
+  >(
+    (next, details) => canvasActions.current.onSelectionChange(next, details),
+    [],
+  );
+  const handleCanvasMapSelect = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onMapSelect"]>
+  >(() => canvasActions.current.onMapSelect(), []);
+  const handleCanvasDraftMapChange = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onDraftMapChange"]>
+  >((draft) => canvasActions.current.onDraftMapChange(draft), []);
+  const handleCanvasContextTarget = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onContextTarget"]>
+  >((target) => canvasActions.current.onContextTarget(target), []);
+
   return (
     <>
       <div className="app" inert={Boolean(game)}>
@@ -2584,55 +2710,23 @@ export function EditorScreen({
                       grid={grid}
                       gridSize={gridSetting.size}
                       autoMerge={gridSetting.merge}
-                      onWallSelect={(wallSector, wall, walls) => {
-                        selectSurface(
-                          surfaceKey({
-                            kind: "wall",
-                            sector: wallSector,
-                            wall,
-                            part: "middle",
-                          }),
-                        );
-                        setSelection(walls);
-                      }}
-                      onViewChange={updateViewStatus}
+                      onWallSelect={handleCanvasWallSelect}
+                      onViewChange={handleCanvasViewChange}
                       onGrabChange={grabs.publish}
                       thingKind={thingKind}
                       thingType={placingType}
                       customThings={customThings}
                       activeSector={activeSector}
                       selection={selection}
-                      onMapChange={(next, details) => {
-                        if (details.reason === "agent") {
-                          commitAgentEdit(next);
-                          return;
-                        }
-                        commit(
-                          next,
-                          details.reason === "move-key"
-                            ? "nudge"
-                            : details.reason === "height-key"
-                              ? "heights"
-                              : undefined,
-                        );
-                      }}
-                      onAgentAction={logAgentAction}
-                      onRename={
-                        onRename &&
-                        ((name) => {
-                          showPatch({ fields: { name } });
-                          onRename(name);
-                        })
-                      }
+                      onMapChange={handleCanvasMapChange}
+                      onAgentAction={handleCanvasAgentAction}
+                      onRename={onRename ? handleCanvasRename : undefined}
                       checkContext={context}
                       onToolChange={setTool}
                       onActiveSectorChange={setActiveSector}
-                      onSelectionChange={(next) => {
-                        setSelection(next);
-                        setScenePicked([]);
-                      }}
-                      onMapSelect={() => setSurface(null)}
-                      onDraftMapChange={(draft) => drafts.publish(draft)}
+                      onSelectionChange={handleCanvasSelectionChange}
+                      onMapSelect={handleCanvasMapSelect}
+                      onDraftMapChange={handleCanvasDraftMapChange}
                       camera={camera}
                       highlightedWall={
                         parsedSurface?.kind === "wall"
@@ -2665,7 +2759,7 @@ export function EditorScreen({
                       drawSides={drawSides}
                       drawRequest={drawRequest}
                       lookAtRequest={lookAtRequest}
-                      onContextTarget={reportMenuTarget}
+                      onContextTarget={handleCanvasContextTarget}
                       onDrawingChange={setDraftCorners}
                       contextMenuOpen={contextMenuOpen}
                       sound={soundReached}

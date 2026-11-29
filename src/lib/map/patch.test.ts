@@ -360,6 +360,29 @@ describe("map patches", () => {
       parsePatch(JSON.parse('{"set":{"lines":{"__proto__":{}}}}')),
     ).toBeNull();
   });
+
+  it("ignores undefined fields and differing object key order when diffing", () => {
+    const a = {
+      ...testMap,
+      lines: { "v1|v2": { solid: true, upperFixed: undefined } },
+    };
+    const b = {
+      ...testMap,
+      lines: { "v1|v2": { solid: true } },
+    };
+    expect(getIsEmptyPatch(diffMaps(a, b))).toBe(true);
+    const reorderedKeysA = {
+      ...testMap,
+      vertices: { ...testMap.vertices, v1: { x: 10, y: 20 } },
+    };
+    const reorderedKeysB = {
+      ...testMap,
+      vertices: { ...testMap.vertices, v1: { y: 20, x: 10 } },
+    };
+    expect(getIsEmptyPatch(diffMaps(reorderedKeysA, reorderedKeysB))).toBe(
+      true,
+    );
+  });
 });
 
 function split(suffix: string, wall: string, point: { x: number; y: number }) {

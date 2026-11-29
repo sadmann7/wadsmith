@@ -462,11 +462,19 @@ export function EpisodeScreen() {
       const confirmed = link?.idle ? link.confirmed : null;
       if (!link || !confirmed) return;
       const { revision } = link;
+      const saver =
+        sessionRef.current?.id === mapId ? sessionRef.current.saver : null;
+      const memoryMatches =
+        saver !== null && getIsEmptyPatch(diffMaps(confirmed, saver.map));
       void active
         .updateMap(mapId, (latest) =>
           latest.cloud &&
+          (latest.cloud.pending || latest.cloud.revision !== revision) &&
           latest.map.name === confirmed.name &&
-          getIsEmptyPatch(diffMaps(confirmed, latest.map))
+          ((saver !== null &&
+            latest.mapRevision === saver.revision &&
+            memoryMatches) ||
+            getIsEmptyPatch(diffMaps(confirmed, latest.map)))
             ? {
                 ...latest,
                 cloud: { ...latest.cloud, revision, pending: undefined },
@@ -538,6 +546,12 @@ export function EpisodeScreen() {
         onPeers: setPeers,
         onIdle: () => {
           setCloudProblem(null);
+          if (
+            sessionRef.current?.id === mapId &&
+            sessionRef.current.saver.busy
+          ) {
+            return;
+          }
           settle(active, mapId);
         },
         onConnected: (connected) =>
@@ -564,11 +578,25 @@ export function EpisodeScreen() {
     (active: EpisodeStore, entry: EpisodeMap) => {
       const saver = createMapSaver(active, entry, {
         onStatus: setSaveStatus,
+        getSettled: (map, name) => {
+          const link =
+            live.current?.mapId === entry.id ? live.current.link : null;
+          const confirmed = link?.idle ? link.confirmed : null;
+          if (!link || !confirmed || name !== confirmed.name) return undefined;
+          return getIsEmptyPatch(diffMaps(confirmed, map))
+            ? link.revision
+            : undefined;
+        },
         onSaved: (saved) => {
           announce(saved.id);
           if (!saved.cloud) return;
           if (live.current?.mapId === saved.id) {
-            cloudSteps.current.settle(active, saved.id);
+            if (
+              saved.cloud.pending ||
+              saved.cloud.revision !== live.current.link.revision
+            ) {
+              cloudSteps.current.settle(active, saved.id);
+            }
             return;
           }
           const timers = cloudTimers.current;
@@ -997,12 +1025,24 @@ export function EpisodeScreen() {
 
   // An edit goes out on the live link the moment it is made, so a remote edit
   // arriving while it saves can't come between.
-  const onSave = React.useCallback((map: GameMap) => {
-    const current = sessionRef.current;
-    if (!current) return;
-    if (live.current?.mapId === current.id) live.current.link.send(map);
-    current.saver.saveMap(map);
-  }, []);
+  const onSave = React.useCallback(
+    (map: GameMap, options?: { remote?: boolean }) => {
+      const current = sessionRef.current;
+      if (!current) return;
+      const link =
+        live.current?.mapId === current.id ? live.current.link : null;
+      if (options?.remote) {
+        current.saver.saveMap(map, {
+          settledRevision: link?.idle ? link.revision : undefined,
+          defer: true,
+        });
+        return;
+      }
+      link?.send(map);
+      current.saver.saveMap(map);
+    },
+    [],
+  );
 
   const watchRemote = React.useCallback(
     (listener: (patch: MapPatch) => void) => {

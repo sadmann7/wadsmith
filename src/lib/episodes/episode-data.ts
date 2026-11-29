@@ -326,10 +326,12 @@ export function createMapSaver(
     onStatus,
     onSaved = () => {},
     onMissing = () => {},
+    getSettled,
   }: {
     onStatus: (status: "saving" | "saved" | "failed") => void;
     onSaved?: (entry: EpisodeMap) => void;
     onMissing?: () => void;
+    getSettled?: (map: GameMap, name: string | undefined) => number | undefined;
   },
 ) {
   let latest = initial.map;
@@ -337,21 +339,36 @@ export function createMapSaver(
   let failed = false;
   let pending = 0;
   let queue: Promise<unknown> = Promise.resolve();
+  let deferred: ReturnType<typeof setTimeout> | undefined;
+  let deferredRevision: number | undefined;
 
-  // Each edit starts its transaction at once, so a closing tab still commits it.
-  const write = (map: GameMap) => {
+  // Each local edit starts its transaction at once, so a closing tab still
+  // commits it. Remote edits are already on the server, so their local copy
+  // can wait a beat behind painting.
+  const write = (map: GameMap, settledRevision?: number) => {
     pending += 1;
     onStatus("saving");
     const saving = store
-      .updateMap(initial.id, (entry) => ({
-        ...entry,
-        map: { ...map, name: entry.map.name },
-        mapRevision: entry.mapRevision + 1,
-        editedAt: Date.now(),
-        // An edit the online copy doesn't have yet, even if the tab closes
-        // before it is sent.
-        ...(entry.cloud && { cloud: { ...entry.cloud, pending: true } }),
-      }))
+      .updateMap(initial.id, (entry) => {
+        const cloudRevision =
+          settledRevision ?? getSettled?.(map, entry.map.name);
+        return {
+          ...entry,
+          map: { ...map, name: entry.map.name },
+          mapRevision: entry.mapRevision + 1,
+          editedAt: Date.now(),
+          ...(entry.cloud && {
+            cloud:
+              cloudRevision !== undefined
+                ? {
+                    ...entry.cloud,
+                    revision: cloudRevision,
+                    pending: undefined,
+                  }
+                : { ...entry.cloud, pending: true },
+          }),
+        };
+      })
       .then((saved) => {
         if (!saved) {
           onMissing();
@@ -371,6 +388,15 @@ export function createMapSaver(
     queue = Promise.all([queue, saving]);
   };
 
+  const runDeferred = () => {
+    if (deferred === undefined) return;
+    clearTimeout(deferred);
+    deferred = undefined;
+    const settledRevision = deferredRevision;
+    deferredRevision = undefined;
+    write(latest, settledRevision);
+  };
+
   return {
     get id() {
       return initial.id;
@@ -379,7 +405,7 @@ export function createMapSaver(
       return latest;
     },
     get busy() {
-      return pending > 0;
+      return pending > 0 || deferred !== undefined;
     },
     get failed() {
       return failed;
@@ -387,16 +413,37 @@ export function createMapSaver(
     get revision() {
       return revision;
     },
-    saveMap(map: GameMap) {
+    saveMap(
+      map: GameMap,
+      options?: { settledRevision?: number; defer?: boolean },
+    ) {
       latest = map;
-      write(map);
+      if (options?.defer) {
+        deferredRevision = options.settledRevision;
+        if (deferred === undefined) {
+          deferred = setTimeout(runDeferred, 50);
+        }
+        return;
+      }
+      if (deferred !== undefined) {
+        clearTimeout(deferred);
+        deferred = undefined;
+        deferredRevision = undefined;
+      }
+      write(map, options?.settledRevision);
     },
     adopt(entry: EpisodeMap) {
+      if (deferred !== undefined) {
+        clearTimeout(deferred);
+        deferred = undefined;
+        deferredRevision = undefined;
+      }
       latest = entry.map;
       revision = entry.mapRevision;
       failed = false;
     },
     flush: async () => {
+      runDeferred();
       await queue;
       if (failed) {
         write(latest);

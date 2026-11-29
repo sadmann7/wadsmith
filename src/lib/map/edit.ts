@@ -295,16 +295,30 @@ export function landTeleport(map: GameMap, wall: string): GameMap {
   return map;
 }
 
+const freeTagCache = new WeakMap<
+  Sector[],
+  { lines: GameMap["lines"]; tag: number }
+>();
+
 // The lowest tag no room or line action uses yet.
 export function freeTag(map: GameMap) {
-  const used = new Set([
-    ...map.sectors.map((sector) => sector.tag),
-    ...Object.values(map.lines ?? {}).map(
-      (line) => line.action?.tag ?? line.raw?.tag,
-    ),
-  ]);
+  const cached = freeTagCache.get(map.sectors);
+  if (cached && cached.lines === map.lines) return cached.tag;
+  const used = new Set<number>();
+  for (const sector of map.sectors) {
+    if (sector.tag) used.add(sector.tag);
+  }
+  if (map.lines) {
+    for (const key in map.lines) {
+      if (!Object.hasOwn(map.lines, key)) continue;
+      const line = map.lines[key];
+      const tag = line.action?.tag ?? line.raw?.tag;
+      if (tag) used.add(tag);
+    }
+  }
   let tag = 1;
   while (used.has(tag)) tag += 1;
+  freeTagCache.set(map.sectors, { lines: map.lines, tag });
   return tag;
 }
 

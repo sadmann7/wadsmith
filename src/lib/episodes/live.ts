@@ -255,13 +255,20 @@ export function openLiveMap({
         const patch = parsePatch(data.patch);
         if (!patch) return;
         revision = Number(data.revision);
+        const previous = confirmed;
         confirmed = applyPatch(confirmed, patch);
         if (Number(data.peer) === me && data.client === client) {
           confirm(Number(data.id));
           if (data.skipped === true) {
             isSkipped = true;
             replay();
+          } else if (pending.length === 0) {
+            shown = confirmed;
           }
+        } else if (pending.length === 0 && shown === previous) {
+          shown = confirmed;
+          const forwarded = remoteChange(patch, previous.name, confirmed.name);
+          if (!getIsEmptyPatch(forwarded)) events.onChange(forwarded);
         } else replay();
         idle();
       } else if (data.type === "ack") {
@@ -310,8 +317,8 @@ export function openLiveMap({
     send(next: GameMap) {
       const before = shown;
       const patch = diffMaps(shown, next);
-      shown = { ...next, name: shown.name };
       if (getIsEmptyPatch(patch)) return false;
+      shown = { ...next, name: shown.name };
       push(patch, before);
       return true;
     },
@@ -363,4 +370,24 @@ export type LiveMap = ReturnType<typeof openLiveMap>;
 // The address of a map's live connection on the rooms server.
 export function liveUrl(roomsUrl: string, id: string) {
   return `${roomsUrl.replace(/^http/, "ws")}/maps/${id}/live`;
+}
+
+function remoteChange(
+  patch: MapPatch,
+  beforeName: string | undefined,
+  afterName: string | undefined,
+): MapPatch {
+  let fields = patch.fields;
+  if (fields && "name" in fields && beforeName === afterName) {
+    const rest = Object.fromEntries(
+      Object.entries(fields).filter(([key]) => key !== "name"),
+    );
+    fields = Object.keys(rest).length > 0 ? rest : undefined;
+  }
+  return {
+    ...(patch.set && { set: patch.set }),
+    ...(patch.merge && { merge: patch.merge }),
+    ...(fields && { fields }),
+    ...(patch.order && { order: patch.order }),
+  };
 }

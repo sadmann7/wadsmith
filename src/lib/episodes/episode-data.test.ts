@@ -91,6 +91,61 @@ describe("episode storage", () => {
     expect(statuses.at(-1)).toBe("saved");
   });
 
+  it("coalesces deferred remote saves and keeps their settled cloud revision", async () => {
+    const store = createMemoryStore();
+    const cloud = { id: "a".repeat(16), secret: "0".repeat(48), revision: 1 };
+    const entry = {
+      ...createMapEntry("p", "MAP01", starterMap),
+      cloud,
+    };
+    await store.putMap(entry);
+    let writes = 0;
+    const update = store.updateMap;
+    store.updateMap = (id, change) => {
+      writes += 1;
+      return update(id, change);
+    };
+    const saver = createMapSaver(store, entry, { onStatus: () => {} });
+    saver.saveMap(
+      { ...starterMap, things: [] },
+      { settledRevision: 2, defer: true },
+    );
+    saver.saveMap(
+      { ...starterMap, switches: [] },
+      { settledRevision: 3, defer: true },
+    );
+    expect(saver.busy).toBe(true);
+    expect(writes).toBe(0);
+    expect(await saver.flush()).toBe(true);
+    expect(writes).toBe(1);
+    const saved = await store.getMap(entry.id);
+    expect(saved?.cloud).toEqual({
+      ...cloud,
+      revision: 3,
+    });
+    expect(saved?.map.switches).toEqual([]);
+  });
+
+  it("writes a local edit as settled when live already confirmed it", async () => {
+    const store = createMemoryStore();
+    const cloud = { id: "a".repeat(16), secret: "0".repeat(48), revision: 1 };
+    const entry = {
+      ...createMapEntry("p", "MAP01", starterMap),
+      cloud,
+    };
+    await store.putMap(entry);
+    const saver = createMapSaver(store, entry, {
+      onStatus: () => {},
+      getSettled: () => 4,
+    });
+    saver.saveMap({ ...starterMap, switches: [] });
+    expect(await saver.flush()).toBe(true);
+    expect((await store.getMap(entry.id))?.cloud).toEqual({
+      ...cloud,
+      revision: 4,
+    });
+  });
+
   it("retries a failed save before leaving", async () => {
     const store = createMemoryStore();
     const entry = createMapEntry("p", "MAP01", starterMap);
