@@ -4,7 +4,7 @@
   "private": true,
   "license": "GPL-2.0-or-later",
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.23.0",
   "scripts": {
     "build": "next build",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck",
