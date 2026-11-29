@@ -816,7 +816,7 @@ function GameSession({
         ? {
             title: "Leave the game?",
             description:
-              "A running game can't be rejoined, so you'd be out until the host starts a new one.",
+              "A running game can't be rejoined. To play again, the host opens a new room.",
             action: "Leave game",
           }
         : null
