@@ -182,7 +182,7 @@ interface MapEditorOptions {
   // A selector for what lies over the map, like a card, which a fit keeps the
   // map clear of.
   fitAround?: string;
-  selectAllRequest?: number;
+  selectAllRequest?: { id: number; invert: boolean } | null;
   drawRequest?: { id: number; point: Point } | null;
   focusRequest?: { id: number; point: Point } | null;
   lookAtRequest?: { id: number; clientX: number; clientY: number } | null;
@@ -350,7 +350,7 @@ export const mapEditor = definePrimitive({
     fitSelectionRequest: "number",
     zoomRequest: "value",
     fitAround: "string",
-    selectAllRequest: "number",
+    selectAllRequest: "value",
     drawRequest: "value",
     focusRequest: "value",
     lookAtRequest: "value",
@@ -730,7 +730,7 @@ export const mapEditor = definePrimitive({
     const readWheel = createWheelZoom();
     const readPinch = createPinchZoom();
     let fitAround = context.options().fitAround ?? "";
-    let selectAllRequest = context.options().selectAllRequest ?? 0;
+    let selectAllRequest = context.options().selectAllRequest?.id ?? 0;
     let drawRequest = context.options().drawRequest?.id ?? 0;
     let focusRequest = context.options().focusRequest?.id ?? 0;
     let touchPress: { event: PointerEvent; held: boolean } | null = null;
@@ -1430,10 +1430,10 @@ export const mapEditor = definePrimitive({
       applyPicked(invert ? all.filter((key) => !current.has(key)) : all);
     };
     context.onOptions((options) => {
-      const request = options.selectAllRequest ?? 0;
-      if (request === selectAllRequest) return;
-      selectAllRequest = request;
-      if (store.get().tool === "select") selectEverything(false);
+      const request = options.selectAllRequest;
+      if (!request || request.id === selectAllRequest) return;
+      selectAllRequest = request.id;
+      if (store.get().tool === "select") selectEverything(request.invert);
     });
 
     // Selects these keys, through the inspector's wall when they are walls.

@@ -5,6 +5,7 @@ import {
   bindKeys,
   defaultKeys,
   keysFromEvent,
+  keysIn,
   parseSavedKeys,
   resolveKeys,
 } from "./keymap";
@@ -16,6 +17,22 @@ describe("keymap", () => {
     expect(keys.makeDoor).toBe("shift+d");
     expect(keys.drawLine).toBe("");
     expect(keys.find).toBe("mod+k");
+  });
+
+  it("keeps only the keys that work in a view", () => {
+    const keys = resolveKeys(defaultKeys);
+    const scene = keysIn(keys, "scene");
+    expect([scene.undo, scene.flipWalls, scene.sceneFlood]).toEqual([
+      "mod+z",
+      "",
+      "f",
+    ]);
+    const map = keysIn(keys, "map");
+    expect([map.flipWalls, map.showSelection, map.sceneFlood]).toEqual([
+      "f",
+      "shift+c",
+      "",
+    ]);
   });
 
   it("takes keys from the action that had them", () => {

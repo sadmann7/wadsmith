@@ -5,6 +5,7 @@ import {
   editorShortcuts,
   getIsScopeShared,
   scopeOf,
+  type ShortcutScope,
 } from "./shortcuts";
 
 export type KeyPreset = "wadsmith" | "udb";
@@ -205,4 +206,13 @@ export function subscribeKeys(listener: () => void) {
 
 export function currentKeys() {
   return resolveKeys(getSavedKeys());
+}
+
+export function keysIn(keymap: Keymap, scope: ShortcutScope): Keymap {
+  return Object.fromEntries(
+    (Object.keys(keymap) as EditorShortcut[]).map((name) => [
+      name,
+      getIsScopeShared(scopeOf(name), scope) ? keymap[name] : "",
+    ]),
+  ) as Keymap;
 }

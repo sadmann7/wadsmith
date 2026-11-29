@@ -1,8 +1,10 @@
 import * as MenuPrimitive from "@ui-sdk/react/menu";
+import { useShortcutHint } from "@ui-sdk/react/shortcuts";
 import * as React from "react";
 
 import { cn } from "@/lib/cn";
 
+import { KbdShortcut } from "./kbd";
 import { itemClass, popupClass } from "./select";
 
 function MenuContent({
@@ -17,25 +19,53 @@ function MenuContent({
   );
 }
 
+interface MenuShortcutProps {
+  keys: string;
+  className?: string;
+}
+
+function MenuShortcut({ keys, className }: MenuShortcutProps) {
+  return (
+    <MenuPrimitive.MenuShortcut
+      render={<KbdShortcut keys={keys} />}
+      className={cn("ml-auto pl-4", className)}
+    />
+  );
+}
+
 interface MenuItemProps extends React.ComponentProps<
   typeof MenuPrimitive.MenuItem
 > {
   variant?: "default" | "destructive";
 }
 
-function MenuItem({ variant = "default", className, ...props }: MenuItemProps) {
+function MenuItem({
+  variant = "default",
+  shortcut,
+  className,
+  children,
+  ...props
+}: MenuItemProps) {
+  const ariaKeyshortcuts = useShortcutLabel(shortcut);
   return (
     <MenuPrimitive.MenuItem
+      aria-keyshortcuts={ariaKeyshortcuts}
       className={cn(
         itemClass,
         variant === "destructive"
           ? "text-destructive data-[highlighted]:bg-destructive/15"
           : "data-[highlighted]:bg-accent",
-        "[&_[data-slot=menu-shortcut]]:ml-auto [&_[data-slot=menu-shortcut]]:pl-4 [&_[data-slot=menu-shortcut]]:font-mono [&_[data-slot=menu-shortcut]]:text-xs [&_[data-slot=menu-shortcut]]:text-muted-foreground",
         className,
       )}
       {...props}
-    />
+    >
+      {(state) => (
+        <>
+          {typeof children === "function" ? children(state) : children}
+          {shortcut ? <MenuShortcut keys={shortcut} /> : null}
+        </>
+      )}
+    </MenuPrimitive.MenuItem>
   );
 }
 
@@ -51,15 +81,38 @@ function MenuRadioItem({
   );
 }
 
+interface MenuCheckboxItemProps extends React.ComponentProps<
+  typeof MenuPrimitive.MenuCheckboxItem
+> {
+  shortcut?: string;
+}
+
 function MenuCheckboxItem({
+  shortcut,
   className,
+  children,
   ...props
-}: React.ComponentProps<typeof MenuPrimitive.MenuCheckboxItem>) {
+}: MenuCheckboxItemProps) {
+  const ariaKeyshortcuts = useShortcutLabel(shortcut);
   return (
     <MenuPrimitive.MenuCheckboxItem
-      className={cn(itemClass, "data-[highlighted]:bg-accent", className)}
+      aria-keyshortcuts={ariaKeyshortcuts}
+      className={cn(
+        itemClass,
+        "data-[highlighted]:bg-accent",
+        shortcut &&
+          "[&>[data-slot=menu-item-indicator]]:order-last [&>[data-slot=menu-item-indicator]]:ml-2",
+        className,
+      )}
       {...props}
-    />
+    >
+      {(state) => (
+        <>
+          {typeof children === "function" ? children(state) : children}
+          {shortcut ? <MenuShortcut keys={shortcut} /> : null}
+        </>
+      )}
+    </MenuPrimitive.MenuCheckboxItem>
   );
 }
 
@@ -75,12 +128,18 @@ function MenuSeparator({
   );
 }
 
+function useShortcutLabel(keys: string | undefined) {
+  const hint = useShortcutHint(keys ?? "");
+  return keys ? hint.ariaKeyshortcuts : undefined;
+}
+
 export {
   MenuCheckboxItem,
   MenuContent,
   MenuItem,
   MenuRadioItem,
   MenuSeparator,
+  MenuShortcut,
 };
 
 export {

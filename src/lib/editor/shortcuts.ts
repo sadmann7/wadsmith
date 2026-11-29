@@ -119,11 +119,26 @@ export const editorShortcuts = {
     keys: "m",
     description: "Maximise the pane under the pointer, or split again",
   },
-  look: { keys: "c", description: "Point the 3D camera at the pointer" },
+  look: {
+    keys: "c",
+    description: "Point the 3D camera at the pointer",
+    area: "map",
+  },
+  showSelection: {
+    keys: "shift+c",
+    description: "Show the selection in the 3D view",
+    area: "map",
+  },
+  findCamera: {
+    keys: "alt+c",
+    description: "Find the 3D camera on the map",
+    area: "map",
+  },
   switchView: {
     keys: "q",
     description: "Switch between the map and the 3D view",
   },
+  save: { keys: "mod+s", description: "Save the map as a file" },
   play: { keys: "f9", description: "Play the map" },
   playHere: {
     keys: "mod+f9",
