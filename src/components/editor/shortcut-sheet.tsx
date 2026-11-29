@@ -1,16 +1,15 @@
 import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core";
+import { ChevronDown, Search } from "lucide-react";
 import * as React from "react";
 
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBackdrop,
   DialogCloseButton,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { FieldItem } from "@/components/ui/field";
+import { InputGroup, InputGroupInput } from "@/components/ui/input";
 import { Kbd, KbdShortcut } from "@/components/ui/kbd";
 import {
   Select,
@@ -21,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Toggle, ToggleGroup } from "@/components/ui/toggle";
 import { useEditorKeys } from "@/hooks/use-editor-keys";
 import {
   bindingProblem,
@@ -35,14 +35,21 @@ import {
 import { type EditorShortcut, editorShortcuts } from "@/lib/editor/shortcuts";
 
 interface Key {
-  text: string;
-  spoken?: string;
   shortcut?: string;
+  text?: string;
+  spoken?: string;
+  action?: string;
 }
 interface Shortcut {
   keys: Key[];
   does: string;
   name?: EditorShortcut;
+}
+interface Group {
+  id: string;
+  label: string;
+  title: string;
+  items: Shortcut[];
 }
 
 type TableEntry = (typeof editorShortcuts)[EditorShortcut];
@@ -51,6 +58,8 @@ const presetItems = (Object.keys(keyPresets) as KeyPreset[]).map((value) => ({
   value,
   label: keyPresets[value].label,
 }));
+
+const allGroups = "all";
 
 interface ShortcutSheetProps {
   onClose: () => void;
@@ -61,6 +70,23 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
   const [preset, setPreset] = React.useState(() => getSavedKeys().preset);
   const [binding, setBinding] = React.useState<EditorShortcut | null>(null);
   const [status, setStatus] = React.useState("");
+  const [query, setQuery] = React.useState("");
+  const [shownGroup, setShownGroup] = React.useState(allGroups);
+  const search = React.useRef<HTMLInputElement>(null);
+
+  const groups = shortcutGroups(keymap);
+  const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = groups
+    .filter((group) => shownGroup === allGroups || group.id === shownGroup)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) =>
+        words.every((word) => searchText(group, item).includes(word)),
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
+  const count = shown.reduce((sum, group) => sum + group.items.length, 0);
 
   const choosePreset = (next: KeyPreset) => {
     setPreset(next);
@@ -117,58 +143,110 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
       }}
     >
       <DialogBackdrop />
-      <DialogContent className="w-[680px]">
-        <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogCloseButton />
-        </DialogHeader>
-        <div className="flex flex-wrap items-end gap-3 border-b border-border px-5 py-3">
-          <Select
-            value={preset}
-            items={presetItems}
+      <DialogContent
+        initialFocus={() => search.current}
+        className="h-[640px] w-[640px]"
+      >
+        <header className="flex shrink-0 items-center justify-between gap-3 py-3 pr-4 pl-5">
+          <DialogTitle className="text-lg font-semibold">
+            Keyboard shortcuts
+          </DialogTitle>
+          <div className="flex items-center gap-1">
+            <Select
+              value={preset}
+              items={presetItems}
+              onValueChange={(next) => {
+                if (next) choosePreset(next);
+              }}
+            >
+              <div className="flex items-center gap-1.5">
+                <SelectLabel>Keys</SelectLabel>
+                <SelectTrigger className="min-h-7 border-transparent bg-transparent px-1.5 shadow-none hover:not-disabled:bg-accent">
+                  <SelectValue />
+                  <ChevronDown
+                    size={12}
+                    aria-hidden="true"
+                    className="text-muted-foreground"
+                  />
+                </SelectTrigger>
+              </div>
+              <SelectContent>
+                {presetItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                    <SelectCheck />
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <DialogCloseButton />
+          </div>
+        </header>
+        <div className="grid shrink-0 gap-3 border-b border-border px-5 pb-3">
+          <InputGroup className="h-9">
+            <Search
+              size={15}
+              aria-hidden="true"
+              className="shrink-0 text-muted-foreground"
+            />
+            <InputGroupInput
+              type="search"
+              className="[&::-webkit-search-cancel-button]:appearance-none"
+              aria-label="Search shortcuts"
+              placeholder="Search shortcuts"
+              ref={search}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+              {count === total ? `${total} shortcuts` : `${count} of ${total}`}
+            </span>
+          </InputGroup>
+          <ToggleGroup
+            aria-label="Show"
+            deselectable={false}
+            className="flex flex-wrap gap-1"
+            value={[shownGroup]}
             onValueChange={(next) => {
-              if (next) choosePreset(next);
+              if (next[0]) setShownGroup(next[0]);
             }}
           >
-            <FieldItem className="min-w-[220px]">
-              <SelectLabel>Keys</SelectLabel>
-              <SelectTrigger>
-                <SelectValue />
-                <span aria-hidden="true">▾</span>
-              </SelectTrigger>
-            </FieldItem>
-            <SelectContent>
-              {presetItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                  <SelectCheck />
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button onClick={() => choosePreset(preset)}>Reset changes</Button>
-          <p
-            role="status"
-            className="m-0 min-h-5 basis-full text-xs text-muted-foreground"
-          >
-            {status ||
-              "Click a key in the Editor, Map or 3D view list to change it, then press the new key."}
-          </p>
+            {[{ id: allGroups, label: "All" }, ...groups].map((group) => (
+              <Toggle
+                key={group.id}
+                value={group.id}
+                className="min-h-6 rounded-full px-2.5 text-sm hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:font-medium aria-pressed:text-primary"
+              >
+                {group.label}
+              </Toggle>
+            ))}
+          </ToggleGroup>
         </div>
-        <div className="relative grid min-h-0 grid-cols-2 gap-x-8 gap-y-6 overflow-y-auto p-5 max-[640px]:grid-cols-1">
-          {groups(keymap).map((group) => (
-            <section key={group.title} className="grid content-start gap-2">
-              <h3 className="m-0 font-mono text-xs font-normal tracking-wide text-muted-foreground uppercase">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+          {shown.length === 0 ? (
+            <p className="m-0 px-2 py-10 text-center text-sm text-muted-foreground">
+              No shortcuts match “{query.trim()}”.
+            </p>
+          ) : null}
+          {shown.map((group) => (
+            <section key={group.id} aria-labelledby={`shortcuts-${group.id}`}>
+              <h3
+                id={`shortcuts-${group.id}`}
+                className="sticky top-0 z-1 m-0 bg-card px-2 pt-4 pb-1.5 font-mono text-xs font-normal tracking-wide text-muted-foreground uppercase"
+              >
                 {group.title}
               </h3>
-              <dl className="m-0 grid gap-1.5">
+              <dl className="m-0">
                 {group.items.map((item) => (
                   <div
                     key={item.does}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3"
+                    data-binding={
+                      item.name && binding === item.name ? "" : undefined
+                    }
+                    className="group flex min-h-8 items-center justify-between gap-4 rounded-sm px-2 py-1 hover:bg-accent/60 data-[binding]:ring-1 data-[binding]:ring-primary data-[binding]:ring-inset"
                   >
                     <dt className="text-sm text-foreground">{item.does}</dt>
-                    <dd className="m-0 flex items-baseline gap-1">
+                    <dd className="m-0 flex shrink-0 items-center gap-2">
                       {item.name ? (
                         <KeyButton
                           name={item.name}
@@ -177,7 +255,7 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
                           onStart={() => {
                             setBinding(item.name ?? null);
                             setStatus(
-                              "Press the new key, Esc to keep the old one, or Delete for no key.",
+                              "Press the new keys, Esc to keep the old ones, or Delete for none.",
                             );
                           }}
                           onCapture={capture}
@@ -194,16 +272,39 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
             </section>
           ))}
         </div>
-        <footer className="grid gap-1 border-t border-border px-5 py-3 text-xs text-muted-foreground">
-          <p>Walking and flying go by key position, as on a US keyboard.</p>
-          <p>
-            In a browser with WebMCP, such as ChatGPT's, its built-in agent can
-            edit this map. It asks before removing anything.
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-5 py-2.5 text-xs text-muted-foreground">
+          <p role="status" className="m-0 min-w-0">
+            {status ||
+              "Click a shortcut's keys to change them. Walking goes by key position."}
           </p>
+          <button
+            type="button"
+            className="shrink-0 rounded-xs px-1 py-0.5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => choosePreset(preset)}
+          >
+            Reset all keys
+          </button>
         </footer>
       </DialogContent>
     </Dialog>
   );
+}
+
+function searchText(group: Group, item: Shortcut) {
+  return [
+    group.title,
+    item.does,
+    ...item.keys.flatMap((entry) => [
+      entry.text,
+      entry.spoken,
+      entry.action,
+      entry.shortcut && ariaKeyshortcuts(entry.shortcut).replaceAll("+", " "),
+      entry.shortcut && formatShortcut(entry.shortcut),
+    ]),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
 }
 
 interface KeyButtonProps {
@@ -225,52 +326,69 @@ function KeyButton({
   onUnbind,
   onCancel,
 }: KeyButtonProps) {
-  const label = keys.map((entry) => entry.spoken ?? entry.text).join(" ");
+  const label = keys
+    .map((entry) =>
+      entry.shortcut
+        ? ariaKeyshortcuts(entry.shortcut).replaceAll("+", " ")
+        : (entry.spoken ?? entry.text),
+    )
+    .join(" ");
   return (
-    <button
-      type="button"
-      aria-label={
-        binding
-          ? `Press a new key for ${editorShortcuts[name].description}`
-          : `${label || "No key"}, change the key for ${editorShortcuts[name].description}`
-      }
-      className="-m-0.5 rounded-[4px] p-0.5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring data-[binding]:outline-2 data-[binding]:outline-ring"
-      data-binding={binding ? "" : undefined}
-      onClick={() => {
-        if (!binding) onStart();
-      }}
-      onBlur={() => {
-        if (binding) onCancel();
-      }}
-      onKeyDown={(event) => {
-        if (!binding) return;
-        if (event.key === "Tab") {
-          onCancel();
-          return;
-        }
-        if (
-          (event.key === "Delete" || event.key === "Backspace") &&
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-          onUnbind(name);
-          return;
-        }
-        onCapture(event, name);
-      }}
-    >
-      {binding ? (
-        <Kbd className="text-foreground">Press keys</Kbd>
-      ) : keys[0] ? (
-        <KeyCap entry={keys[0]} />
-      ) : (
-        <Kbd>None</Kbd>
+    <>
+      {binding ? null : (
+        <span
+          aria-hidden="true"
+          className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100"
+        >
+          Change
+        </span>
       )}
-    </button>
+      <button
+        type="button"
+        aria-label={
+          binding
+            ? `Press new keys for ${editorShortcuts[name].description}`
+            : `${label || "No key"}, change the keys for ${editorShortcuts[name].description}`
+        }
+        className="-m-0.5 rounded-[4px] p-0.5 focus-visible:outline-2 focus-visible:outline-ring"
+        onClick={() => {
+          if (!binding) onStart();
+        }}
+        onBlur={() => {
+          if (binding) onCancel();
+        }}
+        onKeyDown={(event) => {
+          if (!binding) return;
+          if (event.key === "Tab") {
+            onCancel();
+            return;
+          }
+          if (
+            (event.key === "Delete" || event.key === "Backspace") &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            onUnbind(name);
+            return;
+          }
+          onCapture(event, name);
+        }}
+      >
+        {binding ? (
+          <span className="block py-0.5 text-xs text-primary">
+            Press the new keys · Esc to cancel
+          </span>
+        ) : keys[0] ? (
+          <KeyCap entry={keys[0]} />
+        ) : (
+          <Kbd>None</Kbd>
+        )}
+      </button>
+    </>
   );
 }
 
@@ -280,27 +398,58 @@ interface KeysProps {
 
 function Keys({ keys }: KeysProps) {
   return keys.map((entry, index) => (
-    <span key={entry.text} className="flex gap-1">
+    <span key={keyId(entry)} className="flex items-center gap-1.5">
       {index > 0 ? (
-        <span className="text-xs text-muted-foreground">
-          <span aria-hidden="true">/</span>
-          <span className="sr-only">or</span>
-        </span>
+        <span className="text-xs text-muted-foreground/70">or</span>
       ) : null}
       <KeyCap entry={entry} />
     </span>
   ));
 }
 
+interface KeyCapProps {
+  entry: Key;
+}
+
+function KeyCap({ entry }: KeyCapProps) {
+  const caps = entry.shortcut ? (
+    <KbdShortcut keys={entry.shortcut} />
+  ) : entry.text ? (
+    <Kbd>
+      <span aria-hidden="true">{entry.text}</span>
+      {entry.spoken ? <span className="sr-only">{entry.spoken}</span> : null}
+    </Kbd>
+  ) : null;
+  if (!entry.action) return caps;
+  return (
+    <span className="flex items-center gap-1 text-xs text-muted-foreground">
+      {caps}
+      {entry.action}
+    </span>
+  );
+}
+
+function keyId(entry: Key) {
+  return [entry.shortcut, entry.text, entry.action].join("|");
+}
+
+function chord(shortcut: string): Key {
+  return { shortcut };
+}
+
 const backspace = chord("backspace");
 
-function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
+function shortcutGroups(keymap: Keymap): Group[] {
   return [
     {
+      id: "editor",
+      label: "Editor",
       title: "Editor",
       items: tableRows(keymap, (item) => !("area" in item)),
     },
     {
+      id: "map",
+      label: "Map",
       title: "Map",
       items: [
         ...tableRows(keymap, (item) => "area" in item && item.area === "map"),
@@ -309,27 +458,27 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
           does: "Nudge the selection, with Shift for 8 steps",
         },
         {
-          keys: [key("Shift-click")],
+          keys: [gesture("shift", "click")],
           does: "Add a corner, a wall, a thing or a room to the selection",
         },
         {
-          keys: [key("Drag")],
+          keys: [mouse("drag")],
           does: "Move what's under the pointer: a thing, a corner, a wall, or a room with what stands in it. A room snaps to a wall it comes near and joins the room there, and can't land over another. Esc puts it back",
         },
         {
-          keys: [key("Alt-drag")],
+          keys: [gesture("alt", "drag")],
           does: "Copy a room with what stands in it",
         },
         {
-          keys: [key("Drag"), key("Shift-drag")],
+          keys: [mouse("drag"), gesture("shift", "drag")],
           does: "From empty space, or anywhere with Shift, select what a box holds, with Shift to add and Ctrl or ⌘ to take away",
         },
         {
-          keys: [key("Space-drag"), key("Middle-drag")],
+          keys: [gesture("space", "drag"), mouse("middle-drag")],
           does: "Pan the map, as a trackpad's two-finger scroll does too",
         },
         {
-          keys: [key("Wheel")],
+          keys: [mouse("wheel")],
           does: "Zoom at the pointer, as a trackpad pinch does too",
         },
         {
@@ -341,7 +490,7 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
           does: "Raise or lower their ceiling",
         },
         {
-          keys: [key("Alt+Page Up"), key("Alt+Page Down")],
+          keys: [gesture("alt", "Page Up"), gesture("alt", "Page Down")],
           does: "Brighten or darken them",
         },
         { keys: [chord("mod+c")], does: "Copy the selected rooms and things" },
@@ -352,7 +501,7 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
           does: "Delete the selection, or take out the selected corners",
         },
         {
-          keys: [key("Insert"), key("Double-click")],
+          keys: [key("Insert"), mouse("double-click")],
           does: "Add a corner on the wall under the pointer",
         },
         {
@@ -366,10 +515,12 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
         { keys: [chord("alt+1")], does: "Save the selection as group 1" },
         { keys: [key("0")], does: "Reset the zoom" },
         { keys: [key("C")], does: "Wire the focused switch to a door" },
-        { keys: [chord("shift+F10")], does: "Open the menu for the selection" },
+        { keys: [chord("shift+f10")], does: "Open the menu for the selection" },
       ],
     },
     {
+      id: "drawing",
+      label: "Drawing",
       title: "Drawing a room or line",
       items: [
         { keys: [key("Enter")], does: "Close the room or finish the line" },
@@ -378,6 +529,8 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
       ],
     },
     {
+      id: "scene",
+      label: "3D view",
       title: "3D view",
       items: [
         ...tableRows(keymap, (item) => "area" in item && item.area === "scene"),
@@ -393,7 +546,7 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
         },
         { keys: [key("Space"), key("C")], does: "Fly up or down" },
         {
-          keys: [key("Right-drag")],
+          keys: [mouse("right-drag")],
           does: "Look around, while a right-click still opens the menu",
         },
         {
@@ -405,30 +558,30 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
           does: "Copy a surface's look, and paste it on another",
         },
         {
-          keys: [key("Alt-click"), key("Middle-click")],
+          keys: [gesture("alt", "click"), mouse("middle-click")],
           does: "Paint the copied look on, or on every picked surface when one of them is clicked",
         },
         {
-          keys: [key("Shift+Middle-click")],
+          keys: [gesture("shift", "middle-click")],
           does: "Flood the copied texture along joined walls from the one clicked",
         },
         {
-          keys: [key("Shift")],
+          keys: [chord("shift")],
           does: "While dragging a wall's texture, align the walls beside it",
         },
         {
-          keys: [key("Shift-click")],
+          keys: [gesture("shift", "click")],
           does: "Pick several surfaces, which the keys and the wheel then change together",
         },
         {
-          keys: [key("Wheel")],
+          keys: [mouse("wheel")],
           does: "Raise or lower a floor or ceiling by the grid, by 1 with Shift, or change its light with Alt",
         },
         {
           keys: [key(","), key(".")],
           does: "Turn the selected thing left or right",
         },
-        { keys: [key("Alt-arrows")], does: "Nudge the selected thing" },
+        { keys: [gesture("alt", "arrows")], does: "Nudge the selected thing" },
         { keys: [backspace], does: "Delete the selected thing" },
         {
           keys: [key("Enter")],
@@ -438,6 +591,8 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
       ],
     },
     {
+      id: "playing",
+      label: "Playing",
       title: "Playing",
       items: [
         { keys: [key("W"), key("A"), key("S"), key("D")], does: "Move" },
@@ -467,6 +622,14 @@ function key(text: string, spoken?: string): Key {
   return { text, spoken };
 }
 
+function gesture(shortcut: string, action: string): Key {
+  return { shortcut, action };
+}
+
+function mouse(action: string): Key {
+  return { action };
+}
+
 function tableRows(
   keymap: Keymap,
   include: (item: TableEntry) => boolean,
@@ -478,26 +641,4 @@ function tableRows(
       keys: keymap[name] ? [chord(keymap[name])] : [],
       does: editorShortcuts[name].description,
     }));
-}
-
-function chord(shortcut: string): Key {
-  return {
-    text: formatShortcut(shortcut),
-    spoken: ariaKeyshortcuts(shortcut).replaceAll("+", " "),
-    shortcut,
-  };
-}
-
-interface KeyCapProps {
-  entry: Key;
-}
-
-function KeyCap({ entry }: KeyCapProps) {
-  if (entry.shortcut) return <KbdShortcut keys={entry.shortcut} />;
-  return (
-    <Kbd>
-      <span aria-hidden="true">{entry.text}</span>
-      {entry.spoken ? <span className="sr-only">{entry.spoken}</span> : null}
-    </Kbd>
-  );
 }
