@@ -16,6 +16,7 @@ import {
   CircleDot,
   CircleX,
   Ellipsis,
+  LocateFixed,
   PenLine,
   Pentagon,
   Play,
@@ -66,6 +67,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
+import { Toggle } from "@/components/ui/toggle";
 import { useEditorKeys } from "@/hooks/use-editor-keys";
 import { useIwad } from "@/hooks/use-iwad";
 import { useMapChecks } from "@/hooks/use-map-checks";
@@ -267,6 +269,9 @@ import { SpeedTestDialog } from "./speed-test-dialog";
 import { SurfacePanel } from "./surface-panel";
 import { TexturePicker } from "./texture-picker";
 import { TransformDialog } from "./transform-dialog";
+
+const followTitle =
+  "Move the 3D view to each room, wall or thing selected on the map";
 
 const modeHints: Record<EditMode, string> = {
   vertices:
@@ -1190,10 +1195,6 @@ export function EditorScreen({
 
   const surfaceInfo = describeSurface(map, surface);
 
-  React.useEffect(() => {
-    camera.sync(map);
-  }, [camera, map]);
-
   const saveView = (changes: Partial<SavedLayout>) => {
     savedLayout.set(
       serializeLayout({
@@ -1755,6 +1756,40 @@ export function EditorScreen({
     shortcut("showSelection", modeKeys),
   );
 
+  const [isFollowing, setIsFollowing] = React.useState(false);
+  // Moves the editor makes itself, which don't stop following.
+  const steering = React.useRef(false);
+  const pickedOnMap = React.useRef(false);
+
+  React.useEffect(() => {
+    steer(steering, () => camera.sync(map));
+  }, [camera, map]);
+
+  const followTarget = selectionTarget();
+  const followKey = followTarget ? JSON.stringify(followTarget) : null;
+  const lookAtSelection = () => {
+    const view = followTarget ? viewOfTarget(map, followTarget) : null;
+    if (view) steer(steering, () => camera.lookAt(map, view.from, view.at));
+  };
+  const followSelection = React.useEffectEvent(lookAtSelection);
+  const changeFollowing = (next: boolean) => {
+    setIsFollowing(next);
+    if (next) lookAtSelection();
+  };
+  React.useEffect(() => {
+    if (isFollowing && followKey && pickedOnMap.current) followSelection();
+  }, [isFollowing, followKey]);
+  React.useEffect(() => {
+    pickedOnMap.current = false;
+  });
+
+  const stopFollowing = React.useEffectEvent(() => {
+    if (!isFollowing || steering.current) return;
+    setIsFollowing(false);
+    setNotice("The 3D view stopped following the selection.");
+  });
+  React.useEffect(() => camera.subscribe(() => stopFollowing()), [camera]);
+
   const scene = (
     <MenuContextTrigger
       controller={menu}
@@ -2141,7 +2176,7 @@ export function EditorScreen({
     setFileError(null);
     setNotice("");
     setDraftCorners([]);
-    camera.reset(next);
+    steer(steering, () => camera.reset(next));
     setMapVersion((version) => version + 1);
   };
 
@@ -2313,6 +2348,7 @@ export function EditorScreen({
   React.useLayoutEffect(() => {
     canvasActions.current = {
       onWallSelect: (wallSector, wall, walls) => {
+        pickedOnMap.current = true;
         selectSurface(
           surfaceKey({
             kind: "wall",
@@ -2344,6 +2380,7 @@ export function EditorScreen({
         onRename?.(name);
       },
       onSelectionChange: (next) => {
+        pickedOnMap.current = true;
         setSelection(next);
         setScenePicked([]);
       },
@@ -2380,6 +2417,12 @@ export function EditorScreen({
     (next, details) => canvasActions.current.onSelectionChange(next, details),
     [],
   );
+  const handleCanvasActiveSectorChange = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onActiveSectorChange"]>
+  >((sector) => {
+    pickedOnMap.current = true;
+    setActiveSector(sector);
+  }, []);
   const handleCanvasMapSelect = React.useCallback<
     NonNullable<React.ComponentProps<typeof MapCanvas>["onMapSelect"]>
   >(() => canvasActions.current.onMapSelect(), []);
@@ -2802,7 +2845,7 @@ export function EditorScreen({
                       onRename={onRename ? handleCanvasRename : undefined}
                       checkContext={context}
                       onToolChange={setTool}
-                      onActiveSectorChange={setActiveSector}
+                      onActiveSectorChange={handleCanvasActiveSectorChange}
                       onSelectionChange={handleCanvasSelectionChange}
                       onMapSelect={handleCanvasMapSelect}
                       onDraftMapChange={handleCanvasDraftMapChange}
@@ -2910,6 +2953,17 @@ export function EditorScreen({
                     <PlayerDock
                       isCollapsed={isDockCollapsed}
                       onCollapsedChange={collapseDock}
+                      actions={
+                        <Toggle
+                          className="size-6 min-h-0 px-0"
+                          aria-label="Follow selection"
+                          title={followTitle}
+                          pressed={isFollowing}
+                          onPressedChange={changeFollowing}
+                        >
+                          <LocateFixed size={14} aria-hidden="true" />
+                        </Toggle>
+                      }
                     >
                       {scene}
                     </PlayerDock>
@@ -2946,6 +3000,16 @@ export function EditorScreen({
                   <div className="scene-bar">
                     {sceneStatus}
                     {sceneKeys}
+                    <Toggle
+                      variant="outline"
+                      className="min-h-8 px-2.5"
+                      title={followTitle}
+                      pressed={isFollowing}
+                      onPressedChange={changeFollowing}
+                    >
+                      <LocateFixed size={14} aria-hidden="true" />
+                      Follow selection
+                    </Toggle>
                     {visibleLayout === "scene" ? (
                       <Button onClick={findCameraOnMap}>Find on map</Button>
                     ) : null}
@@ -4111,6 +4175,15 @@ function roomKeys(map: GameMap, mode: EditMode, id: string | null) {
   if (!room) return [];
   if (mode === "sectors") return [`${roomKeyPrefix}${room.id}`];
   return mode === "vertices" ? sectorVertices(room) : [];
+}
+
+function steer(steering: React.RefObject<boolean>, move: () => void) {
+  steering.current = true;
+  try {
+    move();
+  } finally {
+    steering.current = false;
+  }
 }
 
 // A pane shown by a key takes the keys that follow, once it has rendered.

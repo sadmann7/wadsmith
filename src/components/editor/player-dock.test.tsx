@@ -36,7 +36,24 @@ it("leaves only the bar while collapsed, and expands from it", () => {
   expect(onCollapsedChange).toHaveBeenCalledWith(false);
 });
 
-function renderDock(isCollapsed: boolean) {
+it("keeps its actions out of the bar, so pressing one leaves the dock open", () => {
+  const onAction = vi.fn();
+  const { container, bar, onCollapsedChange } = renderDock(
+    false,
+    <button type="button" onClick={onAction}>
+      Follow
+    </button>,
+  );
+  const action = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent === "Follow",
+  );
+  expect(bar.contains(action ?? null)).toBe(false);
+  React.act(() => action?.click());
+  expect(onAction).toHaveBeenCalledOnce();
+  expect(onCollapsedChange).not.toHaveBeenCalled();
+});
+
+function renderDock(isCollapsed: boolean, actions?: React.ReactNode) {
   const onCollapsedChange = vi.fn();
   const container = document.createElement("div");
   document.body.append(container);
@@ -46,6 +63,7 @@ function renderDock(isCollapsed: boolean) {
       <PlayerDock
         isCollapsed={isCollapsed}
         onCollapsedChange={onCollapsedChange}
+        actions={actions}
       >
         <canvas data-testid="scene" />
       </PlayerDock>,
