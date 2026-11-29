@@ -9,6 +9,7 @@ import {
   parsePatch,
   randomSuffix,
   suffixPattern,
+  withBase,
 } from "@rooms/map-patch";
 
 import type { GameMap, Point } from "@/lib/map/types";
@@ -33,8 +34,7 @@ export interface LiveEvents {
   // Whether the link is connected, for showing it.
   onConnected: (connected: boolean) => void;
   // The server turned an edit away, which then came off the map shown, or
-  // "changed" when edits waiting for a reconnect left out fields someone
-  // else changed in the meantime.
+  // "changed" when it left out fields someone else changed first.
   onDropped: (reason: string) => void;
 }
 
@@ -88,8 +88,7 @@ export function openLiveMap({
   let revision = 0;
   let suffix = ownSuffix;
   let sent = 0;
-  // Each edit waiting for the server, with the map it was made on.
-  const pending: { id: number; patch: MapPatch; before: GameMap }[] = [];
+  const pending: { id: number; patch: MapPatch }[] = [];
   let isSkipped = false;
   const peers = new Map<number, LivePeer>();
   let socket: WebSocket | null = null;
@@ -119,7 +118,7 @@ export function openLiveMap({
     // Each waiting edit lands as the server will land it, and one it will
     // turn away is left off.
     for (const { patch } of pending) {
-      const fit = fitPatch(next, patch);
+      const fit = fitPatch(next, keepNewerEdits(patch, next).patch);
       if ("patch" in fit) next = applyPatch(next, fit.patch);
     }
     const change = diffMaps(shown, next);
@@ -140,22 +139,6 @@ export function openLiveMap({
       isSkipped = false;
       events.onDropped("changed");
     }
-  };
-
-  // Edits waiting since before a drop were made on the map as it was then.
-  // Each leaves out what someone else changed since, so it can't undo that.
-  const rebase = () => {
-    let next = confirmed;
-    if (!next) return;
-    for (const item of pending) {
-      const kept = keepNewerEdits(item.patch, item.before, next);
-      isSkipped ||= kept.isSkipped;
-      item.patch = kept.patch;
-      const fit = fitPatch(next, kept.patch);
-      if ("patch" in fit) next = applyPatch(next, fit.patch);
-    }
-    const left = pending.filter((item) => !getIsEmptyPatch(item.patch));
-    pending.splice(0, pending.length, ...left);
   };
 
   const lost = (opened: WebSocket, code: number) => {
@@ -241,7 +224,6 @@ export function openLiveMap({
         showPeers();
         welcomed = true;
         events.onConnected(true);
-        rebase();
         replay();
         // Edits not confirmed before a drop go again. The server skips any
         // it already took.
@@ -274,12 +256,17 @@ export function openLiveMap({
         confirmed = applyPatch(confirmed, patch);
         if (Number(data.peer) === me && data.client === client) {
           confirm(Number(data.id));
+          if (data.skipped === true) {
+            isSkipped = true;
+            replay();
+          }
         } else replay();
         idle();
       } else if (data.type === "ack") {
         // An edit sent again that the server had already taken.
         revision = Number(data.revision);
         confirm(Number(data.id));
+        if (data.skipped === true) isSkipped = true;
         replay();
         idle();
       } else if (data.type === "refused") {
@@ -297,7 +284,8 @@ export function openLiveMap({
     if (at >= 0) pending.splice(at, 1);
   };
 
-  const push = (patch: MapPatch, before: GameMap) => {
+  const push = (made: MapPatch, before: GameMap) => {
+    const patch = withBase(made, before);
     // An edit too long to send would close the link on every try, so it is
     // taken back here instead.
     if (JSON.stringify(patch).length > maxPatchLength) {
@@ -306,7 +294,7 @@ export function openLiveMap({
       return;
     }
     sent += 1;
-    pending.push({ id: sent, patch, before });
+    pending.push({ id: sent, patch });
     post({ type: "patch", id: sent, patch });
   };
 

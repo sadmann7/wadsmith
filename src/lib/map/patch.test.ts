@@ -6,6 +6,7 @@ import {
   keepNewerEdits,
   parsePatch,
   patchKeys,
+  withBase,
   withoutKeys,
 } from "@rooms/map-patch";
 import { describe, expect, it } from "vitest";
@@ -237,13 +238,22 @@ describe("map patches", () => {
   it("leaves out of an older edit the fields someone changed since", () => {
     const ours = updateSector(testMap, "sector-2", { floor: 56, light: 40 });
     const theirs = updateSector(testMap, "sector-2", { floor: 72 });
-    const kept = keepNewerEdits(diffMaps(testMap, ours), testMap, theirs);
-    expect(kept.isSkipped).toBe(true);
-    expect(kept.patch).toEqual({
-      merge: { sectors: { "sector-2": { light: 40 } } },
+    const patch = withBase(diffMaps(testMap, ours), testMap);
+    expect(patch.base).toEqual({
+      merge: { sectors: { "sector-2": { floor: -16, light: 128 } } },
     });
-    const same = keepNewerEdits(diffMaps(testMap, ours), testMap, ours);
-    expect(same).toEqual({ patch: diffMaps(testMap, ours), isSkipped: false });
+    expect(keepNewerEdits(patch, theirs)).toEqual({
+      patch: { merge: { sectors: { "sector-2": { light: 40 } } } },
+      isSkipped: true,
+    });
+    expect(keepNewerEdits(patch, ours)).toEqual({
+      patch: diffMaps(testMap, ours),
+      isSkipped: false,
+    });
+    const renamed = withBase({ fields: { name: "Hangar" } }, testMap);
+    expect(keepNewerEdits(renamed, { ...testMap, name: "Yard" }).patch).toEqual(
+      {},
+    );
   });
 
   it("keeps the parts of a record nobody else changed", () => {
@@ -252,11 +262,9 @@ describe("map patches", () => {
       lines: { "v1|v6": { sides: { front: { upper, lower } } } },
     });
     const base = side("A", "B");
-    const kept = keepNewerEdits(
-      diffMaps(base, side("C", "D")),
-      base,
-      side("A", "E"),
-    );
+    const patch = withBase(diffMaps(base, side("C", "D")), base);
+    expect(parsePatch(JSON.parse(JSON.stringify(patch)))).toEqual(patch);
+    const kept = keepNewerEdits(patch, side("A", "E"));
     expect(kept.isSkipped).toBe(true);
     expect(applyPatch(side("A", "E"), kept.patch).lines).toEqual(
       side("C", "E").lines,
@@ -280,6 +288,9 @@ describe("map patches", () => {
     expect(parsePatch({ merge: { things: { a: { id: "b" } } } })).toBeNull();
     expect(parsePatch({ merge: { things: { a: null } } })).toBeNull();
     expect(parsePatch("x")).toBeNull();
+    expect(parsePatch({ base: { merge: { secrets: {} } } })).toBeNull();
+    expect(parsePatch({ base: { fields: { title: "x" } } })).toBeNull();
+    expect(parsePatch({ base: { extra: {} } })).toBeNull();
     expect(
       parsePatch(JSON.parse('{"set":{"lines":{"__proto__":{}}}}')),
     ).toBeNull();

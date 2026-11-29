@@ -1,6 +1,7 @@
 import {
   applyPatch,
   fitPatch,
+  keepNewerEdits,
   type MapPatch,
   randomSuffix,
 } from "@rooms/map-patch";
@@ -57,17 +58,52 @@ describe("live editing in the browser", () => {
     expect(ana.seen.idle.at(-1)).toBe(3);
   });
 
-  it("ends up as the server orders two edits to one field", async () => {
+  it("keeps the first of two edits made at once to one field", async () => {
     const server = fakeServer(testMap);
     const ana = server.join("Ana");
     const bo = server.join("Bo");
     await ready(server);
     ana.edit((map) => updateThing(map, "imp-1", { x: 100 }));
+    bo.edit((map) => updateThing(map, "imp-1", { x: 200, angle: 90 }));
+    server.run();
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(map.things[3]).toMatchObject({ x: 100, angle: 90 });
+    }
+    expect(ana.seen.dropped).toEqual([]);
+    expect(bo.seen.dropped).toEqual(["changed"]);
+  });
+
+  it("lets a later edit to a field change it again", async () => {
+    const server = fakeServer(testMap);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    ana.edit((map) => updateThing(map, "imp-1", { x: 100 }));
+    server.run();
     bo.edit((map) => updateThing(map, "imp-1", { x: 200 }));
     server.run();
     for (const map of [server.map, ana.map, bo.map]) {
       expect(map.things[3].x).toBe(200);
     }
+    expect(bo.seen.dropped).toEqual([]);
+  });
+
+  it("keeps a newer edit that reaches the server first, and shows it", async () => {
+    const server = fakeServer(testMap);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    server.hold(ana);
+    ana.edit((map) => updateSector(map, "sector-3", { floor: 56 }));
+    bo.edit((map) => updateSector(map, "sector-3", { floor: 72 }));
+    server.run();
+    expect(ana.map.sectors[2].floor).toBe(72);
+    server.release(ana);
+    server.run();
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(map.sectors[2].floor).toBe(72);
+    }
+    expect(ana.seen.dropped).toEqual(["changed"]);
   });
 
   it("keeps changes to different fields of one thing, and a removal", async () => {
@@ -226,8 +262,8 @@ describe("live editing in the browser", () => {
     server.run();
     expect(ana.connected.at(-1)).toBe(true);
     server.deafen(ana);
-    ana.edit((map) => updateSector(map, "sector-3", { floor: 56 }));
     bo.edit((map) => updateSector(map, "sector-3", { floor: 72 }));
+    ana.edit((map) => updateSector(map, "sector-3", { floor: 56 }));
     server.run();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(ana.connected.at(-1)).toBe(false);
@@ -395,9 +431,11 @@ function fakeServer(start: GameMap) {
   const sockets: FakeSocket[] = [];
   const queue: [FakeSocket, Record<string, unknown>][] = [];
   const seen = new Map<string, number>();
+  const skipped = new Map<string, number>();
   const patches: MapPatch[] = [];
   let refuse = "";
   const deaf = new Set<FakeSocket>();
+  const held = new Map<FakeSocket, Record<string, unknown>[]>();
 
   class FakeSocket extends EventTarget {
     readyState: number = WebSocket.CONNECTING;
@@ -406,7 +444,10 @@ function fakeServer(start: GameMap) {
     suffix = "";
     send(text: string) {
       if (this.readyState !== WebSocket.OPEN) throw new Error("Not open.");
-      queue.push([this, JSON.parse(text) as Record<string, unknown>]);
+      const message = JSON.parse(text) as Record<string, unknown>;
+      const waiting = held.get(this);
+      if (waiting) waiting.push(message);
+      else queue.push([this, message]);
     }
     close(code = 1000) {
       if (this.readyState === WebSocket.CLOSED) return;
@@ -416,6 +457,7 @@ function fakeServer(start: GameMap) {
       this.dispatchEvent(Object.assign(new Event("close"), { code }));
     }
     hear(message: object) {
+      if (deaf.has(this)) return;
       this.dispatchEvent(
         Object.assign(new Event("message"), { data: JSON.stringify(message) }),
       );
@@ -428,7 +470,7 @@ function fakeServer(start: GameMap) {
         FakeSocket,
         Record<string, unknown>,
       ];
-      if (from.readyState !== WebSocket.OPEN || deaf.has(from)) continue;
+      if (from.readyState !== WebSocket.OPEN) continue;
       if (data.type === "ping") {
         from.hear({ type: "pong" });
       } else if (data.type === "hello") {
@@ -461,27 +503,35 @@ function fakeServer(start: GameMap) {
           continue;
         }
         if (id <= (seen.get(from.client) ?? 0)) {
-          from.hear({ type: "ack", id, revision });
+          const isSkipped = id <= (skipped.get(from.client) ?? 0);
+          from.hear({
+            type: "ack",
+            id,
+            revision,
+            ...(isSkipped && { skipped: true }),
+          });
           continue;
         }
-        const fit = fitPatch(map, data.patch as MapPatch);
+        const kept = keepNewerEdits(data.patch as MapPatch, map);
+        const fit = fitPatch(map, kept.patch);
         if ("error" in fit) {
           from.hear({ type: "refused", id, error: fit.error });
           continue;
         }
         const fitted = fit.patch;
         seen.set(from.client, id);
+        if (kept.isSkipped) skipped.set(from.client, id);
         patches.push(fitted);
         map = applyPatch(map, fitted);
         revision += 1;
         for (const socket of sockets) {
-          if (deaf.has(socket)) continue;
           socket.hear({
             ...data,
             patch: fitted,
             revision,
             peer: from.peer,
             client: from.client,
+            ...(kept.isSkipped && { skipped: true }),
           });
         }
       } else if (data.type === "cursor") {
@@ -559,10 +609,22 @@ function fakeServer(start: GameMap) {
     join,
     run,
     patches,
-    // Stops hearing from and talking to a browser's socket, leaving it open,
-    // as when its network goes away.
+    // Stops a browser's socket hearing anything, leaving it open, as when its
+    // network goes away after what it sent got through.
     deafen(editor: { socket: FakeSocket | null }) {
       if (editor.socket) deaf.add(editor.socket);
+    },
+    // Keeps what a browser sends from the server until released, as a slow
+    // network does, while the browser still hears everyone else.
+    hold(editor: { socket: FakeSocket | null }) {
+      if (editor.socket) held.set(editor.socket, []);
+    },
+    release(editor: { socket: FakeSocket | null }) {
+      const socket = editor.socket;
+      if (!socket) return;
+      for (const message of held.get(socket) ?? [])
+        queue.push([socket, message]);
+      held.delete(socket);
     },
     refuseWith(reason: string) {
       refuse = reason;
