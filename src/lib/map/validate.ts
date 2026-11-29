@@ -935,7 +935,6 @@ function wallReach(from: [Point, Point][], to: [Point, Point][]) {
   );
 }
 
-// A closed door can't be crossed, and its track walls are out of reach.
 function openSides(owners: Map<string, Sector[]>) {
   const parent = new Map<string, string>();
   const root = (id: string): string => {
@@ -946,7 +945,9 @@ function openSides(owners: Map<string, Sector[]>) {
     return top;
   };
   for (const list of owners.values()) {
-    const [first, ...rest] = list.filter((sector) => !sector.door);
+    const [first, ...rest] = list.filter(
+      ({ door }) => !(door?.opensBy === "switch" && door.closes),
+    );
     for (const other of rest) parent.set(root(other.id), root(first.id));
   }
   return root;
@@ -961,6 +962,7 @@ function getHasFarSide(
   return sides.some((id) => !reached.has(root(id)));
 }
 
+// A closed door can't be crossed, and its track walls are out of reach.
 function lineOpensDoor(
   map: GameMap,
   { action, line }: ReturnType<typeof activeLineActions>[number],

@@ -4,6 +4,7 @@ import type { GameMap, LineAction } from "@/lib/map/types";
 
 import { mapFileName, wadFileName } from "@/components/editor/build-dialog";
 import { defined } from "@/lib/defined";
+import { runAgentAction } from "@/lib/editor/agent-actions";
 import {
   getCanStand,
   targetExists,
@@ -1299,6 +1300,40 @@ describe("validateMap", () => {
       ],
     };
     expect(traps(bothSides)).toEqual([]);
+    const box = (left: number, right: number) => [
+      { x: left, y: 320 },
+      { x: right, y: 320 },
+      { x: right, y: 384 },
+      { x: left, y: 384 },
+    ];
+    const backWay = [
+      ["addRoom", { corners: [{ x: 256, y: 320 }, ...box(384, 448)] }],
+      ["addRoom", { corners: box(472, 512), name: "Side room" }],
+      ["addRoom", { corners: box(448, 472), name: "Side door" }],
+      ["makeDoor", { room: "Side door" }],
+    ] as const;
+    const looped = backWay.reduce(
+      (map, [action, args]) => runAgentAction(map, action, args).map,
+      closing,
+    );
+    const sideDoor = defined(
+      looped.sectors.find((sector) => sector.name === "Side door"),
+    );
+    expect(sideDoor.door?.opensBy).toBe("use");
+    expect(traps(looped)).toEqual([]);
+    const bothSwitched = runAgentAction(
+      runAgentAction(looped, "makeDoor", {
+        room: "Side door",
+        opensBy: "switch",
+        closes: true,
+      }).map,
+      "addDoorSwitch",
+      { room: "Start room", door: "Side door" },
+    ).map;
+    expect(traps(bothSwitched)).toEqual([
+      "door-trap:sector-4",
+      `door-trap:${sideDoor.id}`,
+    ]);
     expect(traps({ ...closing, switches: [] })).toEqual([]);
   });
 
