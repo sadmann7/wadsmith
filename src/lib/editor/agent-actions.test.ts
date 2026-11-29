@@ -372,6 +372,15 @@ describe("agent actions", () => {
     });
   });
 
+  it("keeps a switch door open unless told to close it", () => {
+    const door = (args: Record<string, unknown>) =>
+      runAgentAction(testMap, "makeDoor", { room: "Arena door", ...args }).map
+        .sectors[3].door;
+    expect(door({ opensBy: "switch" })?.closes).toBe(false);
+    expect(door({})?.closes).toBe(true);
+    expect(door({ opensBy: "switch", closes: true })?.closes).toBe(true);
+  });
+
   it("dresses a door in any wall texture the game has", () => {
     const { map } = runAgentAction(testMap, "makeDoor", [
       "Arena door",

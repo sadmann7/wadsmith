@@ -754,6 +754,7 @@ function validateDoors(
   opened: Set<number>,
 ) {
   const owners = wallOwners(map);
+  let sides: ((id: string) => string) | undefined;
   for (const sector of map.sectors) {
     if (!sector.door) continue;
     const add = (kind: string, message: string, list = issues) =>
@@ -798,6 +799,27 @@ function validateDoors(
       !actions.some((entry) => lineOpensDoor(map, entry, sector))
     ) {
       add("door-unwired", "connect a switch to open this door.");
+    }
+    const switchRooms = map.switches.flatMap((item) =>
+      item.door === sector.id ? [item.sector] : [],
+    );
+    if (
+      sector.door.opensBy === "switch" &&
+      sector.door.closes &&
+      switchRooms.length > 0 &&
+      getHasFarSide(
+        neighbors.map((neighbor) => neighbor.id),
+        switchRooms,
+        (sides ??= openSides(owners)),
+      ) &&
+      !actions.some((entry) => lineOpensDoor(map, entry, sector)) &&
+      !(sector.tag && opened.has(sector.tag))
+    ) {
+      add(
+        "door-trap",
+        "it shuts behind the player, and no switch on the far side opens it. Turn off Closes again, or add a switch there.",
+        warnings,
+      );
     }
     // A door shut on every side still opens when something else moves it. A
     // line with its own action or special gives up the door's, unless that
@@ -914,6 +936,31 @@ function wallReach(from: [Point, Point][], to: [Point, Point][]) {
 }
 
 // A closed door can't be crossed, and its track walls are out of reach.
+function openSides(owners: Map<string, Sector[]>) {
+  const parent = new Map<string, string>();
+  const root = (id: string): string => {
+    const up = parent.get(id);
+    if (!up || up === id) return id;
+    const top = root(up);
+    parent.set(id, top);
+    return top;
+  };
+  for (const list of owners.values()) {
+    const [first, ...rest] = list.filter((sector) => !sector.door);
+    for (const other of rest) parent.set(root(other.id), root(first.id));
+  }
+  return root;
+}
+
+function getHasFarSide(
+  sides: string[],
+  switchRooms: string[],
+  root: (id: string) => string,
+) {
+  const reached = new Set(switchRooms.map(root));
+  return sides.some((id) => !reached.has(root(id)));
+}
+
 function lineOpensDoor(
   map: GameMap,
   { action, line }: ReturnType<typeof activeLineActions>[number],

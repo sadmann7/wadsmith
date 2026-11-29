@@ -1274,6 +1274,34 @@ describe("validateMap", () => {
     expect(issues.map((issue) => issue.id)).toContain("door-unwired:sector-4");
   });
 
+  it("warns when a closing switch door shuts the player in", () => {
+    const traps = (map: GameMap) =>
+      inspectMap(map)
+        .warnings.map((issue) => issue.id)
+        .filter((id) => id.startsWith("door-trap"));
+    const closing = updateSector(testMap, "sector-4", {
+      door: { opensBy: "switch", closes: true, texture: "BIGDOOR2" },
+    });
+    expect(traps(testMap)).toEqual([]);
+    expect(traps(closing)).toEqual(["door-trap:sector-4"]);
+    const bothSides: GameMap = {
+      ...closing,
+      switches: [
+        ...closing.switches,
+        {
+          id: "switch-2",
+          sector: "sector-3",
+          from: "v10",
+          to: "v11",
+          texture: "SW1STRTN",
+          door: "sector-4",
+        },
+      ],
+    };
+    expect(traps(bothSides)).toEqual([]);
+    expect(traps({ ...closing, switches: [] })).toEqual([]);
+  });
+
   it("warns about a door the player can't fit through", () => {
     const low = updateSectorCeiling(testMap, "sector-2", 32);
     expect(validateMap(low)).toEqual([]);
