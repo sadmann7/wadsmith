@@ -1,12 +1,18 @@
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 
 import { EpisodeScreen } from "@/components/episodes/episode-screen";
-import { CoopJoin } from "@/components/play/join-room";
-import { PublishedPlayer } from "@/components/play/published-player";
 import { parseRoomCode } from "@/lib/engine/room";
 import { playTarget } from "@/lib/episodes/published";
 
 import { DeviceNotice } from "./device-notice";
+
+const CoopJoin = dynamic(() =>
+  import("@/components/play/join-room").then((m) => m.CoopJoin),
+);
+const PublishedPlayer = dynamic(() =>
+  import("@/components/play/published-player").then((m) => m.PublishedPlayer),
+);
 
 export function AppRoot() {
   const pathname = usePathname();
