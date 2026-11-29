@@ -95,7 +95,7 @@ describe.skipIf(!ready)("controls in the engine", () => {
     30_000,
   );
 
-  it.each(["Space", "ControlLeft", "ControlRight"])(
+  it.each(["KeyF", "ControlLeft", "ControlRight"])(
     "fires with %s",
     async (code) => {
       const game = await launch(openMap);
@@ -106,20 +106,24 @@ describe.skipIf(!ready)("controls in the engine", () => {
     20_000,
   );
 
-  it("uses a door with KeyE", async () => {
-    const door = defined(testMap.sectors[doorIndex].door);
-    const map = playerAt(
-      setRoomDoor(testMap, "sector-4", { ...door, opensBy: "use" }),
-      450,
-      160,
-      0,
-    );
-    const game = await launch({ ...map, switches: [] });
-    await waitForPlay(game);
-    await holdKey(game, "KeyE", 150);
-    await play(game, 2000, () => game.sectorCeiling(doorIndex) === 92);
-    expect(game.sectorCeiling(doorIndex)).toBe(92);
-  }, 20_000);
+  it.each(["KeyE", "Space"])(
+    "uses a door with %s",
+    async (code) => {
+      const door = defined(testMap.sectors[doorIndex].door);
+      const map = playerAt(
+        setRoomDoor(testMap, "sector-4", { ...door, opensBy: "use" }),
+        450,
+        160,
+        0,
+      );
+      const game = await launch({ ...map, switches: [] });
+      await waitForPlay(game);
+      await holdKey(game, code, 150);
+      await play(game, 2000, () => game.sectorCeiling(doorIndex) === 92);
+      expect(game.sectorCeiling(doorIndex)).toBe(92);
+    },
+    20_000,
+  );
 
   it("opens the automap with Tab", async () => {
     const game = await launch(openMap);

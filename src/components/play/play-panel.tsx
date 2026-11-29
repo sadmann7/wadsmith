@@ -692,7 +692,7 @@ function GameSession({
     if (document.pointerLockElement !== event.currentTarget) {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
-    pressKey(mouseFireSource, keysByCode.Space);
+    pressKey(mouseFireSource, doomKeys.fire);
   };
 
   const releaseMouse = () => {
@@ -1022,7 +1022,7 @@ function GameSession({
               width={width}
               height={height}
               tabIndex={0}
-              aria-label={`Game. Click to capture the mouse, which then turns the player and fires with the left button. Arrows or W, A, S and D move, Space fires, E uses${canEdit ? ", N leaves a note, F2 edits this spot" : ""}. Escape releases the mouse, and pressing it again ${gameExits[coop?.role === "guest" ? "leave" : exit].action}.`}
+              aria-label={`Game. Click to capture the mouse, which then turns the player and fires with the left button. Arrows or W, A, S and D move, F or Ctrl fires, Space or E uses${canEdit ? ", N leaves a note, F2 edits this spot" : ""}. Escape releases the mouse, and pressing it again ${gameExits[coop?.role === "guest" ? "leave" : exit].action}.`}
               onBlur={() => {
                 releaseAllKeys();
                 setScoresOpen(false);
