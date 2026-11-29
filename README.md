@@ -29,10 +29,6 @@ Co-op rooms and online maps run on a Cloudflare Worker in `rooms/`. Copy `.env.e
 
 When deploying outside Vercel, set `NEXT_PUBLIC_SITE_URL` to the full public URL so social previews use the right image URLs.
 
-## Stack
-
-[Next.js](https://nextjs.org), [Tailwind CSS](https://tailwindcss.com) and [UI SDK](https://github.com/vercel-labs/ui) for the app, Woof compiled to WebAssembly for the game, and [Cloudflare Workers](https://workers.cloudflare.com) for co-op rooms and online maps.
-
 ## License
 
 GPL-2.0-or-later, the same as Woof. See `LICENSE`.
