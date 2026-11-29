@@ -18,7 +18,7 @@ import type {
   ThingSkill,
 } from "./types";
 
-import { sectorEffects, switchTextures, thingKinds } from "./catalog";
+import { sectorEffects, thingKinds } from "./catalog";
 import { complevels } from "./complevel";
 import {
   getIsLineActionKind,
@@ -410,7 +410,7 @@ function parseSwitch(
     from,
     to,
     door,
-    texture: texture(item.texture, switchTextures, label),
+    texture: texture(item.texture, null, label),
   };
 }
 

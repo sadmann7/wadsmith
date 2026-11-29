@@ -11,8 +11,10 @@ import { sectorAt, wallKey } from "@/lib/map/geometry";
 import { starterMap } from "@/lib/map/starter-map";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { islandMap, testMap } from "@/lib/map/test-map";
+import { freedoomNames } from "@/lib/map/textures";
 import { validateMap } from "@/lib/map/validate";
 
+import { readWadAssets } from "./assets";
 import { buildLevel, compileEpisode, compileMap } from "./compile";
 import { decompileMap } from "./decompile";
 import { type DoomMap, type DoomSector, readMaps } from "./read-map";
@@ -377,6 +379,39 @@ describe("decompileMap", () => {
     expect(doom.sectors[doom.sides[defined(line.front)].sector].tag).toBe(0);
     expect(doom.sides[defined(line.front)].lower).toMatch(/^SW1/);
     expect(parseMapFile(serializeMap(map))).toEqual(map);
+  });
+
+  it("keeps the switch textures the game has, pressed or not", () => {
+    const build = doomMap();
+    const room = build.sector();
+    box(build, room, [0, 0, 256, 256]);
+    const walls = build.map.lines.slice(0, 3);
+    const switches = ["SW2COMP", "SW1BRNGN", "SW2NOPE"];
+    walls.forEach((line, index) => {
+      line.special = index === 0 ? 11 : 51;
+      build.map.sides[defined(line.front)].middle = switches[index];
+    });
+    build.map.things.push({ x: 128, y: 128, angle: 0, type: 1, flags: 7 });
+    const names = {
+      ...freedoomNames,
+      textures: [...freedoomNames.textures, "SW2COMP", "SW1BRNGN", "SW2STRTN"],
+    };
+
+    const { map, report } = decompileMap(build.map, names);
+    expect(map.switches.map((item) => item.texture)).toEqual([
+      "SW2COMP",
+      "SW1BRNGN",
+      "SW2STRTN",
+    ]);
+    expect(report.replacedTextures).toEqual(["SW2NOPE"]);
+    expect(parseMapFile(serializeMap(map))).toEqual(map);
+    const [doom] = readMaps([{ name: "map.wad", data: compileMap(map) }]);
+    expect(
+      doom.lines
+        .filter((line) => line.special !== 0)
+        .map((line) => doom.sides[defined(line.front)].middle)
+        .sort(),
+    ).toEqual(["SW1BRNGN", "SW2COMP", "SW2STRTN"]);
   });
 
   it("keeps a door it can't hold open as a doorway", () => {
@@ -1179,6 +1214,24 @@ describe.skipIf(!existsSync(freedoom))("Freedoom's maps", () => {
       expect(map.things.every((thing) => thingCatalog[thing.kind])).toBe(true);
     }
     expect(pillars).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("keep their switch textures through a rebuild", () => {
+    const { names } = readWadAssets(new Uint8Array(readFileSync(freedoom)));
+    const switchesOf = (doom: DoomMap) =>
+      doom.sides
+        .flatMap((side) => [side.upper, side.lower, side.middle])
+        .filter((name) => /^SW[12]/.test(name))
+        .sort();
+    for (const slot of ["MAP01", "MAP12"]) {
+      const doom = defined(maps.find((item) => item.slot === slot));
+      const { map, report } = decompileMap(doom, names);
+      expect(report.replacedTextures, slot).toEqual([]);
+      const [again] = readMaps([
+        { name: "again.wad", data: compileMap(map, slot) },
+      ]);
+      expect(switchesOf(again), slot).toEqual(switchesOf(doom));
+    }
   }, 60_000);
 
   it("build into WADs again", () => {

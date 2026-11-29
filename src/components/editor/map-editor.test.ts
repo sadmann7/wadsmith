@@ -814,6 +814,44 @@ describe("map editor drags during a co-op edit", () => {
     expect(changes).toEqual([]);
   });
 
+  it("stop a room drag deleted after someone else moved one of its corners", () => {
+    const hall = addRoom(empty, box(0, 0, 256, 256), {}, 1).map;
+    const side = addRoom(hall, box(256, 0, 512, 256), {}, 1);
+    const shared = defined(
+      Object.keys(side.map.vertices).find((key) => {
+        const point = side.map.vertices[key];
+        return point.x === 256 && point.y === 0;
+      }),
+    );
+    const changes: GameMap[] = [];
+    const options = {
+      id,
+      editMode: "sectors" as const,
+      onMapChange: (next: GameMap) => {
+        changes.push(next);
+      },
+    };
+    const instance = mapEditor({ ...options, map: side.map });
+    const surface = rootSurface(instance, true);
+    const { store } = instance.part("handle", { value: "v1" });
+    instance.api.pointerdown(pointer(384, 128));
+    surface.move(400, 160);
+    surface.move(416, 192);
+    const nudged = moved(side.map, shared, -32);
+    instance.setOptions({ ...options, map: nudged });
+    expect(store.get().positions[shared]).toEqual({ x: 256, y: 0 });
+    announced.length = 0;
+    instance.setOptions({ ...options, map: removeSector(nudged, side.id) });
+    expect(store.get().moving).toBeNull();
+    expect(announced).toEqual([
+      "Someone else deleted the room you were dragging, so the drag stopped.",
+    ]);
+    expect(store.get().positions[shared]).toEqual({ x: 224, y: 0 });
+    surface.move(448, 224);
+    surface.release(448, 224);
+    expect(changes).toEqual([]);
+  });
+
   it("keep dragging a room when a thing it carries is deleted", () => {
     const room = addRoom(empty, box(0, 0, 256, 256), {}, 1).map;
     const placed = addThing(room, "imp", { x: 128, y: 128 });
@@ -861,6 +899,113 @@ describe("map editor drags during a co-op edit", () => {
     expect(defined(draft).things.some((thing) => thing.id === "imp-1")).toBe(
       false,
     );
+  });
+});
+
+describe("map editor drags of what someone else moves", () => {
+  it("drop a corner where it's let go, not by the other move as well", () => {
+    let result = null as GameMap | null;
+    let draft = null as GameMap | null;
+    const options = {
+      id,
+      onMapChange: (next: GameMap) => {
+        result = next;
+      },
+      onDraftMapChange: (next: GameMap | null) => {
+        draft = next;
+      },
+    };
+    const instance = mapEditor({ ...options, map: testMap });
+    const { store } = instance.part("handle", { value: "v15" });
+    const surface = dragSurface(true);
+    instance.api.move.pointerdown(pointer(0, 0), "v15", surface.el);
+    surface.move(8, -8);
+    surface.move(16, -16);
+    instance.setOptions({ ...options, map: moved(testMap, "v15", -16) });
+    expect(store.get().positions.v15).toEqual(testMap.vertices.v15);
+    expect(defined(draft).vertices.v15).toEqual({ x: 176, y: -16 });
+    surface.move(32, -32);
+    surface.release(32, -32);
+    expect(defined(result).vertices.v15).toEqual({ x: 192, y: -32 });
+  });
+
+  it("drop a room and its things where they're let go", () => {
+    let result = null as GameMap | null;
+    const options = {
+      id,
+      onMapChange: (next: GameMap) => {
+        result = next;
+      },
+    };
+    const instance = mapEditor({ ...options, map: testMap });
+    const surface = rootSurface(instance);
+    instance.api.pointerdown(pointer(440, 140));
+    surface.move(440, 172);
+    const shotgun = defined(
+      testMap.things.find((thing) => thing.id === "shotgun-1"),
+    );
+    const edited = {
+      ...moved(testMap, "v13", -16),
+      things: testMap.things.map((thing) =>
+        thing === shotgun ? { ...thing, x: thing.x + 32 } : thing,
+      ),
+    };
+    instance.setOptions({ ...options, map: edited });
+    surface.move(440, 204);
+    surface.release(440, 204);
+    expect(defined(result).vertices.v13).toEqual({ x: 496, y: 160 });
+    expect(
+      defined(result).things.find((thing) => thing.id === "shotgun-1"),
+    ).toMatchObject({ x: 448, y: 224 });
+  });
+
+  it("drop a thing where it's let go", () => {
+    let result = null as GameMap | null;
+    const options = {
+      id,
+      onMapChange: (next: GameMap) => {
+        result = next;
+      },
+    };
+    const instance = mapEditor({ ...options, map: testMap });
+    const surface = dragSurface();
+    instance.api.move.pointerdown(pointer(0, 0), "thing:imp-1", surface.el);
+    surface.move(16, 0);
+    instance.setOptions({
+      ...options,
+      map: {
+        ...testMap,
+        things: testMap.things.map((thing) =>
+          thing.id === "imp-1" ? { ...thing, y: thing.y + 64 } : thing,
+        ),
+      },
+    });
+    surface.move(32, 0);
+    surface.release(32, 0);
+    expect(
+      defined(result).things.find((thing) => thing.id === "imp-1"),
+    ).toMatchObject({ x: 864, y: 64 });
+  });
+
+  it("show the other move once a drag of the same corner is let go unmoved", async () => {
+    let changes = 0;
+    const options = {
+      id,
+      onMapChange: () => {
+        changes += 1;
+      },
+    };
+    const instance = mapEditor({ ...options, map: testMap });
+    const { store } = instance.part("handle", { value: "v15" });
+    const surface = dragSurface();
+    instance.api.move.pointerdown(pointer(0, 0), "v15", surface.el);
+    surface.move(16, 0);
+    instance.setOptions({ ...options, map: moved(testMap, "v15", 32) });
+    surface.move(0, 0);
+    surface.release(0, 0);
+    await Promise.resolve();
+    expect(changes).toBe(0);
+    expect(store.get().positions.v15).toEqual({ x: 192, y: 0 });
   });
 });
 

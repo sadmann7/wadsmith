@@ -505,6 +505,7 @@ export const mapEditor = definePrimitive({
         });
         if (!landed) return false;
         const done = change("map", landed.map, details);
+        isDropped = done;
         if (done && plan?.isCopy) select(landed.keys);
         else if (done && landed.map !== moved) select([]);
         return done;
@@ -597,10 +598,17 @@ export const mapEditor = definePrimitive({
     let lastDraft: MoveDraft | null = null;
     let lastPositions = store.get().positions;
     let lastMap = store.get().map;
+    // Where the dragged items started, so an edit from someone else to them
+    // doesn't add to the drag, and the drop lands where the pointer let go.
+    let dragFrom: Record<string, Point> | null = null;
+    let isHeld = false;
+    let isDropped = false;
     const endDrag = (lost: string | null) => {
       lastDraft = null;
       carried = null;
       carriedRooms = [];
+      dragFrom = null;
+      isHeld = false;
       if (lost) {
         announce(
           `Someone else deleted the ${lost} you were dragging, so the drag stopped.`,
@@ -639,6 +647,26 @@ export const mapEditor = definePrimitive({
       // A dragged room lands on the grid, flush against a wall it comes near,
       // so the draft is moved there before anything draws it. An edit from
       // someone else can open or close the spot it lands on.
+      if (moving && !dragFrom) {
+        dragFrom = Object.fromEntries(
+          moving.keys.map((key) => [key, positions[key]]),
+        );
+      }
+      if (moving && dragFrom && isRemapped) {
+        const from = dragFrom;
+        const moved = moving.keys.filter((key) => {
+          const start = from[key];
+          const at = positions[key];
+          return start && (start.x !== at.x || start.y !== at.y);
+        });
+        if (moved.length > 0) {
+          const held = { ...positions };
+          for (const key of moved) held[key] = from[key];
+          isHeld = true;
+          store.set({ positions: held });
+          return;
+        }
+      }
       if (moving && (!snappedDrafts.has(moving) || isRemapped)) {
         const { draft, patch } = snapDraft(moving);
         snappedDrafts.add(draft);
@@ -654,9 +682,15 @@ export const mapEditor = definePrimitive({
         dropping = lastDraft.keys;
         landing = planned;
         carried = null;
+        dragFrom = null;
+        isDropped = false;
         queueMicrotask(() => {
           dropping = null;
           landing = null;
+          if (isHeld && !isDropped) {
+            store.set({ positions: positionsOf(store.get().map) });
+          }
+          isHeld = false;
         });
       }
       lastDraft = moving;

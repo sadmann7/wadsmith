@@ -681,7 +681,8 @@ export const agentActions: AgentAction[] = [
       optional({
         name: "closes",
         type: "boolean",
-        description: "Whether it shuts again. It does when left out.",
+        description:
+          "Whether it shuts again. A pressed door does when left out, and a switch door doesn't.",
       }),
       optional({
         name: "fast",
@@ -703,11 +704,12 @@ export const agentActions: AgentAction[] = [
       }),
     ],
     run: (map, args, context) => {
+      const opensBy = choice(args, "opensBy", ["use", "switch"], "use");
       const door: DoorSettings = {
         ...defaultDoor,
-        opensBy: choice(args, "opensBy", ["use", "switch"], "use"),
+        opensBy,
         ...(args.key !== undefined && { key: choice(args, "key", keyColors) }),
-        closes: flag(args, "closes") ?? true,
+        closes: flag(args, "closes") ?? opensBy === "use",
         ...(flag(args, "fast") && { fast: true }),
         texture:
           args.texture === undefined
