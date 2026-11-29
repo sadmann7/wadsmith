@@ -21,6 +21,7 @@ interface CheckJob {
 // page once an edit has painted.
 export function useMapChecks(map: GameMap, context: CheckContext): MapChecks {
   const [found, setFound] = React.useState<MapChecks | null>(null);
+  const [hasFailed, setHasFailed] = React.useState(false);
   const job = React.useRef<CheckJob | null>(null);
   React.useEffect(() => {
     if (typeof Worker === "undefined") return;
@@ -33,7 +34,7 @@ export function useMapChecks(map: GameMap, context: CheckContext): MapChecks {
         ),
       () => {
         job.current = null;
-        setFound(null);
+        setHasFailed(true);
       },
     );
     job.current = started;
@@ -45,15 +46,18 @@ export function useMapChecks(map: GameMap, context: CheckContext): MapChecks {
   React.useEffect(() => {
     job.current?.send(map, context);
   }, [map, context]);
-  const deferred = React.useDeferredValue(found ? null : map);
+  const fromWorker = hasFailed ? null : found;
+  const deferred = React.useDeferredValue(fromWorker ? null : map);
   const onPage = React.useMemo(
     () =>
-      found || !deferred
+      fromWorker || !deferred
         ? null
         : { map: deferred, issues: checkOnPage(deferred, context) },
-    [found, deferred, context],
+    [fromWorker, deferred, context],
   );
-  return found ?? onPage ?? { map, issues: noIssues };
+  // The worker's last result stands in until the page has checked the map,
+  // so a failed worker never reports an unchecked map as clean.
+  return fromWorker ?? onPage ?? found ?? { map, issues: noIssues };
 }
 
 const noIssues: CheckedIssue[] = [];

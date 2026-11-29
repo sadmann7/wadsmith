@@ -465,7 +465,9 @@ export function EpisodeScreen() {
       const saver =
         sessionRef.current?.id === mapId ? sessionRef.current.saver : null;
       const memoryMatches =
-        saver !== null && getIsEmptyPatch(diffMaps(confirmed, saver.map));
+        saver !== null &&
+        !saver.busy &&
+        getIsEmptyPatch(diffMaps(confirmed, saver.map));
       void active
         .updateMap(mapId, (latest) =>
           latest.cloud &&
@@ -1019,8 +1021,14 @@ export function EpisodeScreen() {
     const warn = (event: BeforeUnloadEvent) => {
       if (sessionRef.current?.saver.failed) event.preventDefault();
     };
+    // A remote edit's local copy waits a beat, so a closing tab writes it now.
+    const save = () => void sessionRef.current?.saver.flush();
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("pagehide", save);
+    };
   }, []);
 
   // An edit goes out on the live link the moment it is made, so a remote edit
