@@ -83,29 +83,39 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       }
       return id;
     },
+    // A step none of whose changes are still its own is dropped, and the
+    // one before it goes back instead.
     undo(current: GameMap) {
-      const step = done.pop();
-      if (!step) return undefined;
-      const { patch, inverse } = keepLaterEdits(current, step.undo, step.redo);
-      const next = keepCorners(current, applyPatch(current, patch));
-      // A room can't come back on corners someone else removed since, so
-      // that step is gone.
-      if (getHasLostCorners(current, next)) return undefined;
-      if (!getIsEmptyPatch(inverse)) {
+      for (let step = done.pop(); step; step = done.pop()) {
+        const { patch, inverse } = keepLaterEdits(
+          current,
+          step.undo,
+          step.redo,
+        );
+        if (getIsEmptyPatch(inverse)) continue;
+        const next = keepCorners(current, applyPatch(current, patch));
+        // A room can't come back on corners someone else removed since, so
+        // that step is gone.
+        if (getHasLostCorners(current, next)) return undefined;
         undone.push({ ...step, undo: patch, redo: inverse });
+        return next;
       }
-      return next;
+      return undefined;
     },
     redo(current: GameMap) {
-      const step = undone.pop();
-      if (!step) return undefined;
-      const { patch, inverse } = keepLaterEdits(current, step.redo, step.undo);
-      const next = keepCorners(current, applyPatch(current, patch));
-      if (getHasLostCorners(current, next)) return undefined;
-      if (!getIsEmptyPatch(inverse)) {
+      for (let step = undone.pop(); step; step = undone.pop()) {
+        const { patch, inverse } = keepLaterEdits(
+          current,
+          step.redo,
+          step.undo,
+        );
+        if (getIsEmptyPatch(inverse)) continue;
+        const next = keepCorners(current, applyPatch(current, patch));
+        if (getHasLostCorners(current, next)) return undefined;
         done.push({ ...step, undo: inverse, redo: patch, group: undefined });
+        return next;
       }
-      return next;
+      return undefined;
     },
     // Takes back every step of one batch, wherever it sits in the history.
     // Nothing changes if none of it is left, or if that would bring a room
