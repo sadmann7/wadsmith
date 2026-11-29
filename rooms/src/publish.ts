@@ -157,7 +157,7 @@ export async function routePublished(
         },
       });
     }
-    const { wad, source } = (await manifest.json()) as Manifest;
+    const { wad, source } = await manifest.json<Manifest>();
     const file = await env.PUBLISHED.get(
       part === "/wad" ? `wads/${wad}` : `sources/${source}`,
     );

@@ -444,10 +444,13 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
         { keys: [key("W"), key("A"), key("S"), key("D")], does: "Move" },
         { keys: [key("←", "left"), key("→", "right")], does: "Turn" },
         {
-          keys: [key("Space")],
+          keys: [key("F"), key("Ctrl")],
           does: "Fire, or click once the mouse is captured",
         },
-        { keys: [key("E")], does: "Use doors and switches" },
+        {
+          keys: [key("Space"), key("E")],
+          does: "Use doors and switches",
+        },
         { keys: [key("Shift")], does: "Run" },
         { keys: [key("Tab")], does: "Automap, or scores in a co-op game" },
         { keys: [key("N")], does: "Leave a note at this spot" },

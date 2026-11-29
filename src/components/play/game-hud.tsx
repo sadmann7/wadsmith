@@ -439,7 +439,7 @@ export function GameHud({
   const help =
     mouseMode === "locked"
       ? `WASD move · E use · Shift run · ${tabHelp} · Esc release mouse`
-      : `${mouseMode === "denied" ? "" : "Click to aim with the mouse · "}WASD move · ←→ turn · Space fire · E use · ${tabHelp}`;
+      : `${mouseMode === "denied" ? "" : "Click to aim with the mouse · "}WASD move · ←→ turn · F fire · Space use · ${tabHelp}`;
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden text-foreground">
       <div
