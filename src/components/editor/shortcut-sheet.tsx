@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldItem } from "@/components/ui/field";
-import { Kbd } from "@/components/ui/kbd";
+import { Kbd, KbdShortcut } from "@/components/ui/kbd";
 import {
   Select,
   SelectCheck,
@@ -37,15 +37,12 @@ import { type EditorShortcut, editorShortcuts } from "@/lib/editor/shortcuts";
 interface Key {
   text: string;
   spoken?: string;
+  shortcut?: string;
 }
 interface Shortcut {
   keys: Key[];
   does: string;
   name?: EditorShortcut;
-}
-
-function key(text: string, spoken?: string): Key {
-  return { text, spoken };
 }
 
 type TableEntry = (typeof editorShortcuts)[EditorShortcut];
@@ -237,7 +234,7 @@ function KeyButton({
           ? `Press a new key for ${editorShortcuts[name].description}`
           : `${label || "No key"}, change the key for ${editorShortcuts[name].description}`
       }
-      className="rounded-[3px] border border-input px-1.5 font-mono text-xs text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring data-[binding]:border-ring data-[binding]:text-muted-foreground"
+      className="-m-0.5 rounded-[4px] p-0.5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring data-[binding]:outline-2 data-[binding]:outline-ring"
       data-binding={binding ? "" : undefined}
       onClick={() => {
         if (!binding) onStart();
@@ -266,7 +263,13 @@ function KeyButton({
         onCapture(event, name);
       }}
     >
-      {binding ? "Press keys" : keys.length > 0 ? keys[0].text : "None"}
+      {binding ? (
+        <Kbd className="text-foreground">Press keys</Kbd>
+      ) : keys[0] ? (
+        <KeyCap entry={keys[0]} />
+      ) : (
+        <Kbd>None</Kbd>
+      )}
     </button>
   );
 }
@@ -284,12 +287,12 @@ function Keys({ keys }: KeysProps) {
           <span className="sr-only">or</span>
         </span>
       ) : null}
-      <Kbd aria-label={entry.spoken}>{entry.text}</Kbd>
+      <KeyCap entry={entry} />
     </span>
   ));
 }
 
-const backspace = key("⌫", "Backspace");
+const backspace = chord("backspace");
 
 function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
   return [
@@ -460,6 +463,10 @@ function groups(keymap: Keymap): { title: string; items: Shortcut[] }[] {
   ];
 }
 
+function key(text: string, spoken?: string): Key {
+  return { text, spoken };
+}
+
 function tableRows(
   keymap: Keymap,
   include: (item: TableEntry) => boolean,
@@ -477,5 +484,20 @@ function chord(shortcut: string): Key {
   return {
     text: formatShortcut(shortcut),
     spoken: ariaKeyshortcuts(shortcut).replaceAll("+", " "),
+    shortcut,
   };
+}
+
+interface KeyCapProps {
+  entry: Key;
+}
+
+function KeyCap({ entry }: KeyCapProps) {
+  if (entry.shortcut) return <KbdShortcut keys={entry.shortcut} />;
+  return (
+    <Kbd>
+      <span aria-hidden="true">{entry.text}</span>
+      {entry.spoken ? <span className="sr-only">{entry.spoken}</span> : null}
+    </Kbd>
+  );
 }

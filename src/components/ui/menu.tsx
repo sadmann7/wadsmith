@@ -4,7 +4,7 @@ import * as React from "react";
 
 import { cn } from "@/lib/cn";
 
-import { Kbd } from "./kbd";
+import { KbdShortcut } from "./kbd";
 import { itemClass, popupClass } from "./select";
 
 function MenuContent({
@@ -25,14 +25,11 @@ interface MenuShortcutProps {
 }
 
 function MenuShortcut({ keys, className }: MenuShortcutProps) {
-  const hint = useShortcutHint(keys);
   return (
     <MenuPrimitive.MenuShortcut
-      render={<Kbd />}
-      className={cn("ml-auto", className)}
-    >
-      {hint.text}
-    </MenuPrimitive.MenuShortcut>
+      render={<KbdShortcut keys={keys} />}
+      className={cn("ml-auto pl-4", className)}
+    />
   );
 }
 

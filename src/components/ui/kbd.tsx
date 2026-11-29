@@ -1,3 +1,5 @@
+import { formatShortcut } from "@ui-sdk/core";
+import { useShortcutHint } from "@ui-sdk/react/shortcuts";
 import * as React from "react";
 
 import { cn } from "@/lib/cn";
@@ -25,4 +27,34 @@ function KbdGroup({ className, ...props }: React.ComponentProps<"kbd">) {
   );
 }
 
-export { Kbd, KbdGroup };
+const appleNames: Record<string, string> = {
+  Meta: "Command",
+  Alt: "Option",
+};
+
+interface KbdShortcutProps extends Omit<
+  React.ComponentProps<"kbd">,
+  "children"
+> {
+  keys: string;
+}
+
+function KbdShortcut({ keys, ...props }: KbdShortcutProps) {
+  const hint = useShortcutHint(keys);
+  const apple = useShortcutHint("mod").ariaKeyshortcuts === "Meta";
+  const parts = hint.ariaKeyshortcuts ? hint.ariaKeyshortcuts.split("+") : [];
+  return (
+    <KbdGroup translate="no" {...props}>
+      {parts.map((part) => (
+        <Kbd key={part} aria-hidden="true">
+          {formatShortcut(part, apple).replace(/[⁦⁩]/g, "")}
+        </Kbd>
+      ))}
+      <span className="sr-only">
+        {parts.map((part) => (apple && appleNames[part]) || part).join(" ")}
+      </span>
+    </KbdGroup>
+  );
+}
+
+export { Kbd, KbdGroup, KbdShortcut };

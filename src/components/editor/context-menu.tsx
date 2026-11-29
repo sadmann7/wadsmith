@@ -508,7 +508,11 @@ function Item({
       {shortcut ? (
         <MenuShortcut
           keys={shortcut}
-          className={destructive ? "bg-destructive/10 text-destructive" : ""}
+          className={
+            destructive
+              ? "[&>[data-slot=kbd]]:bg-destructive/10 [&>[data-slot=kbd]]:text-destructive"
+              : ""
+          }
         />
       ) : null}
     </MenuItem>
