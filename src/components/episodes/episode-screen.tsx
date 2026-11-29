@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useBuildChecks } from "@/hooks/use-build-checks";
-import { useIwad } from "@/hooks/use-iwad";
+import { useGameFiles } from "@/hooks/use-iwad";
 import { clearPlaytest } from "@/lib/editor/playtests";
 import { loadName, saveName } from "@/lib/engine/coop";
 import {
@@ -202,7 +202,7 @@ export function EpisodeScreen() {
   const [details, setDetails] = React.useState<SessionDetails | null>(null);
   const [saveStatus, setSaveStatus] = React.useState<SaveStatus>("saved");
   const [message, setMessage] = React.useState<string | null>(null);
-  const iwad = useIwad();
+  const { iwad, bundledNames } = useGameFiles();
   const game = iwad?.game ?? defaultGame;
   // The game's own texture names, so the checks and the importer know what
   // it has.
@@ -210,16 +210,16 @@ export function EpisodeScreen() {
     () =>
       iwad
         ? readWadAssets(iwad.data, texturesOf(iwad).resources).names
-        : undefined,
-    [iwad],
+        : (bundledNames ?? undefined),
+    [iwad, bundledNames],
   );
   const context = React.useMemo<CheckContext>(
     () => ({
-      game: iwad?.game,
+      game: iwad?.game ?? (bundledNames ? defaultGame : undefined),
       names,
       custom: customThingsOf(iwad ? texturesOf(iwad).resources : []),
     }),
-    [iwad, names],
+    [iwad, bundledNames, names],
   );
   const currentContext = React.useEffectEvent(() => context);
   const [mapDialog, setMapDialog] = React.useState<"new" | "settings" | null>(
@@ -1384,13 +1384,18 @@ export function EpisodeScreen() {
       }
       // The maps are read with their own textures in reach, so walls keep
       // the names the WAD gave them.
-      const importNames =
-        textures.length > 0 && iwad
-          ? readWadAssets(iwad.data, [
-              ...texturesOf(iwad).resources,
-              ...textures.map((file) => file.data),
-            ]).names
-          : names;
+      let withGame = textures.length > 0 ? iwad : null;
+      if (textures.length > 0 && !withGame) {
+        setMessage(`Loading ${game.label}…`);
+        withGame = await loadIwad().catch(() => null);
+        if (run !== importRun.current) return;
+      }
+      const importNames = withGame
+        ? readWadAssets(withGame.data, [
+            ...texturesOf(withGame).resources,
+            ...textures.map((file) => file.data),
+          ]).names
+        : names;
       const found = readMaps(files);
       const converted: ImportedMap[] = [];
       for (const [index, doom] of found.entries()) {

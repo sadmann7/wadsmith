@@ -79,6 +79,14 @@ export function loadIwad() {
   return iwad;
 }
 
+export async function getIsBundledGame() {
+  const [stored, files] = await Promise.all([
+    readStoredFile(storedKey),
+    listStoredFiles(resourcePrefix),
+  ]);
+  return !stored && files.length === 0;
+}
+
 // The file stays in this browser; nothing uploads it.
 export async function adoptOwnIwad(name: string, data: Uint8Array) {
   const game = identifyIwad(name, data);
@@ -131,6 +139,22 @@ export function onIwadChange(listener: () => void) {
   return () => changes.removeEventListener("change", listener);
 }
 
+// Hosts don't compress WAD files, so setup:engine writes this one gzipped.
+export const iwadFile = "freedoom-0.13.0.wad.gz";
+
+export async function fetchFreedoom(): Promise<Omit<Iwad, "resources">> {
+  const response = await fetch(`${engineBase}${iwadFile}`);
+  if (!response.ok || !response.body) {
+    throw new Error(`${iwadFile} is missing.`);
+  }
+  const data = response.body.pipeThrough(new DecompressionStream("gzip"));
+  return {
+    game: defaultGame,
+    data: new Uint8Array(await new Response(data).arrayBuffer()),
+    own: false,
+  };
+}
+
 // A stored IWAD the browser can no longer read falls back to Freedoom.
 async function readIwad(): Promise<Iwad> {
   const [stored, files] = await Promise.all([
@@ -157,22 +181,6 @@ async function readIwad(): Promise<Iwad> {
     }
   }
   return { ...(await fetchFreedoom()), resources };
-}
-
-// Hosts don't compress WAD files, so setup:engine writes this one gzipped.
-const iwadFile = "freedoom-0.13.0.wad.gz";
-
-export async function fetchFreedoom(): Promise<Omit<Iwad, "resources">> {
-  const response = await fetch(`${engineBase}${iwadFile}`);
-  if (!response.ok || !response.body) {
-    throw new Error(`${iwadFile} is missing.`);
-  }
-  const data = response.body.pipeThrough(new DecompressionStream("gzip"));
-  return {
-    game: defaultGame,
-    data: new Uint8Array(await new Response(data).arrayBuffer()),
-    own: false,
-  };
 }
 
 function announce() {
