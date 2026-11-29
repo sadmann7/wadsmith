@@ -94,6 +94,7 @@ interface MapCanvasProps extends React.ComponentProps<typeof MapEditor> {
   // The things the added DEHACKED patches number, to name custom things by.
   customThings?: CustomThings;
   cameraLook?: "shown" | "faint" | "hidden";
+  onFindCamera?: () => void;
 }
 
 export const MapCanvas = React.memo(function MapCanvas({
@@ -107,6 +108,7 @@ export const MapCanvas = React.memo(function MapCanvas({
   agentAt = null,
   gridSize = 64,
   cameraLook = "shown",
+  onFindCamera,
   onViewChange,
   ...props
 }: MapCanvasProps) {
@@ -517,6 +519,7 @@ export const MapCanvas = React.memo(function MapCanvas({
           <Focus size={16} aria-hidden="true" />
         </MapLookHere>
         <MapFindCamera
+          onClick={onFindCamera}
           className={buttonVariants({ variant: "outline", size: "icon" })}
           aria-label="Find camera"
           title="Find camera"

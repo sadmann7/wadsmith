@@ -542,6 +542,10 @@ export function EditorScreen({
     setShowCamera(next);
     savedCamera.set(next ? "shown" : "hidden");
   };
+  const handleCanvasFindCamera = React.useCallback(() => {
+    setShowCamera(true);
+    savedCamera.set("shown");
+  }, []);
   const [drawShape, setDrawShape] = React.useState<DrawShape>("outline");
   const [drawSides, setDrawSides] = React.useState(8);
   const [prefabsAt, setPrefabsAt] = React.useState<{
@@ -1489,6 +1493,12 @@ export function EditorScreen({
   useShortcut(
     shortcutKeys.showCamera,
     () => {
+      if (showCamera) {
+        document.activeElement
+          ?.closest(".map-camera")
+          ?.closest<HTMLElement>(".map")
+          ?.focus();
+      }
       changeShowCamera(!showCamera);
       setNotice(
         showCamera
@@ -2910,6 +2920,7 @@ export function EditorScreen({
                       onMapSelect={handleCanvasMapSelect}
                       onDraftMapChange={handleCanvasDraftMapChange}
                       camera={camera}
+                      onFindCamera={handleCanvasFindCamera}
                       cameraLook={
                         !showCamera ? "hidden" : isFollowing ? "faint" : "shown"
                       }

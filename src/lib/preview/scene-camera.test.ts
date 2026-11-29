@@ -132,6 +132,14 @@ describe("gliding", () => {
     expect(camera.position).toMatchObject({ x: 480, y: 256 });
   });
 
+  it("gives up a glide whose room is gone", () => {
+    stubFrames();
+    const camera = new SceneCamera(hall);
+    camera.glideTo({ x: 32, y: 256, angle: 0 }, 100);
+    camera.sync({ ...hall, sectors: [] });
+    expect(camera.isGliding).toBe(false);
+  });
+
   it("stops when the camera is moved by hand", () => {
     stubFrames();
     const camera = new SceneCamera(hall);

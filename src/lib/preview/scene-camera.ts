@@ -11,7 +11,7 @@ export class SceneCamera {
   private start: Camera;
   private readonly listeners = new Set<() => void>();
   private frame: number | null = null;
-  private gliding = false;
+  private gliding: Camera | null = null;
 
   constructor(map: GameMap) {
     this.current = startCamera(map);
@@ -28,7 +28,7 @@ export class SceneCamera {
   }
 
   get isGliding() {
-    return this.gliding;
+    return this.gliding !== null;
   }
 
   glideTo(to: Camera, ms: number) {
@@ -41,19 +41,21 @@ export class SceneCamera {
     const from = this.current;
     const start = performance.now();
     const step = (now: number) => {
+      if (this.gliding !== to) return;
       const t = Math.min(1, (now - start) / ms);
       this.place(cameraBetween(from, to, easeOut(t)));
+      if (this.gliding !== to) return;
       if (t < 1) this.frame = requestAnimationFrame(step);
       else this.stopGlide();
     };
-    this.gliding = true;
+    this.gliding = to;
     this.frame = requestAnimationFrame(step);
   }
 
   stopGlide() {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
-    this.gliding = false;
+    this.gliding = null;
   }
 
   private place(next: Camera) {
@@ -82,7 +84,10 @@ export class SceneCamera {
   // it when an edit here moves it. A drag in progress can leave it outside a
   // room for a moment, so it only resets on committed maps.
   sync(map: GameMap, isDraft = false) {
-    if (this.gliding) return;
+    if (this.gliding) {
+      if (sectorAt(map, this.gliding)) return;
+      this.stopGlide();
+    }
     const inRoom = isDraft || sectorAt(map, this.current) !== undefined;
     if (this.walked && inRoom) return;
     const start = startCamera(map);
