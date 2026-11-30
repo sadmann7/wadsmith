@@ -406,9 +406,9 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
     })),
   );
   const blockmap = new LumpWriter();
-  for (const word of blockmapWords) blockmap.int16(word);
+  for (const word of blockmapWords ?? []) blockmap.int16(word);
 
-  return [
+  const lumps = [
     { name: slot, data: new Uint8Array() },
     { name: "THINGS", data: things.finish() },
     { name: "LINEDEFS", data: linedefs.finish() },
@@ -424,6 +424,8 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
     },
     { name: "BLOCKMAP", data: blockmap.finish() },
   ];
+  checkFormatLimits(lumps);
+  return lumps;
 }
 
 // With a texture source, the WAD also carries the textures and flats the map
@@ -466,6 +468,30 @@ export function compileEpisode(
     ...umapinfoLump(maps, game),
     complevelLump(maps.map(({ map }) => map)),
   ]);
+}
+
+// Engines from Boom on read these indices as unsigned 16-bit numbers, except
+// a side's sector, and a node's child gives up its top bit to mark a subsector.
+const formatLimits = [
+  { lump: "VERTEXES", size: 4, what: "corners", limit: 65535 },
+  { lump: "LINEDEFS", size: 14, what: "lines", limit: 65535 },
+  { lump: "SIDEDEFS", size: 30, what: "wall sides", limit: 65535 },
+  { lump: "SECTORS", size: 26, what: "sectors", limit: 32767 },
+  { lump: "SEGS", size: 12, what: "segs", limit: 65535 },
+  { lump: "SSECTORS", size: 4, what: "subsectors", limit: 32767 },
+  { lump: "NODES", size: 28, what: "nodes", limit: 32767 },
+];
+
+function checkFormatLimits(lumps: Lump[]) {
+  for (const { lump, size, what, limit } of formatLimits) {
+    const count =
+      (lumps.find((item) => item.name === lump)?.data.length ?? 0) / size;
+    if (count > limit) {
+      throw new Error(
+        `The map needs ${count.toLocaleString("en-US")} ${what}, more than the ${limit.toLocaleString("en-US")} a Doom map can hold. Split it into smaller maps.`,
+      );
+    }
+  }
 }
 
 function withSlot(lumps: Lump[], slot: string): Lump[] {

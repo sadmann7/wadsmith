@@ -2,6 +2,8 @@ import type { CheckedIssue } from "@/lib/map/checks";
 
 import type { Lump } from "./compile";
 
+import { blockmapWordLimit } from "./blockmap";
+
 // Vanilla Doom reads every index as a signed 16-bit number.
 const indexLimit = 32767;
 // The fixed tables in Doom 1.9 that a map can fill: scrolling walls, moving
@@ -66,6 +68,18 @@ export function vanillaLimits(lumps: Lump[]): CheckedIssue[] {
         `${count} of ${indexLimit}. Vanilla Doom misreads the rest.`,
       );
     }
+  }
+
+  const blockmap = lumps.find((lump) => lump.name === "BLOCKMAP");
+  const blockmapWords = (blockmap?.data.length ?? 0) / 2;
+  if (blockmap && (blockmapWords < 4 || blockmapWords > indexLimit)) {
+    warn(
+      "blockmap",
+      "Too much collision data for vanilla Doom",
+      blockmapWords < 4
+        ? `Over ${blockmapWordLimit.toLocaleString("en-US")} blockmap entries, so the WAD leaves the blockmap for the engine to build. Vanilla Doom can't.`
+        : `${blockmapWords} of ${indexLimit} blockmap entries. Vanilla Doom reads the rest as negative and can crash.`,
+    );
   }
 
   const lines = records(data("LINEDEFS"), 14).map((view) => ({

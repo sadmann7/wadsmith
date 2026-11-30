@@ -9,6 +9,7 @@ import type {
 
 import { compileLumps, type Lump } from "@/lib/wad/compile";
 import { vanillaLimits } from "@/lib/wad/limits";
+import { buildFailure } from "@/lib/wad/vanilla-check";
 
 const settleMs = 1200;
 const none: CheckedIssue[] = [];
@@ -26,6 +27,7 @@ export interface VanillaLimits {
 }
 
 interface Found {
+  vanilla: boolean;
   limits: { map: GameMap; issues: CheckedIssue[] } | null;
   views: { map: GameMap; issues: CheckedIssue[] } | null;
   build?: MapBuild | null;
@@ -36,9 +38,9 @@ interface Found {
 export function useVanillaLimits(map: GameMap): VanillaLimits {
   const [found, setFound] = React.useState<Found | null>(null);
   const vanilla = (map.complevel ?? "vanilla") === "vanilla";
-  if (!vanilla && found) setFound(null);
+  if (found && found.vanilla !== vanilla) setFound(null);
   React.useEffect(() => {
-    if (!vanilla || typeof Worker === "undefined") return;
+    if (typeof Worker === "undefined") return;
     let worker: Worker | null = null;
     const timer = setTimeout(() => {
       worker = new Worker(
@@ -63,6 +65,7 @@ export function useVanillaLimits(map: GameMap): VanillaLimits {
                 : data.issues;
             const result = { map, issues };
             return {
+              vanilla,
               limits:
                 data.stage === "limits" ? result : (current?.limits ?? null),
               views: data.stage === "views" ? result : (current?.views ?? null),
@@ -78,16 +81,18 @@ export function useVanillaLimits(map: GameMap): VanillaLimits {
         worker?.terminate();
         let limits = none;
         try {
-          limits = vanillaLimits(compileLumps(map));
-        } catch {
-          limits = none;
+          const lumps = compileLumps(map);
+          limits = vanilla ? vanillaLimits(lumps) : none;
+        } catch (error) {
+          limits = [buildFailure((error as Error).message)];
         }
         setFound({
+          vanilla,
           limits: { map, issues: limits },
           views: { map, issues: none },
         });
       });
-      const request: VanillaCheckRequest = { map };
+      const request: VanillaCheckRequest = { map, vanilla };
       worker.postMessage(request);
     }, settleMs);
     return () => {
@@ -107,9 +112,9 @@ export function useVanillaLimits(map: GameMap): VanillaLimits {
     [limitIssues, viewIssues],
   );
   return {
-    build: vanilla ? (found?.build ?? null) : null,
-    issues: vanilla ? issues : none,
+    build: found?.build ?? null,
+    issues,
     pending:
-      vanilla && (found?.limits?.map !== map || found.views?.map !== map),
+      found?.limits?.map !== map || (vanilla && found.views?.map !== map),
   };
 }
