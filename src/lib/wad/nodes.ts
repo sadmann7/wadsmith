@@ -1,5 +1,7 @@
 import type { Point } from "@/lib/map/types";
 
+import { boundsOf } from "@/lib/editor/fit-view";
+
 export interface NodeLine {
   start: number;
   end: number;
@@ -283,15 +285,14 @@ export function buildNodes(
   };
 
   const boxOf = (segs: Seg[]): Box => {
-    const points = segs.flatMap((seg) => [
-      vertices[seg.start],
-      vertices[seg.end],
-    ]);
+    const bounds = boundsOf(
+      segs.flatMap((seg) => [vertices[seg.start], vertices[seg.end]]),
+    );
     return {
-      top: Math.max(...points.map((point) => point.y)),
-      bottom: Math.min(...points.map((point) => point.y)),
-      left: Math.min(...points.map((point) => point.x)),
-      right: Math.max(...points.map((point) => point.x)),
+      top: bounds.bottom,
+      bottom: bounds.top,
+      left: bounds.left,
+      right: bounds.right,
     };
   };
 
