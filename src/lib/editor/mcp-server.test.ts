@@ -58,6 +58,13 @@ describe("the wadsmith MCP server", () => {
       light: { type: "integer", minimum: 0, maximum: 255 },
     });
     expect(addRoom?.annotations.readOnlyHint).toBe(false);
+    for (const tool of tools) {
+      for (const property of Object.values(tool.inputSchema.properties)) {
+        if ((property as { type?: string }).type === "integer") {
+          expect(property).toHaveProperty("minimum");
+        }
+      }
+    }
     expect(
       tools.find((tool) => tool.name === "checkMap")?.annotations.readOnlyHint,
     ).toBe(true);
@@ -213,6 +220,13 @@ describe("the wadsmith MCP server", () => {
     const source = testMap.things.at(-1);
     expect(moved?.x).toBe((source?.x ?? 0) + 2048);
     expect(call("importMap", { path: "nowhere.json" }).failed).toBe(true);
+    expect(call("importMap", { path: "part.json", x: 0.5 }).text).toBe(
+      '"x" must be a whole number.',
+    );
+    expect(call("importMap", { path: "part.json", y: 40000 }).text).toBe(
+      '"y" must be from -32000 to 32000.',
+    );
+    expect(server.map().sectors).toHaveLength(8);
     disk.set(
       "empty.json",
       serializeMap({ vertices: {}, sectors: [], things: [], switches: [] }),

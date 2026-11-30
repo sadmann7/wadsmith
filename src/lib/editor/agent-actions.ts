@@ -161,7 +161,7 @@ const lightLimit = 255;
 const coordinateLimit = 32000;
 const angleLimit = 3600;
 const sortPoint = { min: -32768, max: 32767 };
-const coordinates = { min: -coordinateLimit, max: coordinateLimit };
+export const coordinates = { min: -coordinateLimit, max: coordinateLimit };
 const codes = { min: 0, max: wordLimit };
 const noCustomThings: CustomThings = new Map();
 
@@ -2527,6 +2527,13 @@ function coordinate(args: Args, name: string) {
   return number(args, name, -coordinateLimit, coordinateLimit);
 }
 
+export function partOffset(args: Args): Point {
+  return {
+    x: number(args, "x", coordinates.min, coordinates.max, 0),
+    y: number(args, "y", coordinates.min, coordinates.max, 0),
+  };
+}
+
 function points(args: Args, name: string): Point[] {
   const list = args[name];
   if (!Array.isArray(list)) {
@@ -2537,7 +2544,14 @@ function points(args: Args, name: string): Point[] {
     if (!getIsRecord(pair)) {
       throw new Error(`Point ${index + 1} of "${name}" must be {x, y}.`);
     }
-    return pointOf(pair);
+    try {
+      return pointOf(pair);
+    } catch (error) {
+      throw new Error(
+        `Point ${index + 1} of "${name}": ${(error as Error).message}`,
+        { cause: error },
+      );
+    }
   });
 }
 

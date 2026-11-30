@@ -953,6 +953,15 @@ describe("agent actions", () => {
       runAgentAction(testMap, "addThing", ["imp", 40000, 160]),
     ).toThrow('"x" must be from -32000 to 32000.');
     expect(() =>
+      runAgentAction(testMap, "addRoom", [
+        [
+          { x: 0, y: 2000 },
+          { x: 64, y: 2000 },
+          { x: 64.5, y: 2064 },
+        ],
+      ]),
+    ).toThrow('Point 3 of "corners": "x" must be a whole number.');
+    expect(() =>
       runAgentAction(testMap, "updateThing", [{ thing: "imp-1", angle: 4000 }]),
     ).toThrow('"angle" must be from -3600 to 3600.');
     expect(() =>
