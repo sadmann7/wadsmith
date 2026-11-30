@@ -470,13 +470,13 @@ export function compileEpisode(
   ]);
 }
 
-// Engines from Boom on read these indices as unsigned 16-bit numbers, and a
-// node's child gives up its top bit to mark a subsector.
+// Engines from Boom on read these indices as unsigned 16-bit numbers, except
+// a side's sector, and a node's child gives up its top bit to mark a subsector.
 const formatLimits = [
   { lump: "VERTEXES", size: 4, what: "corners", limit: 65535 },
   { lump: "LINEDEFS", size: 14, what: "lines", limit: 65535 },
   { lump: "SIDEDEFS", size: 30, what: "wall sides", limit: 65535 },
-  { lump: "SECTORS", size: 26, what: "sectors", limit: 65535 },
+  { lump: "SECTORS", size: 26, what: "sectors", limit: 32767 },
   { lump: "SEGS", size: 12, what: "segs", limit: 65535 },
   { lump: "SSECTORS", size: 4, what: "subsectors", limit: 32767 },
   { lump: "NODES", size: 28, what: "nodes", limit: 32767 },
