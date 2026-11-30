@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { engineVersion } from "./scripts/engine-version.mjs";
+
 const nextConfig: NextConfig = {
   devIndicators: false,
   reactCompiler: true,
@@ -10,6 +12,7 @@ const nextConfig: NextConfig = {
     // Co-op players must run the same build, so rooms compare this.
     NEXT_PUBLIC_APP_VERSION:
       process.env.GITHUB_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "dev",
+    NEXT_PUBLIC_ENGINE_VERSION: engineVersion("public/engine"),
   },
   headers() {
     return [

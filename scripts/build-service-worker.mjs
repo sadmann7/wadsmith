@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+
+import { engineFiles, engineVersion } from "./engine-version.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const next = join(root, ".next");
@@ -8,12 +9,13 @@ const engine = join(root, "public", "engine");
 
 const pages = ["/", "/maps", "/source"];
 const icons = ["/icon.svg", "/icon.png", "/apple-icon.png"];
-const engineFiles = readdirSync(engine).filter((name) =>
-  /^(woof\.(js|wasm|pk3)|freedoom-[\d.]+\.wad\.gz)$/.test(name),
-);
+const freedoom = existsSync(engine)
+  ? readdirSync(engine).find((name) => /^freedoom-[\d.]+\.wad\.gz$/.test(name))
+  : undefined;
+const engineQuery = `?v=${engineVersion(engine)}`;
 
-if (!engineFiles.some((name) => name.startsWith("freedoom-"))) {
-  throw new Error("public/engine has no Freedoom. Run pnpm setup:engine.");
+if (!freedoom || engineQuery.endsWith("unbuilt")) {
+  throw new Error("public/engine isn't built. Run pnpm setup:engine.");
 }
 
 const version = readFileSync(join(next, "BUILD_ID"), "utf8").trim();
@@ -25,12 +27,10 @@ const files = [
     revision: "",
   })),
   ...engineFiles.map((name) => ({
-    url: `/engine/${name}`,
-    revision: createHash("sha256")
-      .update(readFileSync(join(engine, name)))
-      .digest("hex")
-      .slice(0, 16),
+    url: `/engine/${name}${engineQuery}`,
+    revision: "",
   })),
+  { url: `/engine/${freedoom}`, revision: "" },
 ];
 
 const worker = readFileSync(join(import.meta.dirname, "service-worker.js"));

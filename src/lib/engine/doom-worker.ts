@@ -126,6 +126,12 @@ async function start(request: Extract<DoomWorkerRequest, { type: "start" }>) {
     options: {
       print: () => {},
       printErr: (line) => errors.push(line),
+      // The wasm takes the engine's version from its script's query.
+      locateFile: (path) => {
+        const url = new URL(path, request.engineUrl);
+        url.search = new URL(request.engineUrl).search;
+        return url.href;
+      },
     },
     events: {
       onFrame: sendFrame,

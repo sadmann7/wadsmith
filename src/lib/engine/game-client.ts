@@ -203,8 +203,10 @@ export function startGameClient(options: GameClientOptions) {
     send(
       {
         type: "start",
-        engineUrl: new URL(`${engineBase}woof.js`, location.href).href,
-        baseUrl: new URL(`${engineBase}woof.pk3`, location.href).href,
+        engineUrl: new URL(`${engineBase}woof.js${engineQuery}`, location.href)
+          .href,
+        baseUrl: new URL(`${engineBase}woof.pk3${engineQuery}`, location.href)
+          .href,
         iwad: options.iwad,
         files: options.files,
         sound,
@@ -253,6 +255,8 @@ export function startGameClient(options: GameClientOptions) {
 }
 
 export type GameClient = ReturnType<typeof startGameClient>;
+
+const engineQuery = `?v=${process.env.NEXT_PUBLIC_ENGINE_VERSION}`;
 
 export function engineLoadMessage(detail: string) {
   if (getIsOffline()) {
