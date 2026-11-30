@@ -96,6 +96,21 @@ it("hands keys back to the map once a select closes", async () => {
   expect(isMapFocused()).toBe(true);
 });
 
+function select(text: string) {
+  const found = [
+    ...document.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'),
+  ].find((item) => item.textContent?.includes(text));
+  if (!found) throw new Error(`No ${text} select`);
+  return found;
+}
+
+const isMapFocused = () =>
+  document.activeElement?.getAttribute("aria-roledescription") === "map editor";
+
+async function settle() {
+  await React.act(() => new Promise((done) => setTimeout(done, 50)));
+}
+
 function render() {
   const host = document.createElement("div");
   document.body.append(host);
@@ -225,18 +240,3 @@ const heights = () =>
     const room = shown.sectors.find((item) => item.id === id);
     return [room?.floor, room?.ceiling];
   });
-
-function select(text: string) {
-  const found = [
-    ...document.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'),
-  ].find((item) => item.textContent?.includes(text));
-  if (!found) throw new Error(`No ${text} select`);
-  return found;
-}
-
-const isMapFocused = () =>
-  document.activeElement?.getAttribute("aria-roledescription") === "map editor";
-
-async function settle() {
-  await React.act(() => new Promise((done) => setTimeout(done, 50)));
-}
