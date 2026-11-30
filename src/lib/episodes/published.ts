@@ -1,3 +1,5 @@
+import { getIsOffline } from "@/lib/offline";
+
 import { cloudBase } from "./cloud";
 
 // A frozen copy of a map or episode, as the rooms server describes it.
@@ -66,7 +68,11 @@ export async function publish(
     method: "POST",
     body: JSON.stringify({ ...details, wad: toBase64(wad) }),
   }).catch(() => {
-    throw new Error("The server can't be reached right now.");
+    throw new Error(
+      getIsOffline()
+        ? "You're offline. Publishing needs a connection."
+        : "The server can't be reached right now.",
+    );
   });
   const body = (await response.json().catch(() => ({}))) as Record<
     string,

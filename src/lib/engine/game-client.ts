@@ -1,3 +1,5 @@
+import { getIsOffline } from "@/lib/offline";
+
 import type {
   DoomWorkerRequest,
   DoomWorkerResponse,
@@ -158,9 +160,7 @@ export function startGameClient(options: GameClientOptions) {
         stop();
         options.onExit();
       } else if (message.stage === "load") {
-        fail(
-          `The engine could not load: ${message.message} Run pnpm setup:engine if it hasn't been built.`,
-        );
+        fail(engineLoadMessage(message.message));
       } else if (message.stage === "start") {
         fail(`The game couldn't start: ${message.message}`);
       } else {
@@ -169,7 +169,7 @@ export function startGameClient(options: GameClientOptions) {
     },
   );
   worker.addEventListener("error", (event) => {
-    fail(event.message || "The engine stopped.");
+    fail(event.message || engineLoadMessage("The game didn't start."));
   });
 
   const connectAudio = async () => {
@@ -253,3 +253,13 @@ export function startGameClient(options: GameClientOptions) {
 }
 
 export type GameClient = ReturnType<typeof startGameClient>;
+
+export function engineLoadMessage(detail: string) {
+  if (getIsOffline()) {
+    return "The game can't start offline yet. Its files download in the background after a visit online, so connect once, wait a moment, then press Play again.";
+  }
+  if (process.env.NODE_ENV === "development") {
+    return `The engine could not load: ${detail} Run pnpm setup:engine if it hasn't been built.`;
+  }
+  return `The game couldn't load: ${detail} Check your connection and try again.`;
+}

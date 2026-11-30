@@ -3,6 +3,7 @@ import { diffMaps, getIsEmptyPatch } from "@rooms/map-patch";
 import type { GameMap } from "@/lib/map/types";
 
 import { parseMap } from "@/lib/map/storage";
+import { getIsOffline } from "@/lib/offline";
 
 // How a map in this browser is tied to its online copy: the copy's id, the
 // edit secret when this browser may change it, the revision this browser last
@@ -42,7 +43,11 @@ export function createCloudApi(base: string, send = fetch): CloudApi {
     try {
       response = await send(`${base}${path}`, init);
     } catch {
-      throw new CloudError("The online copy can't be reached right now.");
+      throw new CloudError(
+        getIsOffline()
+          ? "You're offline. The online copy needs a connection."
+          : "The online copy can't be reached right now.",
+      );
     }
     const body = (await response.json().catch(() => ({}))) as Record<
       string,

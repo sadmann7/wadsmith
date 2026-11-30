@@ -23,6 +23,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // A new deploy's worker must be seen on the next page load.
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+      {
         // The Freedoom version is in the file name, so its contents never change.
         source: "/engine/:file(freedoom-.+\\.wad\\.gz)",
         headers: [

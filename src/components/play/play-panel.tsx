@@ -17,7 +17,11 @@ import {
   statusIndex,
   statusSlot,
 } from "@/lib/engine/game";
-import { type GameClient, startGameClient } from "@/lib/engine/game-client";
+import {
+  engineLoadMessage,
+  type GameClient,
+  startGameClient,
+} from "@/lib/engine/game-client";
 import { HeldKeys } from "@/lib/engine/held-keys";
 import { loadIwad, texturesOf } from "@/lib/engine/iwad";
 import {
@@ -609,9 +613,7 @@ function GameSession({
       })
       .catch((loadError: Error) => {
         if (!stopped) {
-          setError(
-            `The engine could not load: ${loadError.message} Run pnpm setup:engine if it hasn't been built.`,
-          );
+          setError(engineLoadMessage(loadError.message));
         }
       });
 
