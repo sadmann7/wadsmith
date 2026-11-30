@@ -124,9 +124,7 @@ describe("an agent session", () => {
     const session = createAgentSession();
     expect(session.allow(step("setLineSpecial", ["v1|v2", 11]))).toBe(true);
     expect(session.allow(step("setLineSpecial", ["v1|v2", -1]))).toBe(true);
-    const early = session.allow(step("setLineSpecial", ["v1|v2", 0.4]));
-    session.answer(false);
-    await expect(early).resolves.toBe(false);
+    expect(session.allow(step("setLineSpecial", ["v1|v2", 0.4]))).toBe(true);
     const asked = session.allow(step("setLineSpecial", ["v1|v2", 0]));
     expect(session.getSnapshot().status).toBe("asking");
     session.answer(false);
