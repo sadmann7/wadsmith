@@ -1473,7 +1473,11 @@ export function EpisodeScreen() {
       const slots = freeSlots(await store.listMaps(episodeAt), undefined, game);
       if (run !== importRun.current) return;
       if (slots.length === 0) {
-        setMessage(`All ${slotCount(game)} map slots are in use.`);
+        setMessage(
+          [`All ${slotCount(game)} map slots are in use.`, refusal]
+            .filter(Boolean)
+            .join(" "),
+        );
         return;
       }
       setMessage(refusal);
@@ -1911,8 +1915,8 @@ export function EpisodeScreen() {
                 Your latest changes aren't saved
               </AlertDialogTitle>
               <AlertDialogDescription>
-                Your browser couldn't store them. Download the map to keep a
-                copy before you leave.
+                {storageProblem(session.saver.map) ??
+                  "Your browser couldn't store them. Download the map to keep a copy before you leave."}
               </AlertDialogDescription>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button onClick={() => setBlockedLeave(null)}>Stay here</Button>
@@ -1925,21 +1929,23 @@ export function EpisodeScreen() {
                 >
                   Leave without saving
                 </Button>
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    download(
-                      mapFileName(details.name),
-                      serializeMap({
-                        ...session.saver.map,
-                        name: details.name,
-                      }),
-                      "application/json",
-                    )
-                  }
-                >
-                  Download map
-                </Button>
+                {storageProblem(session.saver.map) ? null : (
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      download(
+                        mapFileName(details.name),
+                        serializeMap({
+                          ...session.saver.map,
+                          name: details.name,
+                        }),
+                        "application/json",
+                      )
+                    }
+                  >
+                    Download map
+                  </Button>
+                )}
               </div>
             </AlertDialogContent>
           </AlertDialog>

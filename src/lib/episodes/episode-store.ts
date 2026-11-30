@@ -156,7 +156,8 @@ export async function openEpisodeStore(): Promise<EpisodeStore> {
       }),
     updateMap: async (id, change) => {
       let updated: EpisodeMap | null = null;
-      await write(["maps"], (transaction) => {
+      let refused: unknown = null;
+      const writing = write(["maps"], (transaction) => {
         const items = transaction.objectStore("maps");
         const request = items.get(id) as IDBRequest<SavedMap | undefined>;
         request.addEventListener("success", () => {
@@ -166,10 +167,14 @@ export async function openEpisodeStore(): Promise<EpisodeStore> {
           if (updated === current) return;
           try {
             items.put(saved(updated));
-          } catch {
+          } catch (error) {
+            refused = error;
             transaction.abort();
           }
         });
+      });
+      await writing.catch((error: unknown) => {
+        throw refused ?? error;
       });
       return updated;
     },
