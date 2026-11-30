@@ -1740,12 +1740,16 @@ export function EpisodeScreen() {
               id: entry.id,
               slot: entry.slot,
               name: mapName(entry),
-              health: mapStatus(
-                entry,
-                checks.problem(entry),
-                context,
-                checks.vanilla(entry),
-              ).kind,
+              // The editor shows its own map's health from its own checks.
+              health:
+                entry.id === session.id
+                  ? "checking"
+                  : mapStatus(
+                      entry,
+                      checks.problem(entry),
+                      context,
+                      checks.vanilla(entry),
+                    ).kind,
             })),
             currentId: session.id,
             canAddMap: freeSlots(maps, undefined, game).length > 0,
