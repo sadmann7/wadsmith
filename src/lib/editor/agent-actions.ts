@@ -114,6 +114,8 @@ export interface AgentParam {
   description: string;
   optional?: boolean;
   choices?: readonly string[];
+  min?: number;
+  max?: number;
 }
 
 type Args = Record<string, unknown>;
@@ -154,6 +156,13 @@ const catalogs = [
 ] as const;
 
 const depthLimit = 4096;
+const heightLimit = 2048;
+const lightLimit = 255;
+const coordinateLimit = 32000;
+const angleLimit = 3600;
+const sortPoint = { min: -32768, max: 32767 };
+const coordinates = { min: -coordinateLimit, max: coordinateLimit };
+const codes = { min: 0, max: wordLimit };
 const noCustomThings: CustomThings = new Map();
 
 const maxNameLength = 80;
@@ -180,9 +189,27 @@ const optional = (param: AgentParam): AgentParam => ({
 });
 const roomLooks: AgentParam[] = [
   { name: "name", type: "string", description: "What to call the room." },
-  { name: "floor", type: "number", description: "The floor's height." },
-  { name: "ceiling", type: "number", description: "The ceiling's height." },
-  { name: "light", type: "number", description: "Brightness, 0 to 255." },
+  {
+    name: "floor",
+    type: "number",
+    description: "The floor's height.",
+    min: -heightLimit,
+    max: heightLimit,
+  },
+  {
+    name: "ceiling",
+    type: "number",
+    description: "The ceiling's height.",
+    min: -heightLimit,
+    max: heightLimit,
+  },
+  {
+    name: "light",
+    type: "number",
+    description: `Brightness, 0 to ${lightLimit}.`,
+    min: 0,
+    max: lightLimit,
+  },
   { name: "floorTexture", type: "string", description: "The floor's flat." },
   {
     name: "ceilingTexture",
@@ -228,6 +255,8 @@ const thingFlags: AgentParam[] = [
     name: "angle",
     type: "number",
     description: "Where it faces, in degrees: 0 east, 90 north.",
+    min: -angleLimit,
+    max: angleLimit,
   },
   {
     name: "skills",
@@ -247,6 +276,8 @@ const customType: AgentParam = {
   type: "number",
   description:
     "A custom thing's editor number, from listCatalog of things, with kind custom.",
+  min: 1,
+  max: wordLimit,
 };
 const thingKindParam: AgentParam = {
   name: "kind",
@@ -262,11 +293,13 @@ const paging: AgentParam[] = [
     name: "offset",
     type: "number",
     description: "How many to skip, to read the next page.",
+    min: 0,
   }),
   optional({
     name: "limit",
     type: "number",
     description: `How many to return, up to ${pageLimit}.`,
+    min: 1,
   }),
 ];
 
@@ -336,11 +369,13 @@ export const agentActions: AgentAction[] = [
         name: "x",
         type: "number",
         description: "With y, sort nearest to this point.",
+        ...sortPoint,
       }),
       optional({
         name: "y",
         type: "number",
         description: "With x, sort nearest to this point.",
+        ...sortPoint,
       }),
       ...paging,
     ],
@@ -352,8 +387,8 @@ export const agentActions: AgentAction[] = [
         .map((sector) => roomSummary(map, sector));
       if (args.x !== undefined && args.y !== undefined) {
         const at = {
-          x: number(args, "x", -32768, 32767),
-          y: number(args, "y", -32768, 32767),
+          x: number(args, "x", sortPoint.min, sortPoint.max),
+          y: number(args, "y", sortPoint.min, sortPoint.max),
         };
         rooms.sort(
           (a, b) =>
@@ -508,6 +543,7 @@ export const agentActions: AgentAction[] = [
         name: "limit",
         type: "number",
         description: `How many wall textures or flats to return, up to ${namePageLimit}.`,
+        min: 1,
       }),
     ],
     run: (_map, args, context) => ({
@@ -560,6 +596,8 @@ export const agentActions: AgentAction[] = [
         name: "depth",
         type: "number",
         description: "How far the new room reaches. 192 when left out.",
+        min: gridSize,
+        max: depthLimit,
       }),
       optional(roomLooks[1]),
       optional(roomLooks[2]),
@@ -596,12 +634,14 @@ export const agentActions: AgentAction[] = [
         name: "tag",
         type: "number",
         description: "The tag line actions find the room by. 0 clears it.",
+        ...codes,
       }),
       optional({
         name: "special",
         type: "number",
         description:
           "A sector special by its number, for an effect the list doesn't name. 0 clears it.",
+        ...codes,
       }),
     ],
     run: (map, args, context) => {
@@ -736,8 +776,18 @@ export const agentActions: AgentAction[] = [
       "Moves a corner, and with it every wall that ends there. A corner moved onto another joins it. Corner ids come from describeRoom.",
     params: [
       { name: "corner", type: "string", description: "The corner's id." },
-      { name: "x", type: "number", description: "Where it goes, across." },
-      { name: "y", type: "number", description: "Where it goes, down." },
+      {
+        name: "x",
+        type: "number",
+        description: "Where it goes, across.",
+        ...coordinates,
+      },
+      {
+        name: "y",
+        type: "number",
+        description: "Where it goes, down.",
+        ...coordinates,
+      },
     ],
     run: (map, args) => {
       const id = text(args, "corner");
@@ -751,8 +801,18 @@ export const agentActions: AgentAction[] = [
     description: "Adds a corner on a wall, at the point nearest the one given.",
     params: [
       wall,
-      { name: "x", type: "number", description: "Near where, across." },
-      { name: "y", type: "number", description: "Near where, down." },
+      {
+        name: "x",
+        type: "number",
+        description: "Near where, across.",
+        ...coordinates,
+      },
+      {
+        name: "y",
+        type: "number",
+        description: "Near where, down.",
+        ...coordinates,
+      },
     ],
     run: (map, args) => {
       const split = splitWall(map, findWall(map, args.wall), pointOf(args), 1);
@@ -846,6 +906,7 @@ export const agentActions: AgentAction[] = [
         type: "number",
         description:
           "Which pillar, counting from 0 as describeRoom lists them.",
+        min: 0,
       },
     ],
     run: (map, args) => {
@@ -860,7 +921,12 @@ export const agentActions: AgentAction[] = [
     description: "Removes one of a room's pillars, leaving open floor.",
     params: [
       room("The room with the pillar."),
-      { name: "index", type: "number", description: "Which pillar, from 0." },
+      {
+        name: "index",
+        type: "number",
+        description: "Which pillar, from 0.",
+        min: 0,
+      },
     ],
     run: (map, args) => {
       const sector = findRoom(map, args.room);
@@ -993,7 +1059,12 @@ export const agentActions: AgentAction[] = [
       "Gives a wall a line special by its number, for what setLineAction doesn't name, like a Boom generalized line. The map's complevel has to allow it. 0 clears it.",
     params: [
       wall,
-      { name: "special", type: "number", description: "The special." },
+      {
+        name: "special",
+        type: "number",
+        description: "The special.",
+        ...codes,
+      },
       optional(room("The room the special acts on, found by its tag.")),
     ],
     run: (map, args) => {
@@ -1055,14 +1126,26 @@ export const agentActions: AgentAction[] = [
       room("The room that side of the wall faces."),
       ...(
         [
-          ["offsetX", "number", "Shifts the textures across."],
-          ["offsetY", "number", "Shifts the textures down."],
-          ["upper", "string", 'The upper texture, or "-" for none.'],
-          ["lower", "string", 'The lower texture, or "-" for none.'],
-          ["middle", "string", 'A see-through middle texture, or "-".'],
+          ["offsetX", "Shifts the textures across."],
+          ["offsetY", "Shifts the textures down."],
         ] as const
-      ).map(([name, type, description]) =>
-        optional({ name, type, description }),
+      ).map(([name, description]) =>
+        optional({
+          name,
+          type: "number",
+          description,
+          min: -wordLimit,
+          max: wordLimit,
+        }),
+      ),
+      ...(
+        [
+          ["upper", 'The upper texture, or "-" for none.'],
+          ["lower", 'The lower texture, or "-" for none.'],
+          ["middle", 'A see-through middle texture, or "-".'],
+        ] as const
+      ).map(([name, description]) =>
+        optional({ name, type: "string", description }),
       ),
     ],
     run: (map, args, context) => {
@@ -1194,8 +1277,18 @@ export const agentActions: AgentAction[] = [
     description: "Puts a thing at a point, which has to be inside a room.",
     params: [
       thingKindParam,
-      { name: "x", type: "number", description: "Where, across." },
-      { name: "y", type: "number", description: "Where, down." },
+      {
+        name: "x",
+        type: "number",
+        description: "Where, across.",
+        ...coordinates,
+      },
+      {
+        name: "y",
+        type: "number",
+        description: "Where, down.",
+        ...coordinates,
+      },
       ...thingFlags,
       optional(customType),
     ],
@@ -1206,8 +1299,18 @@ export const agentActions: AgentAction[] = [
     description: "Moves a thing, turns it, or changes its kind or flags.",
     params: [
       { name: "thing", type: "string", description: "The thing's id." },
-      optional({ name: "x", type: "number", description: "Where, across." }),
-      optional({ name: "y", type: "number", description: "Where, down." }),
+      optional({
+        name: "x",
+        type: "number",
+        description: "Where, across.",
+        ...coordinates,
+      }),
+      optional({
+        name: "y",
+        type: "number",
+        description: "Where, down.",
+        ...coordinates,
+      }),
       optional({
         name: "kind",
         type: "string",
@@ -1325,8 +1428,18 @@ export const agentActions: AgentAction[] = [
     name: "addNote",
     description: "Leaves a note on the map for whoever edits it next.",
     params: [
-      { name: "x", type: "number", description: "Where, across." },
-      { name: "y", type: "number", description: "Where, down." },
+      {
+        name: "x",
+        type: "number",
+        description: "Where, across.",
+        ...coordinates,
+      },
+      {
+        name: "y",
+        type: "number",
+        description: "Where, down.",
+        ...coordinates,
+      },
       { name: "text", type: "string", description: "What it says." },
     ],
     run: (map, args) => {
@@ -2231,7 +2344,8 @@ function flagsOf(args: Args): Partial<Thing> {
         });
   return {
     ...(args.angle !== undefined && {
-      angle: ((number(args, "angle", -3600, 3600) % 360) + 360) % 360,
+      angle:
+        ((number(args, "angle", -angleLimit, angleLimit) % 360) + 360) % 360,
     }),
     ...(picked && {
       skills:
@@ -2359,8 +2473,6 @@ function editDistance(a: string, b: string) {
   return row[b.length];
 }
 
-const lightLimit = 255;
-
 type RoomHeights = Pick<Sector, "floor" | "ceiling" | "door">;
 
 function looks(args: Args, context: CheckContext, sector?: RoomHeights) {
@@ -2391,8 +2503,6 @@ function looks(args: Args, context: CheckContext, sector?: RoomHeights) {
   } as Partial<Omit<Sector, "id" | "vertices">>;
 }
 
-const heightLimit = 2048;
-
 // A room's heights, with what isn't given taken from the room as it is.
 function heightsOf(args: Args, sector?: RoomHeights) {
   const floor =
@@ -2412,8 +2522,6 @@ function heightsOf(args: Args, sector?: RoomHeights) {
 function pointOf(args: Args): Point {
   return { x: coordinate(args, "x"), y: coordinate(args, "y") };
 }
-
-const coordinateLimit = 32000;
 
 function coordinate(args: Args, name: string) {
   return number(args, name, -coordinateLimit, coordinateLimit);
@@ -2456,8 +2564,8 @@ function flag(args: Args, name: string) {
   return value;
 }
 
-// A whole number, kept within its limits. Text that is a number counts, as
-// agents often send one.
+// A whole number within its limits. Text that is a number counts, as agents
+// often send one.
 function number(
   args: Args,
   name: string,
@@ -2471,7 +2579,14 @@ function number(
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new Error(`"${name}" must be a number.`);
   }
-  return Math.max(min, Math.min(max, Math.round(value)));
+  if (!Number.isInteger(value)) {
+    throw new Error(`"${name}" must be a whole number.`);
+  }
+  if (value < min || value > max) {
+    const range = max === Infinity ? `${min} or more` : `from ${min} to ${max}`;
+    throw new Error(`"${name}" must be ${range}.`);
+  }
+  return value;
 }
 
 // A number that names something, like a special or a tag, so a value past
@@ -2508,8 +2623,19 @@ function getIsRecord(value: unknown): value is Args {
 
 // One page of a long list, so a big map's answers stay small.
 function page<T>(items: T[], args: Args, fallback: number, most = pageLimit) {
-  const offset = number(args, "offset", 0, Math.max(0, items.length), 0);
-  const limit = number(args, "limit", 1, most, fallback);
+  const adjusted: string[] = [];
+  const offset = capped(
+    args,
+    "offset",
+    { min: 0, most: items.length, fallback: 0, why: "the end of the list" },
+    adjusted,
+  );
+  const limit = capped(
+    args,
+    "limit",
+    { min: 1, most, fallback, why: "the most" },
+    adjusted,
+  );
   const shown = items.slice(offset, offset + limit);
   return {
     total: items.length,
@@ -2518,20 +2644,47 @@ function page<T>(items: T[], args: Args, fallback: number, most = pageLimit) {
     ...(offset + shown.length < items.length && {
       next: offset + shown.length,
     }),
+    ...(adjusted.length > 0 && { adjusted }),
   };
 }
 
-function propertyOf({ type, description, choices }: AgentParam) {
+// A number with a soft limit, brought back to it and said so in `adjusted`.
+function capped(
+  args: Args,
+  name: string,
+  limit: { min: number; most: number; fallback: number; why: string },
+  adjusted: string[],
+) {
+  const value = number(args, name, limit.min, Infinity, limit.fallback);
+  if (value <= limit.most) return value;
+  adjusted.push(`"${name}" ${value} was set to ${limit.most}, ${limit.why}.`);
+  return limit.most;
+}
+
+function propertyOf({ type, description, choices, min, max }: AgentParam) {
   const picked = choices ? { enum: [...choices] } : {};
   if (type === "points") {
+    const axis = {
+      type: "integer",
+      minimum: coordinates.min,
+      maximum: coordinates.max,
+    };
     return {
       type: "array",
       description,
       items: {
         type: "object",
-        properties: { x: { type: "number" }, y: { type: "number" } },
+        properties: { x: axis, y: axis },
         required: ["x", "y"],
       },
+    };
+  }
+  if (type === "number") {
+    return {
+      type: "integer",
+      description,
+      ...(min !== undefined && { minimum: min }),
+      ...(max !== undefined && { maximum: max }),
     };
   }
   if (type === "strings") {

@@ -48,8 +48,14 @@ describe("the wadsmith MCP server", () => {
     const addRoom = tools.find((tool) => tool.name === "addRoom");
     expect(addRoom?.inputSchema.required).toEqual(["corners"]);
     expect(addRoom?.inputSchema.properties).toMatchObject({
-      corners: { type: "array", items: { required: ["x", "y"] } },
-      light: { type: "number" },
+      corners: {
+        type: "array",
+        items: {
+          required: ["x", "y"],
+          properties: { x: { minimum: -32000, maximum: 32000 } },
+        },
+      },
+      light: { type: "integer", minimum: 0, maximum: 255 },
     });
     expect(addRoom?.annotations.readOnlyHint).toBe(false);
     expect(
@@ -67,6 +73,9 @@ describe("the wadsmith MCP server", () => {
       todo: [],
     });
     expect(server.map().things.at(-1)).toMatchObject({ kind: "medikit" });
+    const bright = call("updateRoom", { room: "Arena", light: 999 });
+    expect(bright.failed).toBe(true);
+    expect(bright.text).toBe('"light" must be from 0 to 255.');
     // A read answers with what it found, and leaves the map alone.
     const before = server.map();
     const rooms = JSON.parse(call("listRooms").text) as {
