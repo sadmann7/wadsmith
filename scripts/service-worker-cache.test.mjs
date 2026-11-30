@@ -60,7 +60,7 @@ describe("service worker cache", () => {
 
   it("keeps the build open tabs run after a rollback and a new deploy", () => {
     const history = activate(["A", "B", "A", "C"]);
-    expect(history.slice(0, 2)).toEqual(["C", "A"]);
+    expect(history.slice(0, 2).map((item) => item.version)).toEqual(["C", "A"]);
     const names = ["A", "B", "C"].map(versionCache);
     const { drop } = planCleanup({
       names,
@@ -87,6 +87,22 @@ describe("service worker cache", () => {
     ]);
   });
 
+  it("leaves an install alone while an older build activates", () => {
+    const { drop } = planCleanup({
+      names: ["A", "B", "C", "D"].map(versionCache),
+      history: activate(["A", "B", "C", "D"]),
+      manifests: {
+        [versionCache("A")]: manifest([], now - 60_000),
+        [versionCache("B")]: manifest([], 0),
+        [versionCache("C")]: manifest([]),
+        [versionCache("D")]: manifest([]),
+      },
+      files: [],
+      now,
+    });
+    expect(drop).toEqual([versionCache("B")]);
+  });
+
   it("leaves a recent install alone and drops a stale or unknown cache", () => {
     const { drop } = planCleanup({
       names: [
@@ -107,11 +123,7 @@ describe("service worker cache", () => {
       files: [],
       now,
     });
-    expect(drop).toEqual([
-      versionCache("E"),
-      versionCache("F"),
-      "wadsmith-old",
-    ]);
+    expect(drop).toEqual([versionCache("E"), "wadsmith-old"]);
   });
 
   it("drops the shared files no kept build lists", () => {
@@ -142,7 +154,11 @@ describe("service worker cache", () => {
 });
 
 function activate(versions) {
-  return versions.reduce(recordActivation, []);
+  return versions.reduce(
+    (history, version, index) =>
+      recordActivation(history, version, index * day),
+    [],
+  );
 }
 
 function manifest(files, started = 0) {

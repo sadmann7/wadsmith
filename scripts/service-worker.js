@@ -57,7 +57,11 @@ async function inBatches(items, size, run) {
 async function activate() {
   const meta = await caches.open(metaCache);
   const stored = await meta.match(historyUrl);
-  const history = recordActivation(stored ? await stored.json() : [], version);
+  const history = recordActivation(
+    stored ? await stored.json() : [],
+    version,
+    Date.now(),
+  );
   await meta.put(historyUrl, Response.json(history));
 
   const names = await caches.keys();

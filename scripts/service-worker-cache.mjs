@@ -39,33 +39,35 @@ export function shellFor(pathname, shells) {
   return shells.includes(path) ? path : "/";
 }
 
-export function recordActivation(history, version) {
-  return [version, ...history.filter((item) => item !== version)].slice(
-    0,
-    historyLength,
+export function recordActivation(history, version, now) {
+  const others = history.filter(
+    (item) => item?.version && item.version !== version,
   );
+  return [{ version, at: now }, ...others].slice(0, historyLength);
 }
 
 // The active build and the one before it stay, so a tab still running the
-// older one can load its chunks offline. A build that never activated is an
-// install still running unless it started over a day ago.
+// older one can load its chunks offline. A build whose install started after
+// it last activated is still installing, unless that was over a day ago. A
+// build cache with no manifest yet has just been opened by its install.
 export function planCleanup({ names, history, manifests, files, now }) {
   const drop = [];
   const used = new Set(files);
   for (const name of names) {
     if (!name.startsWith(cachePrefix)) continue;
     if (name === assetCache || name === metaCache) continue;
+    if (!name.startsWith(versionPrefix)) {
+      drop.push(name);
+      continue;
+    }
     const manifest = manifests[name];
-    const version = name.startsWith(versionPrefix)
-      ? name.slice(versionPrefix.length)
-      : null;
-    const rank = version === null ? -1 : history.indexOf(version);
+    if (!manifest) continue;
+    const version = name.slice(versionPrefix.length);
+    const rank = history.findIndex((item) => item.version === version);
+    const activatedAt = rank === -1 ? -Infinity : history[rank].at;
     const isInstalling =
-      version !== null &&
-      rank === -1 &&
-      typeof manifest?.started === "number" &&
-      now - manifest.started < installWindow;
-    if (manifest && (rank === 0 || rank === 1 || isInstalling)) {
+      manifest.started > activatedAt && now - manifest.started < installWindow;
+    if (rank === 0 || rank === 1 || isInstalling) {
       for (const file of manifest.files) used.add(file);
     } else {
       drop.push(name);
