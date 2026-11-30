@@ -1290,6 +1290,13 @@ interface ChoiceFieldProps {
   onChange: (value: string) => void;
 }
 
+const closesToMap = new Set([
+  "item-press",
+  "escape-key",
+  "outside-press",
+  "trigger-press",
+]);
+
 function ChoiceField({
   label,
   value,
@@ -1298,18 +1305,11 @@ function ChoiceField({
   onChange,
 }: ChoiceFieldProps) {
   const returnFocus = React.useContext(MapFocusContext);
-  const trigger = React.useRef<HTMLButtonElement>(null);
   return (
     <Select
       value={value}
-      onOpenChangeComplete={(open) => {
-        const focused = document.activeElement;
-        if (
-          !open &&
-          (focused === trigger.current || focused?.closest('[role="listbox"]'))
-        ) {
-          returnFocus();
-        }
+      onOpenChange={(open, details) => {
+        if (!open && closesToMap.has(details.reason)) returnFocus();
       }}
       items={[...items, ...groups.flatMap((group) => group.items)].map(
         (item) => ({ value: item.value, label: item.label }),
@@ -1320,7 +1320,7 @@ function ChoiceField({
     >
       <FieldItem>
         <SelectLabel>{label}</SelectLabel>
-        <SelectTrigger ref={trigger}>
+        <SelectTrigger>
           <SelectValue />
           <span aria-hidden="true">▾</span>
         </SelectTrigger>
