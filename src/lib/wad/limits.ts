@@ -70,8 +70,9 @@ export function vanillaLimits(lumps: Lump[]): CheckedIssue[] {
     }
   }
 
-  const blockmapWords = data("BLOCKMAP").length / 2;
-  if (blockmapWords < 4 || blockmapWords > indexLimit) {
+  const blockmap = lumps.find((lump) => lump.name === "BLOCKMAP");
+  const blockmapWords = (blockmap?.data.length ?? 0) / 2;
+  if (blockmap && (blockmapWords < 4 || blockmapWords > indexLimit)) {
     warn(
       "blockmap",
       "Too much collision data for vanilla Doom",
