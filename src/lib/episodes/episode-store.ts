@@ -1,3 +1,7 @@
+import type { GameMap } from "@/lib/map/types";
+
+import { MapFileError, storageProblem } from "@/lib/map/storage";
+
 import {
   type Episode,
   type EpisodeMap,
@@ -111,12 +115,14 @@ export async function openEpisodeStore(): Promise<EpisodeStore> {
       write(["projects"], (transaction) => {
         transaction.objectStore("projects").put(episode);
       }),
-    addEpisode: (episode, maps) =>
-      write(["projects", "maps"], (transaction) => {
+    addEpisode: async (episode, maps) => {
+      for (const entry of maps) keepable(entry.map);
+      await write(["projects", "maps"], (transaction) => {
         transaction.objectStore("projects").put(episode);
         const items = transaction.objectStore("maps");
         for (const entry of maps) items.put(saved(entry));
-      }),
+      });
+    },
     putMap: (entry) =>
       write(["maps"], (transaction) => {
         transaction.objectStore("maps").put(saved(entry));
@@ -157,7 +163,12 @@ export async function openEpisodeStore(): Promise<EpisodeStore> {
           if (!request.result) return;
           const current = loaded(request.result);
           updated = change(current);
-          if (updated !== current) items.put(saved(updated));
+          if (updated === current) return;
+          try {
+            items.put(saved(updated));
+          } catch {
+            transaction.abort();
+          }
         });
       });
       return updated;
@@ -196,6 +207,7 @@ export function createMemoryStore(): EpisodeStore {
   const maps = new Map<string, EpisodeMap>();
   const settings = new Map<string, string>();
   const store = (entry: EpisodeMap) => {
+    keepable(entry.map);
     for (const other of maps.values()) {
       if (
         other.id !== entry.id &&
@@ -223,6 +235,7 @@ export function createMemoryStore(): EpisodeStore {
       episodes.set(episode.id, episode);
     },
     addEpisode: async (episode, entries) => {
+      for (const entry of entries) keepable(entry.map);
       episodes.set(episode.id, episode);
       entries.forEach(store);
     },
@@ -338,5 +351,11 @@ function loaded({ projectId, ...entry }: SavedMap): EpisodeMap {
 // Saved maps keep the field name from before episodes, so browsers that
 // already hold maps still find them.
 function saved({ episodeId, ...entry }: EpisodeMap): SavedMap {
+  keepable(entry.map);
   return { ...entry, projectId: episodeId };
+}
+
+function keepable(map: GameMap) {
+  const problem = storageProblem(map);
+  if (problem) throw new MapFileError(problem);
 }

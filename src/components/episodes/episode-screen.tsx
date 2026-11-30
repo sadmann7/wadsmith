@@ -109,6 +109,7 @@ import {
   maxFileBytes,
   parseMapFile,
   serializeMap,
+  storageProblem,
 } from "@/lib/map/storage";
 import { type CheckContext, validateMap } from "@/lib/map/validate";
 import { readWadAssets } from "@/lib/wad/assets";
@@ -1448,12 +1449,26 @@ export function EpisodeScreen() {
         : names;
       const found = readMaps(files);
       const converted: ImportedMap[] = [];
+      const refused: string[] = [];
       for (const [index, doom] of found.entries()) {
         setMessage(`Reading ${doom.slot}, ${index + 1} of ${found.length}…`);
         // Big WADs take a while, so the page gets a frame between maps.
         await new Promise((done) => setTimeout(done));
         if (run !== importRun.current) return;
-        converted.push({ slot: doom.slot, ...decompileMap(doom, importNames) });
+        const imported = decompileMap(doom, importNames);
+        const problem = storageProblem(imported.map);
+        if (problem) {
+          refused.push(
+            found.length === 1 ? problem : `${doom.slot}: ${problem}`,
+          );
+        } else converted.push({ slot: doom.slot, ...imported });
+      }
+      const refusal = refused.length
+        ? `Couldn't import ${found.length === 1 ? label : `${refused.length} of the maps in ${label}`}. ${refused.join(" ")}`
+        : null;
+      if (converted.length === 0) {
+        setMessage(refusal ?? `Couldn't import ${label}.`);
+        return;
       }
       const slots = freeSlots(await store.listMaps(episodeAt), undefined, game);
       if (run !== importRun.current) return;
@@ -1461,7 +1476,7 @@ export function EpisodeScreen() {
         setMessage(`All ${slotCount(game)} map slots are in use.`);
         return;
       }
-      setMessage(null);
+      setMessage(refusal);
       setWadImport({
         episodeId: episodeAt,
         fileName:

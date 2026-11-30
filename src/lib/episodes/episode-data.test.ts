@@ -190,6 +190,30 @@ describe("episode storage", () => {
     ).rejects.toSatisfy(getIsSlotConflict);
   });
 
+  it("refuses to keep a map it couldn't read back", async () => {
+    const store = createMemoryStore();
+    const entry = createMapEntry("p", "MAP01", starterMap);
+    await store.putMap(entry);
+    const corners = Object.fromEntries(
+      Array.from({ length: 20001 }, (_, index) => [
+        `c${index}`,
+        { x: index, y: 0 },
+      ]),
+    );
+    const huge = {
+      ...starterMap,
+      vertices: { ...starterMap.vertices, ...corners },
+    };
+    await expect(
+      store.putMap(createMapEntry("p", "MAP02", huge)),
+    ).rejects.toThrow("more than the 20,000 Wadsmith can keep");
+    await expect(
+      store.updateMap(entry.id, (current) => ({ ...current, map: huge })),
+    ).rejects.toThrow("can keep");
+    expect((await store.getMap(entry.id))?.map).toEqual(starterMap);
+    expect(await store.listMaps("p")).toHaveLength(1);
+  });
+
   it("creates the first episode and map together", async () => {
     stubLegacy(null);
     const store = createMemoryStore();
