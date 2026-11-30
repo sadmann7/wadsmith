@@ -27,7 +27,8 @@ import { findChoices, findKeys, type FindKind } from "@/lib/map/similar";
 
 const kinds: { value: FindKind; label: string }[] = [
   { value: "wall", label: "Wall texture" },
-  { value: "flat", label: "Floor or ceiling" },
+  { value: "floor", label: "Floor texture" },
+  { value: "ceiling", label: "Ceiling texture" },
   { value: "tag", label: "Tag" },
   { value: "action", label: "Line action" },
   { value: "thing", label: "Thing type" },

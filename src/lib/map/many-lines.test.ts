@@ -201,10 +201,10 @@ describe("room numbers and tags", () => {
 
 describe("finding and selecting", () => {
   it("lists what the map uses and selects where", () => {
-    expect(findChoices(testMap, "flat").map((item) => item.value)).toContain(
+    expect(findChoices(testMap, "floor").map((item) => item.value)).toContain(
       "FLAT5_4",
     );
-    expect(findKeys(testMap, "flat", "FLAT5_4")).toEqual([
+    expect(findKeys(testMap, "floor", "FLAT5_4")).toEqual([
       "room:sector-2",
       "room:sector-4",
     ]);
@@ -217,6 +217,30 @@ describe("finding and selecting", () => {
     const opening = findKeys(both, "wall", "STARTAN3");
     expect(opening).toHaveLength(6);
     expect(findKeys(testMap, "action", "switch")).toEqual(["wall:v15|v16"]);
+  });
+
+  it("finds floors apart from ceilings", () => {
+    const [first, second] = testMap.sectors;
+    const crossed = {
+      ...testMap,
+      sectors: [
+        { ...first, floorTexture: "FLOOR5_1", ceilingTexture: "CEIL3_5" },
+        { ...second, floorTexture: "CEIL3_5", ceilingTexture: "FLOOR5_1" },
+        ...testMap.sectors.slice(2),
+      ],
+    };
+    expect(findKeys(crossed, "floor", "FLOOR5_1")).toEqual([
+      `room:${first.id}`,
+      ...testMap.sectors
+        .slice(2)
+        .filter((sector) => sector.floorTexture === "FLOOR5_1")
+        .map((sector) => `room:${sector.id}`),
+    ]);
+    expect(findKeys(crossed, "ceiling", "FLOOR5_1")).toEqual([
+      `room:${second.id}`,
+    ]);
+    const floors = findChoices(crossed, "floor");
+    expect(floors.find((item) => item.value === "CEIL3_5")?.count).toBe(1);
   });
 });
 

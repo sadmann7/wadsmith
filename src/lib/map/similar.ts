@@ -65,7 +65,13 @@ export function similarThings(map: GameMap, ids: string[]): string[] {
     .map((thing) => thing.id);
 }
 
-export type FindKind = "wall" | "flat" | "tag" | "action" | "thing";
+export type FindKind =
+  | "wall"
+  | "floor"
+  | "ceiling"
+  | "tag"
+  | "action"
+  | "thing";
 
 export interface FindChoice {
   value: string;
@@ -90,15 +96,10 @@ export function findChoices(
         count(texture);
       }
     }
-  } else if (kind === "flat") {
-    for (const sector of map.sectors) {
-      for (const flat of new Set([
-        sector.floorTexture,
-        sector.ceilingTexture,
-      ])) {
-        count(flat);
-      }
-    }
+  } else if (kind === "floor") {
+    for (const sector of map.sectors) count(sector.floorTexture);
+  } else if (kind === "ceiling") {
+    for (const sector of map.sectors) count(sector.ceilingTexture);
   } else if (kind === "tag") {
     for (const sector of map.sectors) if (sector.tag) count(String(sector.tag));
   } else if (kind === "action") {
@@ -142,11 +143,11 @@ export function findKeys(map: GameMap, kind: FindKind, value: string) {
       .map((thing) => `${thingKeyPrefix}${thing.id}`);
   }
   return map.sectors
-    .filter((sector) =>
-      kind === "flat"
-        ? sector.floorTexture === value || sector.ceilingTexture === value
-        : String(sector.tag ?? "") === value,
-    )
+    .filter((sector) => {
+      if (kind === "floor") return sector.floorTexture === value;
+      if (kind === "ceiling") return sector.ceilingTexture === value;
+      return String(sector.tag ?? "") === value;
+    })
     .map((sector) => `${roomKeyPrefix}${sector.id}`);
 }
 
