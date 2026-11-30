@@ -14,6 +14,7 @@ import { testMap } from "@/lib/map/test-map";
 import { createFlatAssets } from "@/lib/wad/assets";
 
 import { RoomsInspector } from "./inspector";
+import { MapFocusContext } from "./map-focus";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -78,6 +79,38 @@ it("keeps Escape for closing an open list", () => {
   expect(endsFieldEdit(composing, panel)).toBe(false);
 });
 
+it("hands keys back to the map once a select closes", async () => {
+  render();
+  const effect = select("None");
+  effect.focus();
+  press(effect, "ArrowDown");
+  await settle();
+  press(document.activeElement ?? effect, "ArrowDown");
+  press(document.activeElement ?? effect, "Enter");
+  await settle();
+  expect(isMapFocused()).toBe(true);
+  expect(effect.textContent).toContain("Flicker");
+
+  effect.focus();
+  press(effect, "Escape");
+  expect(isMapFocused()).toBe(true);
+});
+
+function select(text: string) {
+  const found = [
+    ...document.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'),
+  ].find((item) => item.textContent?.includes(text));
+  if (!found) throw new Error(`No ${text} select`);
+  return found;
+}
+
+const isMapFocused = () =>
+  document.activeElement?.getAttribute("aria-roledescription") === "map editor";
+
+async function settle() {
+  await React.act(() => new Promise((done) => setTimeout(done, 50)));
+}
+
 function render() {
   const host = document.createElement("div");
   document.body.append(host);
@@ -128,18 +161,25 @@ function Harness({ onMap }: HarnessProps) {
           }
         }}
       >
-        <RoomsInspector
-          map={map}
-          rooms={rooms}
-          assets={assets}
-          onChange={(patch) =>
-            setMap((current) =>
-              ids.reduce((next, id) => updateSector(next, id, patch), current),
-            )
-          }
-          onShift={() => {}}
-          onDoor={() => {}}
-        />
+        <MapFocusContext
+          value={() => requestAnimationFrame(() => pane.current?.focus())}
+        >
+          <RoomsInspector
+            map={map}
+            rooms={rooms}
+            assets={assets}
+            onChange={(patch) =>
+              setMap((current) =>
+                ids.reduce(
+                  (next, id) => updateSector(next, id, patch),
+                  current,
+                ),
+              )
+            }
+            onShift={() => {}}
+            onDoor={() => {}}
+          />
+        </MapFocusContext>
       </aside>
     </>
   );
