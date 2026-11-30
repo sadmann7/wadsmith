@@ -1,8 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { levelNumber, playLink, playTarget, publish } from "./published";
+import {
+  levelNumber,
+  playLink,
+  playTarget,
+  publish,
+  readPublished,
+} from "./published";
 
 const id = "0123456789abcdef0123";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("published maps", () => {
   it("makes and reads play links", () => {
@@ -68,5 +78,34 @@ describe("published maps", () => {
       ),
     ).rejects.toThrow("That's too big to publish.");
     await expect(publish(request, null)).rejects.toThrow(/can't publish/);
+  });
+
+  it("says a publish or a read needs a connection when offline", async () => {
+    const request = {
+      kind: "map" as const,
+      title: "x",
+      author: "",
+      game: "freedoom2",
+      complevel: "vanilla",
+      warp: 1,
+      maps: [{ slot: "MAP01", name: "x" }],
+      listed: false,
+      wad: new Uint8Array(4),
+      source: "{}",
+    };
+    const down = () => Promise.reject(new TypeError("Failed to fetch"));
+    await expect(publish(request, "https://rooms.test", down)).rejects.toThrow(
+      /can't be reached/,
+    );
+    await expect(readPublished(id, "https://rooms.test", down)).rejects.toThrow(
+      /can't be read right now/,
+    );
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(publish(request, "https://rooms.test", down)).rejects.toThrow(
+      "You're offline. Publishing needs a connection.",
+    );
+    await expect(readPublished(id, "https://rooms.test", down)).rejects.toThrow(
+      "You're offline. Published maps need a connection.",
+    );
   });
 });

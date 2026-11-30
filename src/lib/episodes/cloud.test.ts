@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GameMap } from "@/lib/map/types";
 
@@ -18,6 +18,10 @@ const id = "abcdefghijklmnop";
 const secret = "0123456789abcdef".repeat(3);
 
 const renamed = (name: string): GameMap => ({ ...testMap, name });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("a map's online copy", () => {
   it("reaches the rooms server over http", () => {
@@ -119,6 +123,10 @@ describe("a map's online copy", () => {
       Promise.reject(new TypeError("offline")),
     );
     await expect(down.read(id)).rejects.toThrow(/can't be reached/);
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(down.read(id)).rejects.toThrow(
+      "You're offline. The online copy needs a connection.",
+    );
   });
 });
 

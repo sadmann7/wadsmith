@@ -86,12 +86,22 @@ export async function publish(
   return body.id;
 }
 
-export async function readPublished(id: string, base = publishBase) {
+export async function readPublished(
+  id: string,
+  base = publishBase,
+  send = fetch,
+) {
   if (!base || !idPattern.test(id)) return null;
   const [manifest, wad] = await Promise.all([
-    fetch(`${base}/published/${id}`),
-    fetch(`${base}/published/${id}/wad`),
-  ]);
+    send(`${base}/published/${id}`),
+    send(`${base}/published/${id}/wad`),
+  ]).catch(() => {
+    throw new Error(
+      getIsOffline()
+        ? "You're offline. Published maps need a connection."
+        : "The published map can't be read right now.",
+    );
+  });
   if (manifest.status === 404) return null;
   if (!manifest.ok || !wad.ok) {
     throw new Error("The published map can't be read right now.");
