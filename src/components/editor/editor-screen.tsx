@@ -16,12 +16,12 @@ import {
   CircleDot,
   CircleX,
   Ellipsis,
-  LocateFixed,
   PenLine,
   Pentagon,
   Play,
   Redo2,
   Route,
+  ScanEye,
   Slash,
   StickyNote,
   TriangleAlert,
@@ -214,6 +214,7 @@ import {
   stairRooms,
   swapWallSides,
 } from "@/lib/map/wall-tools";
+import { glideMs } from "@/lib/preview/glide";
 import { SceneCamera } from "@/lib/preview/scene-camera";
 import {
   sceneRendererFrom,
@@ -358,6 +359,7 @@ interface GridSetting {
 
 const savedGrid = createLocalStorage("wadsmith:grid");
 const savedRenderer = createLocalStorage("wadsmith:scene-renderer");
+const savedCamera = createLocalStorage("wadsmith:map-camera");
 const noCallouts: { id: string; x: number; y: number; text: string }[] = [];
 
 interface AppProps {
@@ -535,6 +537,15 @@ export function EditorScreen({
     setSceneRenderer(next);
     savedRenderer.set(next);
   };
+  const [showCamera, setShowCamera] = React.useState(loadShowCamera);
+  const changeShowCamera = (next: boolean) => {
+    setShowCamera(next);
+    savedCamera.set(next ? "shown" : "hidden");
+  };
+  const handleCanvasFindCamera = React.useCallback(() => {
+    setShowCamera(true);
+    savedCamera.set("shown");
+  }, []);
   const [drawShape, setDrawShape] = React.useState<DrawShape>("outline");
   const [drawSides, setDrawSides] = React.useState(8);
   const [prefabsAt, setPrefabsAt] = React.useState<{
@@ -1470,6 +1481,7 @@ export function EditorScreen({
   );
 
   const findCameraOnMap = () => {
+    if (!showCamera) changeShowCamera(true);
     if (visibleLayout === "scene") changeLayout(narrow ? "map" : "split");
     setFindCameraRequest((request) => request + 1);
   };
@@ -1477,6 +1489,24 @@ export function EditorScreen({
     shortcutKeys.findCamera,
     findCameraOnMap,
     shortcut("findCamera", modeKeys),
+  );
+  useShortcut(
+    shortcutKeys.showCamera,
+    () => {
+      if (showCamera) {
+        document.activeElement
+          ?.closest(".map-camera")
+          ?.closest<HTMLElement>(".map")
+          ?.focus();
+      }
+      changeShowCamera(!showCamera);
+      setNotice(
+        showCamera
+          ? `Hid the 3D camera on the map.${shortcutKeys.showCamera ? ` ${keyText(shortcutKeys.showCamera)} shows it again.` : ""}`
+          : "Showing the 3D camera on the map.",
+      );
+    },
+    shortcut("showCamera", modeKeys),
   );
 
   const selectedKey = selection[0];
@@ -1767,15 +1797,31 @@ export function EditorScreen({
 
   const followTarget = selectionTarget();
   const followKey = followTarget ? JSON.stringify(followTarget) : null;
+  React.useEffect(() => () => camera.stopGlide(), [camera]);
   const lookAtSelection = () => {
     const view = followTarget ? viewOfTarget(map, followTarget) : null;
-    if (view) steer(steering, () => camera.lookAt(map, view.from, view.at));
+    const to = view ? camera.viewFrom(map, view.from, view.at) : null;
+    if (!to) return;
+    steer(steering, () => camera.glideTo(to, getIsStill() ? 0 : glideMs));
   };
   const followSelection = React.useEffectEvent(lookAtSelection);
   const changeFollowing = (next: boolean) => {
     setIsFollowing(next);
     if (next) lookAtSelection();
+    else camera.stopGlide();
   };
+  useShortcut(
+    shortcutKeys.followSelection,
+    () => {
+      changeFollowing(!isFollowing);
+      setNotice(
+        isFollowing
+          ? "The 3D view stopped following the selection."
+          : "The 3D view follows the selection on the map.",
+      );
+    },
+    shortcut("followSelection", modeKeys),
+  );
   React.useEffect(() => {
     if (isFollowing && followKey && pickedOnMap.current) followSelection();
   }, [isFollowing, followKey]);
@@ -1784,7 +1830,7 @@ export function EditorScreen({
   });
 
   const stopFollowing = React.useEffectEvent(() => {
-    if (!isFollowing || steering.current) return;
+    if (!isFollowing || steering.current || camera.isGliding) return;
     setIsFollowing(false);
     setNotice("The 3D view stopped following the selection.");
   });
@@ -2587,6 +2633,30 @@ export function EditorScreen({
                 <MenuItem value="camera" shortcut={shortcutKeys.findCamera}>
                   Find camera on map
                 </MenuItem>
+                <MenuCheckboxItem
+                  value="followSelection"
+                  checked={isFollowing}
+                  onCheckedChange={changeFollowing}
+                  shortcut={shortcutKeys.followSelection}
+                  closeOnSelect
+                >
+                  Follow selection in 3D
+                  <MenuItemIndicator className="ml-auto text-primary">
+                    <Check size={14} />
+                  </MenuItemIndicator>
+                </MenuCheckboxItem>
+                <MenuCheckboxItem
+                  value="showCamera"
+                  checked={showCamera}
+                  onCheckedChange={changeShowCamera}
+                  shortcut={shortcutKeys.showCamera}
+                  closeOnSelect
+                >
+                  Show 3D camera on map
+                  <MenuItemIndicator className="ml-auto text-primary">
+                    <Check size={14} />
+                  </MenuItemIndicator>
+                </MenuCheckboxItem>
                 <MenuItem value="sound">
                   {sound ? "Hide sound" : "Show sound"}
                 </MenuItem>
@@ -2850,6 +2920,10 @@ export function EditorScreen({
                       onMapSelect={handleCanvasMapSelect}
                       onDraftMapChange={handleCanvasDraftMapChange}
                       camera={camera}
+                      onFindCamera={handleCanvasFindCamera}
+                      cameraLook={
+                        !showCamera ? "hidden" : isFollowing ? "faint" : "shown"
+                      }
                       highlightedWall={
                         parsedSurface?.kind === "wall"
                           ? parsedSurface.wall
@@ -2961,7 +3035,7 @@ export function EditorScreen({
                           pressed={isFollowing}
                           onPressedChange={changeFollowing}
                         >
-                          <LocateFixed size={14} aria-hidden="true" />
+                          <ScanEye size={14} aria-hidden="true" />
                         </Toggle>
                       }
                     >
@@ -3007,7 +3081,7 @@ export function EditorScreen({
                       pressed={isFollowing}
                       onPressedChange={changeFollowing}
                     >
-                      <LocateFixed size={14} aria-hidden="true" />
+                      <ScanEye size={14} aria-hidden="true" />
                       Follow selection
                     </Toggle>
                     {visibleLayout === "scene" ? (
@@ -4002,6 +4076,10 @@ function loadRenderer() {
   return sceneRendererFrom(savedRenderer.get());
 }
 
+function loadShowCamera() {
+  return savedCamera.get() !== "hidden";
+}
+
 // Without storage the card would come back on every visit.
 function loadWelcomed() {
   return !savedWelcome.available() || savedWelcome.get() !== null;
@@ -4175,6 +4253,10 @@ function roomKeys(map: GameMap, mode: EditMode, id: string | null) {
   if (!room) return [];
   if (mode === "sectors") return [`${roomKeyPrefix}${room.id}`];
   return mode === "vertices" ? sectorVertices(room) : [];
+}
+
+function getIsStill() {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function steer(steering: React.RefObject<boolean>, move: () => void) {

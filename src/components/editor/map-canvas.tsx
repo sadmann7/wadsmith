@@ -93,6 +93,8 @@ interface MapCanvasProps extends React.ComponentProps<typeof MapEditor> {
   sound?: SoundReach | null;
   // The things the added DEHACKED patches number, to name custom things by.
   customThings?: CustomThings;
+  cameraLook?: "shown" | "faint" | "hidden";
+  onFindCamera?: () => void;
 }
 
 export const MapCanvas = React.memo(function MapCanvas({
@@ -105,6 +107,8 @@ export const MapCanvas = React.memo(function MapCanvas({
   peers = noPeers,
   agentAt = null,
   gridSize = 64,
+  cameraLook = "shown",
+  onFindCamera,
   onViewChange,
   ...props
 }: MapCanvasProps) {
@@ -497,6 +501,8 @@ export const MapCanvas = React.memo(function MapCanvas({
         ))}
         <MapCamera
           className="map-camera"
+          data-look={cameraLook}
+          hidden={cameraLook === "hidden"}
           aria-label="3D camera. Drag it, or use the arrow keys, to move the view."
           title="3D camera"
         >
@@ -513,6 +519,7 @@ export const MapCanvas = React.memo(function MapCanvas({
           <Focus size={16} aria-hidden="true" />
         </MapLookHere>
         <MapFindCamera
+          onClick={onFindCamera}
           className={buttonVariants({ variant: "outline", size: "icon" })}
           aria-label="Find camera"
           title="Find camera"

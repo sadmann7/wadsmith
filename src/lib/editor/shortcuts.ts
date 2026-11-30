@@ -134,6 +134,16 @@ export const editorShortcuts = {
     description: "Find the 3D camera on the map",
     area: "map",
   },
+  followSelection: {
+    keys: "alt+shift+c",
+    description: "Follow the selection in the 3D view, or stop",
+    area: "map",
+  },
+  showCamera: {
+    keys: "h",
+    description: "Show or hide the 3D camera on the map",
+    area: "map",
+  },
   switchView: {
     keys: "q",
     description: "Switch between the map and the 3D view",
