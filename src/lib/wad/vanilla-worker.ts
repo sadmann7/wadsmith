@@ -3,10 +3,12 @@ import type { GameMap } from "@/lib/map/types";
 
 import { compileLumps, type Lump } from "./compile";
 import { vanillaLimits } from "./limits";
+import { buildFailure } from "./vanilla-check";
 import { checkViews } from "./view-check";
 
 export interface VanillaCheckRequest {
   map: GameMap;
+  vanilla: boolean;
 }
 // The limits arrive first, with the map's build so a game can start from it,
 // and the views once every spot has been looked from.
@@ -25,10 +27,11 @@ scope.addEventListener(
     try {
       lumps = compileLumps(data.map);
     } catch (error) {
+      const problem = (error as Error).message;
       const failed: VanillaCheckResult = {
         stage: "limits",
-        issues: [],
-        build: { lumps: null, problem: (error as Error).message },
+        issues: [buildFailure(problem)],
+        build: { lumps: null, problem },
       };
       scope.postMessage(failed);
       scope.postMessage({ stage: "views", issues: [] });
@@ -36,10 +39,14 @@ scope.addEventListener(
     }
     const limits: VanillaCheckResult = {
       stage: "limits",
-      issues: vanillaLimits(lumps),
+      issues: data.vanilla ? vanillaLimits(lumps) : [],
       build: { lumps, problem: null },
     };
     scope.postMessage(limits);
+    if (!data.vanilla) {
+      scope.postMessage({ stage: "views", issues: [] });
+      return;
+    }
     let issues: CheckedIssue[] = [];
     try {
       issues = checkViews(data.map, lumps);

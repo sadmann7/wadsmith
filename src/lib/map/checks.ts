@@ -266,7 +266,7 @@ const buildGroups: {
   {
     name: "Format limits",
     passed: "Within classic Doom limits",
-    ids: /^(range|height-range|vanilla-[a-z]+)(:|$)/,
+    ids: /^(range|height-range|vanilla-[a-z]+|build)(:|$)/,
     needsBuild: true,
   },
   {
@@ -301,7 +301,7 @@ export function buildChecks(
           ),
         waitingText:
           needsBuild && limits.pending
-            ? "Checked once the views are scanned"
+            ? "Checked once the map is built"
             : "Checked after errors are fixed",
       };
     },

@@ -104,7 +104,7 @@ import {
   thingKindKey,
   thingLabel,
 } from "@/lib/wad/custom-things";
-import { vanillaWarnings } from "@/lib/wad/vanilla-check";
+import { buildFailure, vanillaWarnings } from "@/lib/wad/vanilla-check";
 
 type ParamType = "string" | "number" | "boolean" | "points" | "strings";
 
@@ -2544,11 +2544,10 @@ function propertyOf({ type, description, choices }: AgentParam) {
   return { type, description, ...picked };
 }
 
-// A map that won't build has its own error, so it adds no warnings here.
 function builtWarnings(map: GameMap) {
   try {
     return vanillaWarnings(map, compileLumps(map));
-  } catch {
-    return [];
+  } catch (error) {
+    return [buildFailure((error as Error).message)];
   }
 }

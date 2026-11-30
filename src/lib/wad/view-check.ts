@@ -1,6 +1,7 @@
 import type { CheckedIssue } from "@/lib/map/checks";
 import type { GameMap } from "@/lib/map/types";
 
+import { boundsOf } from "@/lib/editor/fit-view";
 import { sectorAt } from "@/lib/map/geometry";
 
 import type { Lump } from "./compile";
@@ -85,10 +86,7 @@ export function checkViews(map: GameMap, lumps: Lump[]): CheckedIssue[] {
   const level = readLevel(lumps);
   const points = Object.values(map.vertices);
   if (points.length === 0 || level.segs.length === 0) return [];
-  const left = Math.min(...points.map((point) => point.x));
-  const right = Math.max(...points.map((point) => point.x));
-  const top = Math.min(...points.map((point) => point.y));
-  const bottom = Math.max(...points.map((point) => point.y));
+  const { left, right, top, bottom } = boundsOf(points);
   const spacing = Math.max(
     minSpacing,
     Math.ceil(

@@ -7,12 +7,22 @@ interface BlockLine {
   end: Point;
 }
 
-export function buildBlockmap(lines: BlockLine[]): Int16Array {
-  const points = lines.flatMap((line) => [line.start, line.end]);
-  const originX = Math.min(...points.map((point) => point.x)) - 8;
-  const originY = Math.min(...points.map((point) => point.y)) - 8;
-  const maxX = Math.max(...points.map((point) => point.x));
-  const maxY = Math.max(...points.map((point) => point.y));
+// Engines from Boom on read the block offsets as unsigned and build their own
+// blockmap when the lump is empty, so a map whose blockmap won't fit in
+// 65,535 words gets none.
+export function buildBlockmap(lines: BlockLine[]): number[] | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const { start, end } of lines) {
+    minX = Math.min(minX, start.x, end.x);
+    minY = Math.min(minY, start.y, end.y);
+    maxX = Math.max(maxX, start.x, end.x);
+    maxY = Math.max(maxY, start.y, end.y);
+  }
+  const originX = minX - 8;
+  const originY = minY - 8;
   const columns = Math.floor((maxX - originX) / blockSize) + 1;
   const rows = Math.floor((maxY - originY) / blockSize) + 1;
 
@@ -54,14 +64,16 @@ export function buildBlockmap(lines: BlockLine[]): Int16Array {
   const body: number[] = [];
   for (const block of blocks) {
     words.push(headerSize + body.length);
-    body.push(0, ...block, -1);
+    body.push(0);
+    for (const line of block) body.push(line);
+    body.push(-1);
   }
-  words.push(...body);
-  if (words.length > 32767) {
-    throw new Error("The map is too large for the engine's collision data.");
-  }
-  return Int16Array.from(words);
+  if (headerSize + body.length > blockmapWordLimit) return null;
+  for (const word of body) words.push(word);
+  return words;
 }
+
+export const blockmapWordLimit = 65535;
 
 function lineTouchesBox(
   { start, end }: BlockLine,
