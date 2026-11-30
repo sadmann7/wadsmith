@@ -8,9 +8,25 @@ export function registerServiceWorker() {
     });
     return;
   }
-  navigator.serviceWorker
-    .register("/sw.js", { updateViaCache: "none" })
-    .catch((error: unknown) => console.error(error));
+  // Installing downloads the whole app and Freedoom, so it waits until the
+  // page has loaded and the browser is idle.
+  let cancel: (() => void) | undefined;
+  const register = () => {
+    // Safari has no requestIdleCallback.
+    if ("requestIdleCallback" in window) {
+      const idle = requestIdleCallback(install, { timeout: 10_000 });
+      cancel = () => cancelIdleCallback(idle);
+    } else {
+      const timer = setTimeout(install, 1000);
+      cancel = () => clearTimeout(timer);
+    }
+  };
+  if (document.readyState === "complete") register();
+  else window.addEventListener("load", register, { once: true });
+  return () => {
+    window.removeEventListener("load", register);
+    cancel?.();
+  };
 }
 
 // A browser can say it's online with no working connection, so only its
@@ -21,4 +37,10 @@ export function getIsOffline() {
     "onLine" in navigator &&
     !navigator.onLine
   );
+}
+
+function install() {
+  navigator.serviceWorker
+    .register("/sw.js", { updateViaCache: "none" })
+    .catch((error: unknown) => console.error(error));
 }
