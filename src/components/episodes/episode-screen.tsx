@@ -1686,6 +1686,9 @@ export function EpisodeScreen() {
   };
 
   if (session && details) {
+    const tooBigToKeep = blockedLeave
+      ? storageProblem(session.saver.map)
+      : null;
     const openDialog = (dialog: "new" | "settings") =>
       void whenSaved(() => {
         void refresh(store, session.episodeId)
@@ -1915,8 +1918,9 @@ export function EpisodeScreen() {
                 Your latest changes aren't saved
               </AlertDialogTitle>
               <AlertDialogDescription>
-                {storageProblem(session.saver.map) ??
-                  "Your browser couldn't store them. Download the map to keep a copy before you leave."}
+                {tooBigToKeep
+                  ? `${tooBigToKeep} Stay and remove some to save it.`
+                  : "Your browser couldn't store them. Download the map to keep a copy before you leave."}
               </AlertDialogDescription>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button onClick={() => setBlockedLeave(null)}>Stay here</Button>
@@ -1929,7 +1933,7 @@ export function EpisodeScreen() {
                 >
                   Leave without saving
                 </Button>
-                {storageProblem(session.saver.map) ? null : (
+                {tooBigToKeep ? null : (
                   <Button
                     variant="primary"
                     onClick={() =>
