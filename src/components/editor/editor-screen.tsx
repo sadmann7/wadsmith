@@ -192,6 +192,7 @@ import {
   maxFileBytes,
   parseMapFile,
   serializeMap,
+  storageProblem,
 } from "@/lib/map/storage";
 import {
   describeSurface,
@@ -686,6 +687,7 @@ export function EditorScreen({
   );
   const issues = checks.filter((issue) => issue.severity === "error");
   const canPlay = checkedMap === map && issues.length === 0;
+  const tooBig = saveStatus === "failed" ? storageProblem(map) : null;
   const liveHealth: MapHealth = checks.some(
     (issue) => issue.severity === "error",
   )
@@ -3787,7 +3789,11 @@ export function EditorScreen({
                 ))}
               </MenuContent>
             </Menu>
-            <span role="status">{saveLabels[saveStatus]}</span>
+            <span role="status">
+              {tooBig
+                ? `Not saved: ${tooBig} Remove some to save again.`
+                : saveLabels[saveStatus]}
+            </span>
           </div>
         </footer>
       </div>
