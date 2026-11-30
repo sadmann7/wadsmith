@@ -1,11 +1,9 @@
 // The service worker that keeps Wadsmith working offline. The build writes it
-// to public/sw.js with `version` and `files` filled in by
-// scripts/build-service-worker.mjs, so each deploy installs a new cache.
+// to public/sw.js with `version`, `files` and scripts/service-worker-cache.mjs
+// filled in by scripts/build-service-worker.mjs.
 
-const prefix = "wadsmith-";
-const cacheName = `${prefix}${version}`;
-const manifestUrl = "/__wadsmith-manifest";
-const byPath = new Map(files.map((file) => [file.url, file]));
+const cacheName = versionCache(version);
+const known = new Set(files);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(install().then(() => self.skipWaiting()));
@@ -28,59 +26,24 @@ self.addEventListener("fetch", (event) => {
   // a full page load, which navigate() answers.
   if (request.headers.get("RSC") || url.searchParams.has("_rsc")) return;
   const key = cacheKey(url);
-  if (
-    byPath.has(key) ||
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/engine/")
-  ) {
+  if (known.has(key) || isShared(key)) {
     event.respondWith(fromCache(request, key));
   }
 });
 
-// The engine's files are told apart by the version in their query; anything
-// else is cached by path, since a query on it only busts the HTTP cache.
-function cacheKey(url) {
-  return url.pathname.startsWith("/engine/")
-    ? url.pathname + url.search
-    : url.pathname;
-}
-
+// The manifest goes in first, so an older build activating meanwhile keeps
+// the shared files this install relies on.
 async function install() {
   const cache = await caches.open(cacheName);
-  const previous = await previousFiles();
-  const missing = [];
-  for (const file of files) {
-    if (await cache.match(file.url)) continue;
-    const kept = previous.get(file.url);
-    const copy =
-      kept && kept.revision === file.revision
-        ? await caches.match(file.url, { cacheName: kept.cache })
-        : undefined;
-    if (copy) await cache.put(file.url, copy);
-    else missing.push(file);
-  }
-  await inBatches(missing, 6, async (file) => {
-    const response = await fetch(file.url, { cache: "no-cache" });
-    if (!response.ok) {
-      throw new Error(`${file.url} answered ${response.status}.`);
-    }
-    await cache.put(file.url, response);
+  await cache.put(manifestUrl, Response.json({ files, started: Date.now() }));
+  const assets = await caches.open(assetCache);
+  await inBatches(files, 6, async (file) => {
+    const target = isShared(file) ? assets : cache;
+    if (target === assets && (await assets.match(file))) return;
+    const response = await fetch(file, fetchOptions(file));
+    if (!response.ok) throw new Error(`${file} answered ${response.status}.`);
+    await target.put(file, response);
   });
-  await cache.put(manifestUrl, Response.json(files));
-}
-
-async function previousFiles() {
-  const found = new Map();
-  for (const name of await caches.keys()) {
-    if (!name.startsWith(prefix) || name === cacheName) continue;
-    const cache = await caches.open(name);
-    const listed = await cache.match(manifestUrl);
-    if (!listed) continue;
-    for (const file of await listed.json()) {
-      found.set(file.url, { revision: file.revision, cache: name });
-    }
-  }
-  return found;
 }
 
 async function inBatches(items, size, run) {
@@ -91,42 +54,62 @@ async function inBatches(items, size, run) {
   await Promise.all(workers);
 }
 
-// The last complete version before this one stays, so a tab still running it
-// can load its own chunks while offline. A cache without its manifest is an
-// install that never finished. Newer caches belong to installs still running.
 async function activate() {
-  const names = (await caches.keys()).filter((name) => name.startsWith(prefix));
-  const older = names.slice(0, names.indexOf(cacheName));
-  let previous = null;
-  for (const name of older) {
-    const cache = await caches.open(name);
-    if (await cache.match(manifestUrl)) previous = name;
+  const meta = await caches.open(metaCache);
+  const stored = await meta.match(historyUrl);
+  const history = recordActivation(stored ? await stored.json() : [], version);
+  await meta.put(historyUrl, Response.json(history));
+
+  const names = await caches.keys();
+  const manifests = {};
+  for (const name of names) {
+    if (!name.startsWith(versionPrefix)) continue;
+    const listed = await (await caches.open(name)).match(manifestUrl);
+    if (listed) manifests[name] = await listed.json();
   }
+  const { drop, used } = planCleanup({
+    names,
+    history,
+    manifests,
+    files,
+    now: Date.now(),
+  });
+  await Promise.all(drop.map((name) => caches.delete(name)));
+
+  const assets = await caches.open(assetCache);
+  const requests = await assets.keys();
+  const keys = requests.map((request) => cacheKey(new URL(request.url)));
+  const unused = new Set(unusedAssets(keys, used));
   await Promise.all(
-    older
-      .filter((name) => name !== previous)
-      .map((name) => caches.delete(name)),
+    requests
+      .filter((_, index) => unused.has(keys[index]))
+      .map((request) => assets.delete(request)),
   );
 }
+
+const shells = files.filter((file) => !isShared(file));
 
 async function navigate(request, url) {
   try {
     return await fetch(request);
   } catch (error) {
-    const cache = await caches.open(cacheName);
-    const shell = byPath.has(url.pathname) ? url.pathname : "/";
-    const cached = await cache.match(shell);
+    const cached = await caches.match(shellFor(url.pathname, shells), {
+      cacheName,
+    });
     if (cached) return cached;
     throw error;
   }
 }
 
 async function fromCache(request, key) {
-  const cached =
-    (await caches.match(key, { cacheName })) ?? (await caches.match(key));
+  const cached = await caches.match(key, {
+    cacheName: isShared(key) ? assetCache : cacheName,
+  });
   if (!cached) return fetch(request);
   // A worker takes its location from the response's URL, which a cached
   // response keeps without the query or hash. Turbopack passes a worker its
   // chunks in the hash, so an unnamed copy lets the request's URL stand.
-  return new Response(cached.body, cached);
+  if (request.destination === "worker")
+    return new Response(cached.body, cached);
+  return cached;
 }

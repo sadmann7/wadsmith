@@ -40,6 +40,17 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // The page asks for the engine by its version, so a copy never changes.
+        source: "/engine/:file(woof\\..+)",
+        has: [{ type: "query", key: "v" }],
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
     ];
   },
 };

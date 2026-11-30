@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
 import { engineFiles, engineVersion } from "./engine-version.mjs";
 
@@ -20,21 +20,22 @@ if (!freedoom || engineQuery.endsWith("unbuilt")) {
 
 const version = readFileSync(join(next, "BUILD_ID"), "utf8").trim();
 const files = [
-  ...pages.map((url) => ({ url, revision: version })),
-  ...icons.map((url) => ({ url, revision: version })),
-  ...listFiles(join(next, "static")).map((path) => ({
-    url: `/_next/static/${relative(join(next, "static"), path)}`,
-    revision: "",
-  })),
-  ...engineFiles.map((name) => ({
-    url: `/engine/${name}${engineQuery}`,
-    revision: "",
-  })),
-  { url: `/engine/${freedoom}`, revision: "" },
+  ...pages,
+  ...icons,
+  ...listFiles(join(next, "static"))
+    .map((path) => relative(join(next, "static"), path).split(sep).join("/"))
+    .filter((path) => !path.endsWith(".map") && !/opengraph-image/.test(path))
+    .map((path) => `/_next/static/${path}`),
+  ...engineFiles.map((name) => `/engine/${name}${engineQuery}`),
+  `/engine/${freedoom}`,
 ];
 
 const worker = readFileSync(join(import.meta.dirname, "service-worker.js"));
-const script = `const version = ${JSON.stringify(version)};\nconst files = ${JSON.stringify(files)};\n\n${worker}`;
+const cache = readFileSync(
+  join(import.meta.dirname, "service-worker-cache.mjs"),
+  "utf8",
+).replace(/^export /gm, "");
+const script = `const version = ${JSON.stringify(version)};\nconst files = ${JSON.stringify(files)};\n\n${cache}\n${worker}`;
 writeFileSync(join(root, "public", "sw.js"), script);
 // Vercel's Next.js adapter copies public/ while next build runs, so its output
 // needs the worker too.
