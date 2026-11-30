@@ -10,7 +10,9 @@ import {
   agentActions,
   agentInputSchema,
   type AgentParam,
+  coordinates,
   importMapPart,
+  partOffset,
   runAgentAction,
 } from "./agent-actions";
 
@@ -105,12 +107,14 @@ const fileTools: { name: string; description: string; params: AgentParam[] }[] =
           description:
             "How far to move the imported part across. 0 when left out.",
           optional: true,
+          ...coordinates,
         },
         {
           name: "y",
           type: "number",
           description: "How far to move it down. 0 when left out.",
           optional: true,
+          ...coordinates,
         },
       ],
     },
@@ -184,10 +188,7 @@ export function createMcpServer({
     }
     if (name === "importMap") {
       const part = parseMapFile(files.read(target));
-      const offset = {
-        x: typeof args.x === "number" ? args.x : 0,
-        y: typeof args.y === "number" ? args.y : 0,
-      };
+      const offset = partOffset(args);
       return store.update((current) => {
         const { map: next, ...outcome } = importMapPart(
           current,
