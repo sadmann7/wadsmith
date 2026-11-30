@@ -37,26 +37,40 @@ const maxNameLength = 80;
 export const wordLimit = 32767;
 
 const maxItems = 20000;
-export const maxFileBytes = 5 * 1024 * 1024;
+export const maxFileBytes = 64 * 1024 * 1024;
 
 export class MapFileError extends Error {}
+
+// Why a map is too big to keep, or null when it fits. Saved maps past these
+// counts can't be read back.
+export function storageProblem(map: GameMap) {
+  const counts: [string, number][] = [
+    ["corners", Object.keys(map.vertices ?? {}).length],
+    ["rooms", map.sectors?.length ?? 0],
+    ["things", map.things?.length ?? 0],
+    ["switches", map.switches?.length ?? 0],
+    ["notes", map.notes?.length ?? 0],
+  ];
+  const over = counts.find(([, count]) => count > maxItems);
+  return over ? tooMany(over[0], over[1]) : null;
+}
 
 export function parseMap(value: unknown): GameMap {
   const map = record(value, "The map");
   const entries = Object.entries(record(map.vertices, "The corners"));
-  if (entries.length > maxItems) fail("The map has too many corners.");
+  if (entries.length > maxItems) fail(tooMany("corners", entries.length));
   const vertices = Object.fromEntries(
     entries.map(([vertex, point]) => [
       id(vertex, "A corner"),
       parsePoint(point, "A corner"),
     ]),
   );
-  const sectors = list(map.sectors, "The rooms").map((sector) =>
+  const sectors = list(map.sectors, "The rooms", "rooms").map((sector) =>
     parseSector(sector, vertices),
   );
   const rooms = new Set(sectors.map((sector) => sector.id));
-  const things = list(map.things, "The things").map(parseThing);
-  const switches = list(map.switches, "The switches").map((item) =>
+  const things = list(map.things, "The things", "things").map(parseThing);
+  const switches = list(map.switches, "The switches", "switches").map((item) =>
     parseSwitch(item, vertices, rooms),
   );
   const lines =
@@ -71,7 +85,7 @@ export function parseMap(value: unknown): GameMap {
   const notes =
     map.notes === undefined
       ? undefined
-      : list(map.notes, "The notes").map(parseNote);
+      : list(map.notes, "The notes", "notes").map(parseNote);
   uniqueIds(notes ?? [], "Note");
   uniqueIds(sectors, "Room");
   uniqueIds(things, "Thing");
@@ -160,6 +174,10 @@ export function saveMap(map: GameMap) {
   }
 }
 
+function tooMany(items: string, count: number) {
+  return `The map has ${count.toLocaleString("en-US")} ${items}, more than the ${maxItems.toLocaleString("en-US")} Wadsmith can keep.`;
+}
+
 function fail(message: string): never {
   throw new MapFileError(message);
 }
@@ -245,9 +263,12 @@ function parseSector(value: unknown, vertices: Record<string, Point>): Sector {
   };
 }
 
-function list(value: unknown, label: string) {
-  if (!Array.isArray(value) || value.length > maxItems) {
-    fail(`${label} is not a valid list.`);
+function list(value: unknown, label: string, items?: string) {
+  if (!Array.isArray(value)) fail(`${label} is not a valid list.`);
+  if (value.length > maxItems) {
+    fail(
+      items ? tooMany(items, value.length) : `${label} is not a valid list.`,
+    );
   }
   return value as unknown[];
 }
