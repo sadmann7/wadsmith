@@ -33,8 +33,8 @@ class FakeWorker extends EventTarget {
     const { id } = this.requests.at(-1) ?? { id: 0 };
     this.dispatchEvent(new MessageEvent("message", { data: { id, issues } }));
   }
-  fail() {
-    this.dispatchEvent(new Event("error"));
+  fail(type = "error") {
+    this.dispatchEvent(new Event(type));
   }
   terminate() {}
 }
@@ -73,6 +73,30 @@ it("checks on the page when the worker fails before it answers", () => {
   React.act(() => workers[0].fail());
   for (const checks of probe.seen)
     expect(checks?.issues.length ?? 1).not.toBe(0);
+  expect(probe.seen.at(-1)?.map).toBe(broken);
+  expect(hasErrors(probe.seen.at(-1))).toBe(true);
+  probe.unmount();
+});
+
+it("checks on the page when the worker can't read a message", () => {
+  vi.stubGlobal("Worker", FakeWorker);
+  const probe = renderProbe(broken);
+  React.act(() => workers[0].fail("messageerror"));
+  expect(probe.seen.at(-1)?.map).toBe(broken);
+  expect(hasErrors(probe.seen.at(-1))).toBe(true);
+  probe.unmount();
+});
+
+it("checks on the page when a map can't be sent to the worker", () => {
+  vi.stubGlobal(
+    "Worker",
+    class extends FakeWorker {
+      override postMessage() {
+        throw new DOMException("Can't clone.", "DataCloneError");
+      }
+    },
+  );
+  const probe = renderProbe(broken);
   expect(probe.seen.at(-1)?.map).toBe(broken);
   expect(hasErrors(probe.seen.at(-1))).toBe(true);
   probe.unmount();
