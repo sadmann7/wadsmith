@@ -126,6 +126,7 @@ import { rankByQuery } from "@/lib/search";
 import { type CustomThings, thingCategory } from "@/lib/wad/custom-things";
 
 import { LightSetting } from "./light-setting";
+import { MapFocusContext } from "./map-focus";
 import { TextureSwatch } from "./surface-panel";
 import { type TextureKind, TexturePicker } from "./texture-picker";
 
@@ -1296,9 +1297,20 @@ function ChoiceField({
   groups = [],
   onChange,
 }: ChoiceFieldProps) {
+  const returnFocus = React.useContext(MapFocusContext);
+  const trigger = React.useRef<HTMLButtonElement>(null);
   return (
     <Select
       value={value}
+      onOpenChangeComplete={(open) => {
+        const focused = document.activeElement;
+        if (
+          !open &&
+          (focused === trigger.current || focused?.closest('[role="listbox"]'))
+        ) {
+          returnFocus();
+        }
+      }}
       items={[...items, ...groups.flatMap((group) => group.items)].map(
         (item) => ({ value: item.value, label: item.label }),
       )}
@@ -1308,7 +1320,7 @@ function ChoiceField({
     >
       <FieldItem>
         <SelectLabel>{label}</SelectLabel>
-        <SelectTrigger>
+        <SelectTrigger ref={trigger}>
           <SelectValue />
           <span aria-hidden="true">▾</span>
         </SelectTrigger>
@@ -1467,6 +1479,7 @@ function TextureCombobox({
   whole,
   onChange,
 }: TextureComboboxProps) {
+  const returnFocus = React.useContext(MapFocusContext);
   const [query, setQuery] = React.useState(value);
   const [shownValue, setShownValue] = React.useState(value);
   if (value !== shownValue) {
@@ -1484,8 +1497,10 @@ function TextureCombobox({
       filter={false}
       autoHighlight
       onQueryChange={setQuery}
-      onValueChange={(next) => {
-        if (typeof next === "string" && next) onChange(next);
+      onValueChange={(next, details) => {
+        if (typeof next !== "string" || !next) return;
+        onChange(next);
+        if (details.reason === "item-press") returnFocus();
       }}
       onOpenChange={(open) => {
         if (!open) setQuery(value);
