@@ -1,9 +1,10 @@
 import type { CheckedIssue } from "@/lib/map/checks";
 import type { GameMap } from "@/lib/map/types";
 
-import { compileLumps, type Lump } from "./compile";
+import type { Lump } from "./compile";
+
 import { vanillaLimits } from "./limits";
-import { buildFailure } from "./vanilla-check";
+import { buildForChecks } from "./vanilla-check";
 import { checkViews } from "./view-check";
 
 export interface VanillaCheckRequest {
@@ -23,17 +24,14 @@ const scope = self as unknown as Worker;
 scope.addEventListener(
   "message",
   ({ data }: MessageEvent<VanillaCheckRequest>) => {
-    let lumps;
-    try {
-      lumps = compileLumps(data.map);
-    } catch (error) {
-      const problem = (error as Error).message;
-      const failed: VanillaCheckResult = {
+    const { lumps, problem, issues: failed } = buildForChecks(data.map);
+    if (!lumps) {
+      const result: VanillaCheckResult = {
         stage: "limits",
-        issues: [buildFailure(problem)],
+        issues: failed,
         build: { lumps: null, problem },
       };
-      scope.postMessage(failed);
+      scope.postMessage(result);
       scope.postMessage({ stage: "views", issues: [] });
       return;
     }

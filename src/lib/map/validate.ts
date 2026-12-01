@@ -37,6 +37,7 @@ import {
   linePassUse,
   sectorLevel,
 } from "./complevel";
+import { formatLimitIssues } from "./format-limits";
 import {
   type Box,
   boxOf,
@@ -220,6 +221,8 @@ function inspectAnew(map: GameMap, context: CheckContext): Inspection {
       });
     }
   }
+
+  issues.push(...formatLimitIssues(map));
 
   const players = map.things.filter((thing) => thing.kind === "player");
   if (players.length === 0) {
