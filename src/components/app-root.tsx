@@ -1,18 +1,25 @@
-import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 
 import { EpisodeScreen } from "@/components/episodes/episode-screen";
+import { lazyPart, PartUnavailable } from "@/components/lazy-part";
 import { parseRoomCode } from "@/lib/engine/room";
 import { playTarget } from "@/lib/episodes/published";
 
 import { DeviceNotice } from "./device-notice";
 
-const CoopJoin = dynamic(() =>
-  import("@/components/play/join-room").then((m) => m.CoopJoin),
+const CoopJoin = lazyPart(
+  () => import("@/components/play/join-room").then((m) => m.CoopJoin),
+  () => <PartUnavailable onClose={goHome} />,
 );
-const PublishedPlayer = dynamic(() =>
-  import("@/components/play/published-player").then((m) => m.PublishedPlayer),
+const PublishedPlayer = lazyPart(
+  () =>
+    import("@/components/play/published-player").then((m) => m.PublishedPlayer),
+  () => <PartUnavailable onClose={goHome} />,
 );
+
+function goHome() {
+  history.pushState(null, "", "/");
+}
 
 export function AppRoot() {
   const pathname = usePathname();
