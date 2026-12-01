@@ -178,6 +178,14 @@ it.each([
   );
 });
 
+it("tells a co-op player that Tab shows the scores and Shift+Tab reaches the buttons", async () => {
+  const client = await renderCoop("guest");
+  report(client, status, network(10));
+  expect(gameCanvas().getAttribute("aria-label")).toContain(
+    "Tab shows the scores, and Shift+Tab moves to the game's buttons.",
+  );
+});
+
 it("tells a guest that Esc leaves a finished game", async () => {
   const client = await renderCoop("guest");
   report(client, status, network(10));
