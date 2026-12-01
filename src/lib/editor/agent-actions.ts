@@ -97,14 +97,13 @@ import {
   inspectMap,
   type MapIssue,
 } from "@/lib/map/validate";
-import { compileLumps } from "@/lib/wad/compile";
 import {
   type CustomThings,
   customThingWarnings,
   thingKindKey,
   thingLabel,
 } from "@/lib/wad/custom-things";
-import { buildFailure, vanillaWarnings } from "@/lib/wad/vanilla-check";
+import { buildForChecks, vanillaWarnings } from "@/lib/wad/vanilla-check";
 
 type ParamType = "string" | "number" | "boolean" | "points" | "strings";
 
@@ -2723,9 +2722,6 @@ function propertyOf({ type, description, choices, min, max }: AgentParam) {
 }
 
 function builtWarnings(map: GameMap) {
-  try {
-    return vanillaWarnings(map, compileLumps(map));
-  } catch (error) {
-    return [buildFailure((error as Error).message)];
-  }
+  const { lumps, issues } = buildForChecks(map);
+  return lumps ? vanillaWarnings(map, lumps) : issues;
 }
