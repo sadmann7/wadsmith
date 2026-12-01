@@ -1051,7 +1051,6 @@ describe.skipIf(!ready)("a map built by agent actions in the engine", () => {
   }, 30_000);
 });
 
-// A start room, a door and an arena with an imp in it.
 function crowded(total: number): GameMap {
   const crowd = Array.from(
     { length: total - testMap.things.length },
@@ -1066,6 +1065,7 @@ function crowded(total: number): GameMap {
   return { ...testMap, things: [...testMap.things, ...crowd] };
 }
 
+// A start room, a door and an arena with an imp in it.
 function firstRooms() {
   return build(blank, [
     [
