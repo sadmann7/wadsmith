@@ -456,6 +456,7 @@ export function EditorScreen({
   // render.
   const mapRef = React.useRef(initialMap);
   const agentEdit = React.useRef<number | undefined>(undefined);
+  const isPersonActing = React.useRef(false);
   const [tool, setTool] = React.useState<MapTool>(() =>
     initialMap.sectors.length === 0 && loadLayout().view !== "scene"
       ? "draw"
@@ -2275,7 +2276,10 @@ export function EditorScreen({
   };
 
   const runAgent = async (action: string, args: unknown[]) => {
-    const result = await actForPerson(action, args);
+    isPersonActing.current = true;
+    const result = await actForPerson(action, args).finally(() => {
+      isPersonActing.current = false;
+    });
     const failure =
       typeof result.error === "string" ? result.error : result.error?.message;
     // An edit that landed has logged itself already.
@@ -2352,12 +2356,16 @@ export function EditorScreen({
         ),
       edit,
     );
-    if (!traced) logBridgeAction(action, report);
+    if (!traced) logBridgeAction(action, report, isPersonActing.current);
   };
-  const logBridgeAction = (action: string, { fixed, todo }: AgentReport) =>
+  const logBridgeAction = (
+    action: string,
+    { fixed, todo }: AgentReport,
+    isPerson: boolean,
+  ) =>
     setNotice(
       [
-        `${action} ran through the agent bridge.`,
+        isPerson ? "" : `${action} ran through the agent bridge.`,
         fixed.length > 0 ? `Fixed on the way: ${fixed.join(" ")}` : "",
         todo.length > 0 ? `Still to do: ${todo.join(" ")}` : "",
       ]
