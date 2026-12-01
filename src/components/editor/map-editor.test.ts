@@ -415,6 +415,101 @@ describe("map editor parts", () => {
     expect(active).toBe(door);
   });
 
+  it("pick the next room or door with Alt and an arrow in sector mode", () => {
+    const active: (string | null)[] = [];
+    const changed = vi.fn();
+    announced.length = 0;
+    const instance = mapEditor({
+      id,
+      map: testMap,
+      editMode: "sectors",
+      onActiveSectorChange: (next) => {
+        active.push(next);
+      },
+      onMapChange: changed,
+    });
+    for (let step = 0; step < 4; step++) {
+      instance.api.keydown(press("ArrowRight", { altKey: true }));
+    }
+    expect(active).toEqual(["sector-1", "sector-2", "sector-4", "sector-3"]);
+    expect(announced).toEqual([
+      "Room: Start room",
+      "Room: Corridor",
+      "Door: Arena door",
+      "Room: Arena",
+    ]);
+    instance.api.keydown(press("ArrowLeft", { altKey: true }));
+    expect(active.at(-1)).toBe("sector-4");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("pick a corner in corner mode and a wall in line mode with Alt and an arrow", () => {
+    let picked: string[] = [];
+    const corners = mapEditor({
+      id,
+      map: testMap,
+      selection: ["v1"],
+      onSelectionChange: (next) => {
+        picked = next;
+      },
+    });
+    corners.api.keydown(press("ArrowRight", { altKey: true }));
+    expect(picked).toEqual(["v15"]);
+    corners.api.keydown(press("ArrowDown", { altKey: true }));
+    expect(picked).toEqual(["v6"]);
+
+    const lines = mapEditor({
+      id,
+      map: testMap,
+      editMode: "lines",
+      selection: ["wall:v1|v6"],
+      onSelectionChange: (next) => {
+        picked = next;
+      },
+    });
+    lines.api.keydown(press("ArrowRight", { altKey: true }));
+    expect(picked).toEqual(["wall:v3|v4"]);
+  });
+
+  it("pick switches and stacked things in thing mode with Alt and an arrow", () => {
+    let picked: string[] = [];
+    announced.length = 0;
+    const stacked: GameMap = {
+      ...testMap,
+      things: [
+        ...testMap.things,
+        { id: "imp-2", kind: "imp", x: 832, y: 64, angle: 0 },
+      ],
+    };
+    const options = {
+      id,
+      map: stacked,
+      editMode: "things" as const,
+      selection: ["thing:player-1"],
+      onSelectionChange: (next: string[]) => {
+        picked = next;
+      },
+    };
+    const things = mapEditor(options);
+    things.api.keydown(press("ArrowUp", { altKey: true }));
+    expect(picked).toEqual(["switch:switch-1"]);
+    things.setOptions({ ...options, selection: ["thing:zombieman-1"] });
+    things.api.keydown(press("ArrowRight", { altKey: true }));
+    expect(picked).toEqual(["thing:imp-1"]);
+    things.setOptions({ ...options, selection: ["thing:imp-1"] });
+    things.api.keydown(press("ArrowRight", { altKey: true }));
+    expect(picked).toEqual(["thing:imp-2"]);
+    things.setOptions({ ...options, selection: ["thing:imp-2"] });
+    things.api.keydown(press("ArrowRight", { altKey: true }));
+    expect(picked).toEqual(["thing:imp-2"]);
+    expect(announced).toEqual([
+      "Switch switch-1",
+      "imp",
+      "imp",
+      "Nothing that way",
+    ]);
+  });
+
   it("nudge a room picked whole, with what stands in it", () => {
     let result = null as GameMap | null;
     const instance = mapEditor({

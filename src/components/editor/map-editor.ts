@@ -13,6 +13,7 @@ import {
   live,
   matchesShortcut,
   type MoveDraft,
+  nearestInDirection,
   selects,
   type Viewport,
 } from "@ui-sdk/core";
@@ -1103,6 +1104,99 @@ export const mapEditor = definePrimitive({
       return true;
     };
 
+    const pickNearby = (event: KeyboardEvent) => {
+      const direction = arrowSteps[event.key];
+      if (
+        !direction ||
+        !event.altKey ||
+        event.shiftKey ||
+        event.ctrlKey ||
+        event.metaKey
+      ) {
+        return false;
+      }
+      const state = store.get();
+      if (state.tool !== "select" || state.moving || state.connecting) {
+        return false;
+      }
+      event.preventDefault();
+      const targets = pickTargets(state);
+      const current = currentTarget(state, targets);
+      const from = current?.at ?? viewport.toCanvas(...surfaceCenter());
+      const others = targets.filter((target) => target.key !== current?.key);
+      const key = nearestInDirection(
+        { left: from.x, right: from.x, top: from.y, bottom: from.y },
+        others.map((target) => ({
+          key: target.key,
+          rect: {
+            left: target.at.x,
+            right: target.at.x,
+            top: target.at.y,
+            bottom: target.at.y,
+          },
+        })),
+        [direction.x, direction.y],
+      );
+      // Items on one spot, like a stack of things, take turns before the
+      // search moves on, since none of them lies ahead of another.
+      const stacked = current
+        ? targets.filter(
+            (item) => item.at.x === current.at.x && item.at.y === current.at.y,
+          )
+        : [];
+      const target =
+        stacked[stacked.findIndex((item) => item === current) + 1] ??
+        others.find((item) => item.key === key);
+      if (!target) {
+        announce("Nothing that way");
+        return true;
+      }
+      if (target.room) select([], target.room);
+      else if (target.wall) pickWalls([target.wall.wall], target.wall);
+      else select([target.key]);
+      showPoint(target.at);
+      const element =
+        context.element("handle", target.key) ??
+        context.element("port", target.key);
+      if (element) {
+        element.focus({ preventScroll: true });
+      } else {
+        root()?.focus({ preventScroll: true });
+        announce(target.label);
+      }
+      return true;
+    };
+
+    const surfaceCenter = (): [number, number] => {
+      const box = root()?.getBoundingClientRect();
+      return box
+        ? [box.left + box.width / 2, box.top + box.height / 2]
+        : [0, 0];
+    };
+
+    const showPoint = (point: Point) => {
+      const surface = root();
+      if (!surface) return;
+      const view = viewport.get();
+      const x = point.x * view.zoom + view.x;
+      const y = point.y * view.zoom + view.y;
+      const margin = 48;
+      if (
+        x >= margin &&
+        y >= margin &&
+        x <= surface.clientWidth - margin &&
+        y <= surface.clientHeight - margin
+      ) {
+        return;
+      }
+      stopZooming();
+      viewport.setViewport({
+        x: surface.clientWidth / 2 - point.x * view.zoom,
+        y: surface.clientHeight / 2 - point.y * view.zoom,
+        zoom: view.zoom,
+      });
+    };
+
     // A selected line isn't its room, and a room left active in another mode
     // isn't what that mode works on.
     const pickedRoom = () => {
@@ -2144,6 +2238,7 @@ export const mapEditor = definePrimitive({
           }
         }
       },
+      pickNearby,
       keydown(event: KeyboardEvent) {
         if (event.defaultPrevented || openMenuFromKey(event)) return;
         holdKey(event);
@@ -2192,6 +2287,7 @@ export const mapEditor = definePrimitive({
           return;
         }
         if (tool === "select") {
+          if (pickNearby(event)) return;
           const all = matchesShortcut(event, currentKeys().selectAll);
           const invert = matchesShortcut(event, currentKeys().invertSelection);
           if (all || invert) {
@@ -2463,6 +2559,7 @@ export const mapEditor = definePrimitive({
         const at = state.positions[key] ?? { x: 0, y: 0 };
         return {
           type: "button",
+          tabindex: "-1",
           "data-map-key": key,
           "data-selected": state.selection.includes(key) ? "" : undefined,
           style: css({
@@ -2480,7 +2577,8 @@ export const mapEditor = definePrimitive({
         }),
       ),
       on: {
-        keydown: (event, { api, key }) => api.move.keydown(event, key),
+        keydown: (event, { api, key }) =>
+          api.pickNearby(event) || api.move.keydown(event, key),
         pointerdown: (event, { api, el, key }) =>
           api.pressHandle(event, key, defined(el)),
       },
@@ -2499,6 +2597,7 @@ export const mapEditor = definePrimitive({
         const at = portPoint(state, key);
         return {
           type: "button",
+          tabindex: "-1",
           "data-map-key": key,
           "data-selected": state.selection.includes(key) ? "" : undefined,
           style: css({
@@ -2519,7 +2618,8 @@ export const mapEditor = definePrimitive({
         },
       ),
       on: {
-        keydown: (event, { api, key }) => api.portKeydown(event, key),
+        keydown: (event, { api, key }) =>
+          api.pickNearby(event) || api.portKeydown(event, key),
         pointerdown: (event, { api, el, key }) =>
           api.pressPort(event, key, defined(el)),
       },
@@ -2887,6 +2987,89 @@ function connectingAttrs(state: MapEditorState) {
     "data-active": "",
     ...lineAttrs(portPoint(state, connecting.from), end),
   };
+}
+
+interface PickTarget {
+  key: string;
+  at: Point;
+  label: string;
+  room?: string;
+  wall?: { wall: string; sector: string };
+}
+
+// What Alt and an arrow key pick in each mode, as Ctrl+A selects.
+function pickTargets(state: MapEditorState): PickTarget[] {
+  const { map, positions, editMode } = state;
+  if (editMode === "vertices") {
+    return Object.keys(map.vertices).map((id) => ({
+      key: id,
+      at: positions[id] ?? map.vertices[id],
+      label: `Corner ${id}`,
+    }));
+  }
+  if (editMode === "things") {
+    return [
+      ...map.things.map((thing) => ({
+        key: `${thingKeyPrefix}${thing.id}`,
+        at: positions[`${thingKeyPrefix}${thing.id}`] ?? thing,
+        label: thing.kind.replaceAll("-", " "),
+      })),
+      ...map.switches.map((item) => ({
+        key: `${switchKeyPrefix}${item.id}`,
+        at: portPoint(state, `${switchKeyPrefix}${item.id}`),
+        label: `Switch ${item.id}`,
+      })),
+    ];
+  }
+  if (editMode === "sectors") {
+    return map.sectors.map((sector) =>
+      sector.door
+        ? {
+            key: `${doorKeyPrefix}${sector.id}`,
+            at: portPoint(state, `${doorKeyPrefix}${sector.id}`),
+            label: `Door: ${sector.name}`,
+            room: sector.id,
+          }
+        : {
+            key: `${roomKeyPrefix}${sector.id}`,
+            at: roomPoint(map, sector),
+            label: `Room: ${sector.name}`,
+            room: sector.id,
+          },
+    );
+  }
+  return [...wallOwners(map)].flatMap(([wall, owners]) => {
+    const [from, to] = wall.split("|");
+    const owner = owners[0];
+    if (!owner || !positions[from] || !positions[to]) return [];
+    return [
+      {
+        key: `${wallKeyPrefix}${wall}`,
+        at: {
+          x: (positions[from].x + positions[to].x) / 2,
+          y: (positions[from].y + positions[to].y) / 2,
+        },
+        label: `Wall of ${owner.name}`,
+        wall: { wall, sector: owner.id },
+      },
+    ];
+  });
+}
+
+function currentTarget(state: MapEditorState, targets: PickTarget[]) {
+  const { selection, activeSector, highlightedWall } = state;
+  const key =
+    selection.length === 1
+      ? selection[0]
+      : highlightedWall
+        ? `${wallKeyPrefix}${highlightedWall}`
+        : null;
+  return (
+    targets.find((target) => target.key === key) ??
+    (activeSector
+      ? targets.find((target) => target.room === activeSector)
+      : undefined)
+  );
 }
 
 function portPoint(state: MapEditorState, key: string): Point {
