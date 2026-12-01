@@ -117,15 +117,26 @@ async function start(request: Extract<DoomWorkerRequest, { type: "start" }>) {
     ) as Promise<{ default: CreateDoom }>,
     fetchBytes(request.baseUrl),
   ]);
-  stage = "start";
   const running = await startDoom({
-    createDoom,
+    // The wasm downloads while the module is created, so a failure there is
+    // still a load failure.
+    createDoom: async (options) => {
+      const created = await createDoom(options);
+      stage = "start";
+      return created;
+    },
     iwad: request.iwad,
     base,
     ...request.files,
     options: {
       print: () => {},
       printErr: (line) => errors.push(line),
+      // The wasm takes the engine's version from its script's query.
+      locateFile: (path) => {
+        const url = new URL(path, request.engineUrl);
+        url.search = new URL(request.engineUrl).search;
+        return url.href;
+      },
     },
     events: {
       onFrame: sendFrame,

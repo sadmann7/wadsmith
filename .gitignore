@@ -12,6 +12,9 @@ next-env.d.ts
 /.cache/
 /public/engine/
 
+# service worker, written by pnpm build
+/public/sw.js
+
 # cloudflare and vercel
 .wrangler/
 .dev.vars*

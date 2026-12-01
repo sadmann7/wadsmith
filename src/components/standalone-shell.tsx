@@ -7,6 +7,7 @@ import type { Episode } from "@/lib/episodes/episode-data";
 import { useIwad } from "@/hooks/use-iwad";
 import { defaultGame } from "@/lib/engine/game";
 import { openEpisodeStore } from "@/lib/episodes/episode-store";
+import { registerServiceWorker } from "@/lib/offline";
 
 import { AppShell } from "./app-sidebar";
 
@@ -19,6 +20,8 @@ export function StandaloneShell({ children }: StandaloneShellProps) {
   const [counts, setCounts] = React.useState<Record<string, number>>({});
   const [durable, setDurable] = React.useState(true);
   const iwad = useIwad();
+
+  React.useEffect(registerServiceWorker, []);
 
   React.useEffect(() => {
     let cancelled = false;

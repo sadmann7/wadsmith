@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "build": "next build",
+    "build": "next build && node scripts/build-service-worker.mjs",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck",
     "dev": "next dev",
     "dev:coop": "concurrently -n next,rooms \"next dev\" \"pnpm dev:rooms\"",

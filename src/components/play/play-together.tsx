@@ -47,6 +47,7 @@ import {
   type RoomPlayer,
 } from "@/lib/engine/room";
 import { deathmatchStarts } from "@/lib/map/catalog";
+import { getIsOffline } from "@/lib/offline";
 import { compileMap } from "@/lib/wad/compile";
 
 import type { CoopSession } from "./play-panel";
@@ -117,6 +118,7 @@ export function PlayTogether({
   const [players, setPlayers] = React.useState<RoomPlayer[]>([]);
   const [links, setLinks] = React.useState<Record<number, LinkState>>({});
   const [lost, setLost] = React.useState(false);
+  const [hasNoConnection, setHasNoConnection] = React.useState(false);
   const roomRef = React.useRef<HostRoom | null>(null);
   const linksRef = React.useRef<PeerLinks | null>(null);
   const relayRef = React.useRef(packetRelay());
@@ -170,6 +172,9 @@ export function PlayTogether({
   }, [code]);
 
   const createRoom = () => {
+    const needsServer = Boolean(roomsUrl) && getIsOffline();
+    setHasNoConnection(needsServer);
+    if (needsServer) return;
     const name = settings.name.trim();
     if (name) saveName(name);
     hostRef.current = { name: name || "Player 1", players: settings.players };
@@ -275,12 +280,20 @@ export function PlayTogether({
               onRemove={(peer) => roomRef.current?.kick(peer)}
             />
           ) : (
-            <Setup
-              map={map}
-              settings={settings}
-              onChange={setSettings}
-              onAddStarts={onAddStarts}
-            />
+            <>
+              <Setup
+                map={map}
+                settings={settings}
+                onChange={setSettings}
+                onAddStarts={onAddStarts}
+              />
+              {hasNoConnection ? (
+                <Alert variant="destructive" role="alert">
+                  You&apos;re offline. Playing together needs a connection.
+                  Connect, then create the room again.
+                </Alert>
+              ) : null}
+            </>
           )}
         </div>
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-6 pt-[18px] pb-5">
