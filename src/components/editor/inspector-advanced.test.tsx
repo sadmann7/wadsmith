@@ -1,0 +1,123 @@
+// @vitest-environment happy-dom
+import * as React from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it } from "vitest";
+
+import type { Complevel, GameMap } from "@/lib/map/types";
+
+import { sectorEdges, wallKey } from "@/lib/map/geometry";
+import { testMap } from "@/lib/map/test-map";
+import { createFlatAssets } from "@/lib/wad/assets";
+
+import { LineInspector, SectorInspector, ThingInspector } from "./inspector";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let root: Root | null = null;
+
+afterEach(() => {
+  React.act(() => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+  localStorage.clear();
+});
+
+const assets = createFlatAssets();
+const [room] = testMap.sectors;
+const [edge] = sectorEdges(room);
+const wall = wallKey(edge.from, edge.to);
+
+it("keeps a wall's raw fields in a closed Advanced section", () => {
+  renderLine("vanilla");
+  const advanced = advancedSection();
+  expect(advanced.open).toBe(false);
+  expect(advanced.textContent).toContain("Offset X");
+  expect(advanced.textContent).toContain("Special number");
+  expect(advanced.textContent).toContain("Blocks sound");
+});
+
+it("lists port flags on a wall only for a map that targets the port", () => {
+  renderLine("vanilla");
+  expect(document.body.textContent).not.toContain("(MBF21)");
+  expect(document.body.textContent).not.toContain("(Boom)");
+  React.act(() => root?.unmount());
+  renderLine("mbf21");
+  expect(document.body.textContent).toContain("Blocks players only (MBF21)");
+  expect(document.body.textContent).toContain("Let use pass through (Boom)");
+});
+
+it("still lists a port flag that is set on a vanilla map", () => {
+  const map = withLevel("vanilla");
+  render(
+    <LineInspector
+      {...lineProps}
+      map={{ ...map, lines: { [wall]: { passUse: true } } }}
+    />,
+  );
+  expect(document.body.textContent).toContain("Let use pass through (Boom)");
+  expect(document.body.textContent).not.toContain("(MBF21)");
+});
+
+it("keeps a room's special number and tag in Advanced", () => {
+  render(
+    <SectorInspector
+      map={withLevel("vanilla")}
+      sector={room}
+      assets={assets}
+      onChange={() => {}}
+    />,
+  );
+  const advanced = advancedSection();
+  expect(advanced.textContent).toContain("Special number");
+  expect(advanced.textContent).toContain("Tag");
+});
+
+it("hides Boom and MBF thing flags on a vanilla map", () => {
+  const imp = testMap.things.find((thing) => thing.kind === "imp");
+  if (!imp) throw new Error("No imp");
+  render(
+    <ThingInspector
+      map={withLevel("vanilla")}
+      things={[imp]}
+      onChange={() => {}}
+    />,
+  );
+  expect(advancedSection().textContent).toContain("Only in network games");
+  expect(document.body.textContent).not.toContain("(Boom)");
+  expect(document.body.textContent).not.toContain("(MBF)");
+});
+
+function withLevel(complevel: Complevel): GameMap {
+  return { ...testMap, complevel };
+}
+
+const lineProps = {
+  map: testMap,
+  wall,
+  sector: room.id,
+  assets,
+  onSelectSide: () => {},
+  onPaint: () => {},
+  onLineChange: () => {},
+  onSideChange: () => {},
+  onTargetChange: () => {},
+};
+
+function renderLine(complevel: Complevel) {
+  render(<LineInspector {...lineProps} map={withLevel(complevel)} />);
+}
+
+function render(element: React.ReactElement) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  React.act(() => root?.render(element));
+}
+
+function advancedSection() {
+  const found = [...document.querySelectorAll("details")].find(
+    (item) => item.querySelector("summary")?.textContent === "Advanced",
+  );
+  if (!found) throw new Error("No Advanced section");
+  return found;
+}
