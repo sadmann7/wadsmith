@@ -2,14 +2,14 @@ import * as React from "react";
 
 import type { CheckedIssue } from "@/lib/map/checks";
 import type { GameMap } from "@/lib/map/types";
+import type { Lump } from "@/lib/wad/compile";
 import type {
   VanillaCheckRequest,
   VanillaCheckResult,
 } from "@/lib/wad/vanilla-worker";
 
-import { compileLumps, type Lump } from "@/lib/wad/compile";
 import { vanillaLimits } from "@/lib/wad/limits";
-import { buildFailure } from "@/lib/wad/vanilla-check";
+import { buildForChecks } from "@/lib/wad/vanilla-check";
 
 const settleMs = 1200;
 const none: CheckedIssue[] = [];
@@ -79,13 +79,8 @@ export function useVanillaLimits(map: GameMap): VanillaLimits {
       // the views go unchecked.
       worker.addEventListener("error", () => {
         worker?.terminate();
-        let limits = none;
-        try {
-          const lumps = compileLumps(map);
-          limits = vanilla ? vanillaLimits(lumps) : none;
-        } catch (error) {
-          limits = [buildFailure((error as Error).message)];
-        }
+        const { lumps, issues: failed } = buildForChecks(map);
+        const limits = lumps ? (vanilla ? vanillaLimits(lumps) : none) : failed;
         setFound({
           vanilla,
           limits: { map, issues: limits },
