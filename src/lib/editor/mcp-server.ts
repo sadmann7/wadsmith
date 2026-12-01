@@ -1,7 +1,7 @@
 import type { GameMap } from "@/lib/map/types";
 import type { TextureSource } from "@/lib/wad/resources";
 
-import { parseMapFile, serializeMap } from "@/lib/map/storage";
+import { parseMapFile, serializeMap, storageProblem } from "@/lib/map/storage";
 import { type CheckContext, doorDepth, validateMap } from "@/lib/map/validate";
 import { compileMap } from "@/lib/wad/compile";
 import { customThingsOf } from "@/lib/wad/custom-things";
@@ -201,6 +201,12 @@ export function createMcpServer({
     }
     const current = read();
     if (name === "saveMap") {
+      const tooBig = storageProblem(current);
+      if (tooBig) {
+        throw new Error(
+          `The editor can't open a map this big, so it wasn't saved. ${tooBig} Remove some, then save again.`,
+        );
+      }
       files.write(target, serializeMap(current));
       return `Saved the map to ${target}.`;
     }

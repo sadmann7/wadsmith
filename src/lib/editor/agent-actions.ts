@@ -87,7 +87,7 @@ import {
   joinRooms,
   removeCorner,
 } from "@/lib/map/reshape";
-import { wordLimit } from "@/lib/map/storage";
+import { addedStorageProblem, wordLimit } from "@/lib/map/storage";
 import { describeSurface, paintSurface } from "@/lib/map/surfaces";
 import { countTexture, replaceTexture } from "@/lib/map/texture-tools";
 import { freedoomNames } from "@/lib/map/textures";
@@ -1897,6 +1897,7 @@ const fixPasses = 8;
 // Fixes what the edit broke where a fix is known, and refuses it where one
 // isn't. Problems the map already had stay for the agent to see in checkMap.
 function settle(before: GameMap, after: GameMap, context: CheckContext) {
+  refuseTooBig(before, after);
   let map = after;
   const fixed: string[] = [];
   for (let pass = 0; pass < fixPasses; pass += 1) {
@@ -1920,6 +1921,7 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
       `That would break the map, so nothing changed. ${problems(left).join(" ")}`,
     );
   }
+  refuseTooBig(before, map);
   return {
     map,
     fixed,
@@ -1929,6 +1931,15 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
       ),
     ),
   };
+}
+
+function refuseTooBig(before: GameMap, after: GameMap) {
+  const problem = addedStorageProblem(before, after);
+  if (problem) {
+    throw new Error(
+      `That would make the map too big to save, so nothing changed. ${problem}`,
+    );
+  }
 }
 
 // The errors a map has that the one before it didn't. Checks the earlier map

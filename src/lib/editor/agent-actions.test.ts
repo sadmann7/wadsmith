@@ -978,6 +978,24 @@ describe("agent actions", () => {
     expect(arena(update({ floor: -2048 }).map)?.floor).toBe(-2048);
   });
 
+  it("refuses an edit that would make the map too big to save", () => {
+    const full = crowded(20000);
+    expect(() => runAgentAction(full, "addThing", ["imp", 120, 170])).toThrow(
+      "That would make the map too big to save, so nothing changed. The map would have 20,001 things, more than the 20,000 Wadsmith can keep.",
+    );
+    const over = crowded(20001);
+    expect(() => runAgentAction(over, "addThing", ["imp", 120, 170])).toThrow(
+      "20,002 things",
+    );
+    const light = runAgentAction(over, "updateRoom", [
+      { room: "Arena", light: 96 },
+    ]);
+    expect(light.map.sectors[2].light).toBe(96);
+    expect(
+      runAgentAction(over, "removeThing", ["crowd-0"]).map.things,
+    ).toHaveLength(20000);
+  });
+
   it("says when a page asked for more than it gives", () => {
     const many = runAgentAction(testMap, "listThings", [{ limit: 500 }]);
     expect(many.result).toMatchObject({
@@ -1034,6 +1052,20 @@ describe.skipIf(!ready)("a map built by agent actions in the engine", () => {
 });
 
 // A start room, a door and an arena with an imp in it.
+function crowded(total: number): GameMap {
+  const crowd = Array.from(
+    { length: total - testMap.things.length },
+    (_, index) => ({
+      id: `crowd-${index}`,
+      kind: "imp" as const,
+      x: 96 + (index % 100),
+      y: 160,
+      angle: 0,
+    }),
+  );
+  return { ...testMap, things: [...testMap.things, ...crowd] };
+}
+
 function firstRooms() {
   return build(blank, [
     [

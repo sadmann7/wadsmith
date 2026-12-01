@@ -142,6 +142,24 @@ describe("the wadsmith MCP server", () => {
     expect(call("saveMap").text).toMatch(/saveMap needs "path"/);
   });
 
+  it("refuses edits and saves that would make the map too big to keep", () => {
+    const full = crowded(20000);
+    const { call, disk, server } = start(full, "kept.json");
+    const refused = call("addThing", { kind: "imp", x: 120, y: 170 });
+    expect(refused.failed).toBe(true);
+    expect(refused.text).toMatch(
+      /too big to save, so nothing changed\. The map would have 20,001 things/,
+    );
+    expect(server.map()).toBe(full);
+    expect(disk.has("kept.json")).toBe(false);
+
+    const over = start(crowded(20001));
+    const save = over.call("saveMap", { path: "big.json" });
+    expect(save.failed).toBe(true);
+    expect(save.text).toMatch(/20,001 things, more than the 20,000/);
+    expect(over.disk.has("big.json")).toBe(false);
+  });
+
   it("places a mod's things and builds its patch into the WAD", () => {
     const mod = packWad([
       {
@@ -278,6 +296,20 @@ describe("the wadsmith MCP server", () => {
     expect(call("listRooms").text).not.toMatch(/live link/);
   });
 });
+
+function crowded(total: number) {
+  const crowd = Array.from(
+    { length: total - testMap.things.length },
+    (_, index) => ({
+      id: `crowd-${index}`,
+      kind: "imp" as const,
+      x: 96 + (index % 100),
+      y: 160,
+      angle: 0,
+    }),
+  );
+  return { ...testMap, things: [...testMap.things, ...crowd] };
+}
 
 function start(
   map?: typeof testMap,
