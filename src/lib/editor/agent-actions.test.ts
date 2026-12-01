@@ -934,11 +934,78 @@ describe("agent actions", () => {
     expect(help.map((item) => item.name)).toEqual(agentActionNames);
   });
 
+  it("refuses a number out of its range instead of changing it", () => {
+    const update = (args: Record<string, unknown>) =>
+      runAgentAction(testMap, "updateRoom", [{ room: "Arena", ...args }]);
+    expect(() => update({ light: 999 })).toThrow(
+      '"light" must be from 0 to 255.',
+    );
+    expect(() => update({ light: -1 })).toThrow(
+      '"light" must be from 0 to 255.',
+    );
+    expect(() => update({ floor: 99999 })).toThrow(
+      '"floor" must be from -2048 to 2048.',
+    );
+    expect(() => update({ light: 200.5 })).toThrow(
+      '"light" must be a whole number.',
+    );
+    expect(() =>
+      runAgentAction(testMap, "addThing", ["imp", 40000, 160]),
+    ).toThrow('"x" must be from -32000 to 32000.');
+    expect(() =>
+      runAgentAction(testMap, "addRoom", [
+        [
+          { x: 0, y: 2000 },
+          { x: 64, y: 2000 },
+          { x: 64.5, y: 2064 },
+        ],
+      ]),
+    ).toThrow('Point 3 of "corners": "x" must be a whole number.');
+    expect(() =>
+      runAgentAction(testMap, "updateThing", [{ thing: "imp-1", angle: 4000 }]),
+    ).toThrow('"angle" must be from -3600 to 3600.');
+    expect(() =>
+      runAgentAction(testMap, "addConnectedRoom", ["Arena", "east", 9000]),
+    ).toThrow('"depth" must be from 8 to 4096.');
+    expect(() =>
+      runAgentAction(testMap, "setLineSpecial", ["v3|v4", 0.4]),
+    ).toThrow('"special" must be a whole number.');
+
+    const arena = (map: GameMap) =>
+      map.sectors.find((sector) => sector.name === "Arena");
+    expect(arena(update({ light: 255 }).map)?.light).toBe(255);
+    expect(arena(update({ light: "96" }).map)?.light).toBe(96);
+    expect(arena(update({ floor: -2048 }).map)?.floor).toBe(-2048);
+  });
+
+  it("says when a page asked for more than it gives", () => {
+    const many = runAgentAction(testMap, "listThings", [{ limit: 500 }]);
+    expect(many.result).toMatchObject({
+      total: 4,
+      offset: 0,
+      adjusted: ['"limit" 500 was set to 50, the most.'],
+    });
+    const past = runAgentAction(testMap, "listRooms", [{ offset: 9 }]);
+    expect(past.result).toEqual({
+      total: 4,
+      offset: 4,
+      items: [],
+      adjusted: ['"offset" 9 was set to 4, the end of the list.'],
+    });
+    expect(
+      runAgentAction(testMap, "listRooms", [{ limit: 2 }]).result,
+    ).not.toHaveProperty("adjusted");
+    expect(() =>
+      runAgentAction(testMap, "listRooms", [{ offset: -1 }]),
+    ).toThrow('"offset" must be 0 or more.');
+  });
+
   it("describes every action and parameter", () => {
     for (const action of agentActions) {
       expect(action.description.length).toBeGreaterThan(10);
       for (const param of action.params) {
         expect(param.description.length).toBeGreaterThan(3);
+        if (param.type === "number") expect(param.min).toBeDefined();
       }
       // A required parameter never follows an optional one, so positional
       // arguments stay in order.

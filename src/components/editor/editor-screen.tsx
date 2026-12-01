@@ -16,6 +16,7 @@ import {
   CircleDot,
   CircleX,
   Ellipsis,
+  Loader,
   PenLine,
   Pentagon,
   Play,
@@ -672,17 +673,19 @@ export function EditorScreen({
   const limits = useVanillaLimits(map);
   const limitIssues = limits.issues;
   const mapChecks = useMapChecks(map, context);
-  const checkedMap = mapChecks.map;
+  const isChecking = mapChecks === null;
+  const checkedMap = mapChecks?.map ?? null;
   const checks = React.useMemo(
-    () => [...mapChecks.issues, ...limitIssues],
-    [mapChecks.issues, limitIssues],
+    () => [...(mapChecks?.issues ?? []), ...limitIssues],
+    [mapChecks, limitIssues],
   );
   // A join fix reshapes rooms, too slow to redo on every render of a big map.
   const shownChecks = React.useMemo(
     () =>
-      checks
-        .slice(0, 8)
-        .map((issue) => ({ issue, fixed: fixIssue(checkedMap, issue) })),
+      checks.slice(0, 8).map((issue) => ({
+        issue,
+        fixed: checkedMap ? fixIssue(checkedMap, issue) : null,
+      })),
     [checkedMap, checks],
   );
   const issues = checks.filter((issue) => issue.severity === "error");
@@ -692,9 +695,11 @@ export function EditorScreen({
     (issue) => issue.severity === "error",
   )
     ? "error"
-    : checks.length > 0
-      ? "warning"
-      : "ready";
+    : isChecking
+      ? "checking"
+      : checks.length > 0
+        ? "warning"
+        : "ready";
   const warningCount = checks.length - issues.length;
   const checkSummary =
     checks.length === 0
@@ -711,7 +716,9 @@ export function EditorScreen({
           .join(" · ");
   const mapStatus =
     checks.length === 0
-      ? "Ready"
+      ? isChecking
+        ? "Checking…"
+        : "Ready"
       : `${checks.length} ${checks.length === 1 ? "problem" : "problems"}`;
   const callouts = React.useMemo(() => {
     const next = checks
@@ -2778,11 +2785,19 @@ export function EditorScreen({
             {checks.length === 0 ? (
               <span className={buttonVariants({ variant: "ghost" })}>
                 <span className="sr-only">Map check: </span>
-                <CircleCheck
-                  size={15}
-                  className="text-success"
-                  aria-hidden="true"
-                />
+                {isChecking ? (
+                  <Loader
+                    size={15}
+                    className="text-muted-foreground motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <CircleCheck
+                    size={15}
+                    className="text-success"
+                    aria-hidden="true"
+                  />
+                )}
                 <span className="max-xl:sr-only">{mapStatus}</span>
               </span>
             ) : (
@@ -3014,7 +3029,9 @@ export function EditorScreen({
                           ? "Draw a room to start, place a player start in it, then play it."
                           : canPlay
                             ? "This map is ready, so play it, then change anything and play again."
-                            : "Fix what the map check lists, then play it."}
+                            : isChecking
+                              ? "Checking the map before it can be played."
+                              : "Fix what the map check lists, then play it."}
                       </p>
                       <div className="flex gap-2">
                         <Button

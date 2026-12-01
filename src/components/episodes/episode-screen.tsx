@@ -1,7 +1,6 @@
 "use client";
 
 import { diffMaps, getIsEmptyPatch, type MapPatch } from "@rooms/map-patch";
-import dynamic from "next/dynamic";
 import * as React from "react";
 
 import type { Level } from "@/components/play/play-panel";
@@ -11,6 +10,7 @@ import type { GameMap } from "@/lib/map/types";
 
 import { SidebarDrawer, type SidebarProps } from "@/components/app-sidebar";
 import { mapFileName, wadFileName } from "@/components/editor/build-dialog";
+import { lazyPart, PartUnavailable } from "@/components/lazy-part";
 import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -134,35 +134,45 @@ import type { ImportedMap } from "./wad-import-dialog";
 import { EpisodeHome } from "./episode-home";
 import { FeaturedMaps } from "./featured-maps";
 
-const EditorScreen = dynamic(() =>
-  import("@/components/editor/editor-screen").then((m) => m.EditorScreen),
+const EditorScreen = lazyPart(
+  () => import("@/components/editor/editor-screen").then((m) => m.EditorScreen),
+  (props) => <PartUnavailable onClose={props.onOpenEpisodes} />,
 );
-const GameView = dynamic(() =>
-  import("@/components/play/play-panel").then((m) => m.GameView),
+const GameView = lazyPart(
+  () => import("@/components/play/play-panel").then((m) => m.GameView),
+  (props) => <PartUnavailable onClose={props.onExit} />,
 );
-const PlayTogether = dynamic(() =>
-  import("@/components/play/play-together").then((m) => m.PlayTogether),
+const PlayTogether = lazyPart(
+  () => import("@/components/play/play-together").then((m) => m.PlayTogether),
+  (props) => <PartUnavailable onClose={props.onClose} />,
 );
-const EpisodeBuildDialog = dynamic(() =>
-  import("./episode-build-dialog").then((m) => m.EpisodeBuildDialog),
+const EpisodeBuildDialog = lazyPart(
+  () => import("./episode-build-dialog").then((m) => m.EpisodeBuildDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
 );
-const MapDialog = dynamic(() =>
-  import("./map-dialog").then((m) => m.MapDialog),
+const MapDialog = lazyPart(
+  () => import("./map-dialog").then((m) => m.MapDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
 );
-const PublishDialog = dynamic(() =>
-  import("./publish-dialog").then((m) => m.PublishDialog),
+const PublishDialog = lazyPart(
+  () => import("./publish-dialog").then((m) => m.PublishDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
 );
-const ResourcesDialog = dynamic(() =>
-  import("./resources-dialog").then((m) => m.ResourcesDialog),
+const ResourcesDialog = lazyPart(
+  () => import("./resources-dialog").then((m) => m.ResourcesDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
 );
-const ShareDialog = dynamic(() =>
-  import("./share-dialog").then((m) => m.ShareDialog),
+const ShareDialog = lazyPart(
+  () => import("./share-dialog").then((m) => m.ShareDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
 );
-const WadImportDialog = dynamic(() =>
-  import("./wad-import-dialog").then((m) => m.WadImportDialog),
+const WadImportDialog = lazyPart(
+  () => import("./wad-import-dialog").then((m) => m.WadImportDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
 );
-const WadPlayDialog = dynamic(() =>
-  import("./wad-play-dialog").then((m) => m.WadPlayDialog),
+const WadPlayDialog = lazyPart(
+  () => import("./wad-play-dialog").then((m) => m.WadPlayDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
 );
 
 interface Session {
@@ -1740,12 +1750,16 @@ export function EpisodeScreen() {
               id: entry.id,
               slot: entry.slot,
               name: mapName(entry),
-              health: mapStatus(
-                entry,
-                checks.problem(entry),
-                context,
-                checks.vanilla(entry),
-              ).kind,
+              // The editor shows its own map's health from its own checks.
+              health:
+                entry.id === session.id
+                  ? "checking"
+                  : mapStatus(
+                      entry,
+                      checks.problem(entry),
+                      context,
+                      checks.vanilla(entry),
+                    ).kind,
             })),
             currentId: session.id,
             canAddMap: freeSlots(maps, undefined, game).length > 0,

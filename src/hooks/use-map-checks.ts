@@ -17,11 +17,17 @@ interface CheckJob {
   stop: () => void;
 }
 
-// Until the worker first answers, or without one, the map is checked on the
-// page once an edit has painted.
-export function useMapChecks(map: GameMap, context: CheckContext): MapChecks {
+// The worker checks the map, and null means it hasn't answered yet. Without a
+// worker, or once it fails, the map is checked on the page after an edit has
+// painted.
+export function useMapChecks(
+  map: GameMap,
+  context: CheckContext,
+): MapChecks | null {
   const [found, setFound] = React.useState<MapChecks | null>(null);
-  const [hasFailed, setHasFailed] = React.useState(false);
+  const [hasFailed, setHasFailed] = React.useState(
+    () => typeof Worker === "undefined",
+  );
   const job = React.useRef<CheckJob | null>(null);
   React.useEffect(() => {
     if (typeof Worker === "undefined") return;
@@ -39,28 +45,25 @@ export function useMapChecks(map: GameMap, context: CheckContext): MapChecks {
     );
     job.current = started;
     return () => {
-      started.stop();
+      started?.stop();
       job.current = null;
     };
   }, []);
   React.useEffect(() => {
     job.current?.send(map, context);
   }, [map, context]);
-  const fromWorker = hasFailed ? null : found;
-  const deferred = React.useDeferredValue(fromWorker ? null : map);
+  const deferred = React.useDeferredValue(hasFailed ? map : null);
   const onPage = React.useMemo(
     () =>
-      fromWorker || !deferred
-        ? null
-        : { map: deferred, issues: checkOnPage(deferred, context) },
-    [fromWorker, deferred, context],
+      deferred
+        ? { map: deferred, issues: checkOnPage(deferred, context) }
+        : null,
+    [deferred, context],
   );
   // The worker's last result stands in until the page has checked the map,
   // so a failed worker never reports an unchecked map as clean.
-  return fromWorker ?? onPage ?? found ?? { map, issues: noIssues };
+  return hasFailed ? (onPage ?? found) : found;
 }
-
-const noIssues: CheckedIssue[] = [];
 
 function sameIssues(left: CheckedIssue[], right: CheckedIssue[]) {
   if (left === right) return true;
@@ -73,11 +76,21 @@ function sameIssues(left: CheckedIssue[], right: CheckedIssue[]) {
 function startChecks(
   onResult: (found: MapChecks) => void,
   onFail: () => void,
-): CheckJob {
-  const worker = new Worker(
-    new URL("../lib/map/check-worker.ts", import.meta.url),
-    { type: "module" },
-  );
+): CheckJob | null {
+  let worker: Worker;
+  try {
+    worker = new Worker(
+      new URL("../lib/map/check-worker.ts", import.meta.url),
+      { type: "module" },
+    );
+  } catch {
+    onFail();
+    return null;
+  }
+  const fail = () => {
+    worker.terminate();
+    onFail();
+  };
   let id = 0;
   let running: GameMap | null = null;
   let waiting: { map: GameMap; context: CheckContext } | null = null;
@@ -88,7 +101,11 @@ function startChecks(
     const request: CheckRequest = { id, map };
     if (context !== sentContext) request.context = context;
     sentContext = context;
-    worker.postMessage(request);
+    try {
+      worker.postMessage(request);
+    } catch {
+      fail();
+    }
   };
   worker.addEventListener("message", ({ data }: MessageEvent<CheckResult>) => {
     if (data.id !== id || !running) return;
@@ -100,10 +117,8 @@ function startChecks(
     }
     onResult({ map, issues: data.issues });
   });
-  worker.addEventListener("error", () => {
-    worker.terminate();
-    onFail();
-  });
+  worker.addEventListener("error", fail);
+  worker.addEventListener("messageerror", fail);
   return {
     send(map, context) {
       if (running) waiting = { map, context };

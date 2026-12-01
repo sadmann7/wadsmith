@@ -48,10 +48,23 @@ describe("the wadsmith MCP server", () => {
     const addRoom = tools.find((tool) => tool.name === "addRoom");
     expect(addRoom?.inputSchema.required).toEqual(["corners"]);
     expect(addRoom?.inputSchema.properties).toMatchObject({
-      corners: { type: "array", items: { required: ["x", "y"] } },
-      light: { type: "number" },
+      corners: {
+        type: "array",
+        items: {
+          required: ["x", "y"],
+          properties: { x: { minimum: -32000, maximum: 32000 } },
+        },
+      },
+      light: { type: "integer", minimum: 0, maximum: 255 },
     });
     expect(addRoom?.annotations.readOnlyHint).toBe(false);
+    for (const tool of tools) {
+      for (const property of Object.values(tool.inputSchema.properties)) {
+        if ((property as { type?: string }).type === "integer") {
+          expect(property).toHaveProperty("minimum");
+        }
+      }
+    }
     expect(
       tools.find((tool) => tool.name === "checkMap")?.annotations.readOnlyHint,
     ).toBe(true);
@@ -67,6 +80,9 @@ describe("the wadsmith MCP server", () => {
       todo: [],
     });
     expect(server.map().things.at(-1)).toMatchObject({ kind: "medikit" });
+    const bright = call("updateRoom", { room: "Arena", light: 999 });
+    expect(bright.failed).toBe(true);
+    expect(bright.text).toBe('"light" must be from 0 to 255.');
     // A read answers with what it found, and leaves the map alone.
     const before = server.map();
     const rooms = JSON.parse(call("listRooms").text) as {
@@ -204,6 +220,13 @@ describe("the wadsmith MCP server", () => {
     const source = testMap.things.at(-1);
     expect(moved?.x).toBe((source?.x ?? 0) + 2048);
     expect(call("importMap", { path: "nowhere.json" }).failed).toBe(true);
+    expect(call("importMap", { path: "part.json", x: 0.5 }).text).toBe(
+      '"x" must be a whole number.',
+    );
+    expect(call("importMap", { path: "part.json", y: 40000 }).text).toBe(
+      '"y" must be from -32000 to 32000.',
+    );
+    expect(server.map().sectors).toHaveLength(8);
     disk.set(
       "empty.json",
       serializeMap({ vertices: {}, sectors: [], things: [], switches: [] }),
