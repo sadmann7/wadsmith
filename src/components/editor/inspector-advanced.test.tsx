@@ -9,7 +9,12 @@ import { sectorEdges, wallKey } from "@/lib/map/geometry";
 import { testMap } from "@/lib/map/test-map";
 import { createFlatAssets } from "@/lib/wad/assets";
 
-import { LineInspector, SectorInspector, ThingInspector } from "./inspector";
+import {
+  LineInspector,
+  LinesInspector,
+  SectorInspector,
+  ThingInspector,
+} from "./inspector";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -24,8 +29,9 @@ afterEach(() => {
 
 const assets = createFlatAssets();
 const [room] = testMap.sectors;
-const [edge] = sectorEdges(room);
+const [edge, nextEdge] = sectorEdges(room);
 const wall = wallKey(edge.from, edge.to);
+const nextWall = wallKey(nextEdge.from, nextEdge.to);
 
 it("keeps a wall's raw fields in a closed Advanced section", () => {
   renderLine("vanilla");
@@ -55,6 +61,25 @@ it("still lists a port flag that is set on a vanilla map", () => {
     />,
   );
   expect(document.body.textContent).toContain("Let use pass through (Boom)");
+  expect(document.body.textContent).not.toContain("(MBF21)");
+});
+
+it("lists a port flag that only some of the selected lines have", () => {
+  render(
+    <LinesInspector
+      map={{ ...withLevel("vanilla"), lines: { [wall]: { passUse: true } } }}
+      walls={[wall, nextWall]}
+      assets={assets}
+      onPaint={() => {}}
+      onOffset={() => {}}
+      onFlag={() => {}}
+      onAction={() => {}}
+      onTag={() => {}}
+      onTargetChange={() => {}}
+      onFrontChange={() => {}}
+    />,
+  );
+  expect(advancedSection().textContent).toContain("Let use pass through");
   expect(document.body.textContent).not.toContain("(MBF21)");
 });
 

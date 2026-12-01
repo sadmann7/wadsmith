@@ -285,8 +285,7 @@ const modeHints: Record<EditMode, string> = {
     "Click a wall to change its textures or what it does. Drag a wall or a room to move it.",
   sectors:
     "Click a room to select it, and drag it to move it. Shift-click adds a room, and Shift-drag selects a box.",
-  things:
-    "Click a thing to select it, or pick one in the inspector to place it.",
+  things: "Click a thing to select it, or pick one on the left to place it.",
 };
 
 const toolHints: Record<Exclude<MapTool, "select">, string> = {

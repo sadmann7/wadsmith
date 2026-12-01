@@ -1158,9 +1158,8 @@ export function LinesInspector({
           ...(look.twoSided
             ? [{ flag: "blocksAll", label: "Blocks players and enemies" }]
             : []),
-          ...shownLineFlags(
-            map.complevel ?? "vanilla",
-            (flag) => look.flags[flag],
+          ...shownLineFlags(map.complevel ?? "vanilla", (flag) =>
+            walls.some((wall) => Boolean(map.lines?.[wall]?.[flag])),
           ),
         ].map(({ flag, label }) => (
           <ToggleField
