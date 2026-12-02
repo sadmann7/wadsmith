@@ -35,6 +35,7 @@ import { actionForSpecial } from "@/lib/map/lines";
 import { type CustomThings, thingLabel } from "@/lib/wad/custom-things";
 
 import {
+  type EditMode,
   MapCamera,
   MapCaption,
   MapConnecting,
@@ -71,6 +72,13 @@ interface Area {
   right: number;
   bottom: number;
 }
+
+const pickedInMode: Record<EditMode, string> = {
+  vertices: "corner",
+  sectors: "room or door",
+  lines: "wall",
+  things: "thing or switch",
+};
 
 const linkEnd = 4;
 const markSize = 4;
@@ -362,6 +370,7 @@ export const MapCanvas = React.memo(function MapCanvas({
   return (
     <MapEditor
       aria-label="Map"
+      aria-description={`Alt and an arrow key pick the nearest ${pickedInMode[props.editMode ?? "vertices"]} that way.${props.editMode === "sectors" ? "" : " Rooms are picked in sector mode."}`}
       className="map"
       map={map}
       data-crowded={crowded ? "" : undefined}

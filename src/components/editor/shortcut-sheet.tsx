@@ -458,6 +458,10 @@ function shortcutGroups(keymap: Keymap): Group[] {
           does: "Nudge the selection, with Shift for 8 steps",
         },
         {
+          keys: [gesture("alt", "arrows")],
+          does: "Pick the nearest of what the mode works on in that direction: a corner, a room or door, a wall, or a thing or switch",
+        },
+        {
           keys: [gesture("shift", "click")],
           does: "Add a corner, a wall, a thing or a room to the selection",
         },
