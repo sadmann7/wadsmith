@@ -18,7 +18,7 @@ function SegmentedControl({
       className={className}
       {...props}
     >
-      <SegmentedControlPrimitive.SegmentedControlIndicator className="transition-[top,left,width] duration-150 motion-reduce:transition-none" />
+      <SegmentedControlPrimitive.SegmentedControlIndicator />
       {children}
     </SegmentedControlPrimitive.SegmentedControl>
   );
