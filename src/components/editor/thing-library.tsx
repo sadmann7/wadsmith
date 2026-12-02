@@ -41,7 +41,7 @@ interface ThingLibraryProps extends Omit<
   onPick: (pick: ThingPick | null) => void;
   onQueryChange: (query: string) => void;
   onTabChange: (tab: ThingTab) => void;
-  onClose: () => void;
+  onClose: (reason: "escape" | "button") => void;
 }
 
 export function ThingLibrary({
@@ -78,7 +78,7 @@ export function ThingLibrary({
           return;
         }
         event.preventDefault();
-        onClose();
+        onClose("escape");
       }}
     >
       <header className="selection-header">
@@ -86,7 +86,11 @@ export function ThingLibrary({
           <h2 id={titleId}>Things</h2>
           <p>Pick one, then click a floor</p>
         </div>
-        <Button size="icon" aria-label="Close things" onClick={onClose}>
+        <Button
+          size="icon"
+          aria-label="Close things"
+          onClick={() => onClose("button")}
+        >
           <X size={14} aria-hidden="true" />
         </Button>
       </header>

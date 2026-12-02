@@ -2328,7 +2328,10 @@ export function EditorScreen({
         }}
         onQueryChange={thingPanel.setQuery}
         onTabChange={thingPanel.setTab}
-        onClose={thingPanel.close}
+        onClose={(reason) => {
+          if (reason === "escape" && tool === "thing") setTool("select");
+          thingPanel.close();
+        }}
       />
     </React.Activity>
   );
