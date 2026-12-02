@@ -84,8 +84,8 @@ export function AppSidebar({
           Featured maps
         </SidebarLink>
         <div className="grid gap-0.5">
-          <div className="mb-1 flex h-6 items-center justify-between pr-1 pl-2 font-mono text-xs tracking-[0.08em] text-muted-foreground">
-            EPISODES
+          <div className="mb-1 flex h-6 items-center justify-between pr-1 pl-2 text-xs text-muted-foreground">
+            Episodes
             {onCreateEpisode ? (
               <button
                 type="button"

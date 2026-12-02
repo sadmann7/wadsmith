@@ -484,24 +484,24 @@ export function EpisodeHome({
             {sorted.length > 0 ? (
               <table className="w-full border-separate border-spacing-0 text-left">
                 <thead>
-                  <tr className="h-8 font-mono text-xs tracking-wide text-muted-foreground [&>th]:border-b [&>th]:border-border [&>th]:font-normal">
+                  <tr className="h-8 text-xs text-muted-foreground [&>th]:border-b [&>th]:border-border [&>th]:font-normal">
                     <th className="w-6">
                       <span className="sr-only">Order</span>
                     </th>
-                    <th className="w-16">SLOT</th>
+                    <th className="w-16">Slot</th>
                     <th className="w-36 max-[900px]:hidden">
                       <span className="sr-only">Preview</span>
                     </th>
-                    <th className="pl-6 max-[900px]:pl-0">MAP</th>
+                    <th className="pl-6 max-[900px]:pl-0">Map</th>
                     <th className="w-20 text-right max-[700px]:hidden">
-                      SECTORS
+                      Sectors
                     </th>
                     <th className="w-20 text-right max-[700px]:hidden">
-                      THINGS
+                      Things
                     </th>
-                    <th className="w-16 text-right max-[480px]:hidden">PAR</th>
-                    <th className="w-32 pl-4">STATUS</th>
-                    <th className="w-24 max-[900px]:hidden">EDITED</th>
+                    <th className="w-16 text-right max-[480px]:hidden">Par</th>
+                    <th className="w-32 pl-4">Status</th>
+                    <th className="w-24 max-[900px]:hidden">Edited</th>
                     <th className="w-10">
                       <span className="sr-only">Actions</span>
                     </th>
