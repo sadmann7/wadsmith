@@ -13,6 +13,7 @@ import { sectorAt } from "./geometry";
 import { findTouches, joinTouch } from "./join";
 import { getIsInLineOfFire } from "./line-of-fire";
 import { endsLevel, fitLineAction, triggersFor } from "./lines";
+import { storageProblem } from "./storage";
 import { findStuckThings } from "./stuck";
 import {
   activeLineActions,
@@ -329,6 +330,17 @@ export function checkMap(map: GameMap, context?: CheckContext): CheckedIssue[] {
     ...warnings.map((issue) => ({ ...issue, severity: "warning" as const })),
     ...mapWarnings(map, context?.custom),
   ];
+}
+
+export function storageCheck(map: GameMap): CheckedIssue | null {
+  const problem = storageProblem(map);
+  if (!problem) return null;
+  return {
+    id: "too-big",
+    severity: "warning",
+    message: "The map isn't saving",
+    detail: `${problem} Edits are lost when the page closes until some are removed.`,
+  };
 }
 
 export function issueText({ message, detail }: MapIssue) {

@@ -119,7 +119,12 @@ import {
   thingKinds,
   wallTextures,
 } from "@/lib/map/catalog";
-import { type CheckedIssue, fixIssue, issueText } from "@/lib/map/checks";
+import {
+  type CheckedIssue,
+  fixIssue,
+  issueText,
+  storageCheck,
+} from "@/lib/map/checks";
 import {
   addNote,
   addPlayerStarts,
@@ -677,9 +682,14 @@ export function EditorScreen({
   const mapChecks = useMapChecks(map, context);
   const isChecking = mapChecks === null;
   const checkedMap = mapChecks?.map ?? null;
+  const storageIssue = React.useMemo(() => storageCheck(map), [map]);
   const checks = React.useMemo(
-    () => [...(mapChecks?.issues ?? []), ...limitIssues],
-    [mapChecks, limitIssues],
+    () => [
+      ...(storageIssue ? [storageIssue] : []),
+      ...(mapChecks?.issues ?? []),
+      ...limitIssues,
+    ],
+    [storageIssue, mapChecks, limitIssues],
   );
   // A join fix reshapes rooms, too slow to redo on every render of a big map.
   const shownChecks = React.useMemo(
@@ -3822,11 +3832,13 @@ export function EditorScreen({
                 ))}
               </MenuContent>
             </Menu>
-            <span role="status">
-              {tooBig
-                ? `Not saved: ${tooBig} Remove some to save again.`
-                : saveLabels[saveStatus]}
-            </span>
+            {tooBig ? (
+              <span role="alert" className="text-destructive">
+                Not saved: {tooBig} Remove some to save again.
+              </span>
+            ) : (
+              <span role="status">{saveLabels[saveStatus]}</span>
+            )}
           </div>
         </footer>
       </div>
