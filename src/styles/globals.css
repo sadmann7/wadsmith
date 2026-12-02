@@ -730,7 +730,7 @@
 
   @media (min-width: 821px) and (max-width: 919px) {
     .workspace[data-library] {
-      grid-template-rows: 260px minmax(0, 1fr);
+      grid-template-rows: min(260px, 35vh) minmax(0, 1fr);
       grid-template-columns: 64px minmax(0, 1fr) 328px;
     }
 

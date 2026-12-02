@@ -285,7 +285,8 @@ const modeHints: Record<EditMode, string> = {
     "Click a wall to change its textures or what it does. Drag a wall or a room to move it.",
   sectors:
     "Click a room to select it, and drag it to move it. Shift-click adds a room, and Shift-drag selects a box.",
-  things: "Click a thing to select it, or pick one on the left to place it.",
+  things:
+    "Click a thing to select it, or pick one from the Things list to place it.",
 };
 
 const toolHints: Record<Exclude<MapTool, "select">, string> = {
@@ -3567,7 +3568,7 @@ export function EditorScreen({
                   ) : (
                     <p className="text-muted-foreground">
                       {placingThings
-                        ? "Pick a thing from the list on the left, then click a floor to place it."
+                        ? "Pick a thing from the Things list, then click a floor to place it."
                         : "Click a room or thing on the map."}
                     </p>
                   )}
