@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { GameMap } from "@/lib/map/types";
 
 import { thingCatalog } from "@/lib/map/catalog";
 import { testMap } from "@/lib/map/test-map";
 
-import { ThingLibrary } from "./thing-library";
+import { defaultThingTab, ThingLibrary } from "./thing-library";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -34,13 +34,40 @@ it("opens on the enemies once the map has a player start", () => {
   expect(shownThings()).not.toContain(thingCatalog.player.label);
 });
 
+it("says whether Escape or the close button closed it", () => {
+  const onClose = render(testMap);
+  const close = document.querySelector<HTMLElement>(
+    'button[aria-label="Close things"]',
+  );
+  React.act(() => close?.click());
+  React.act(() => {
+    close?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  expect(onClose.mock.calls).toEqual([["button"], ["escape"]]);
+});
+
 function render(map: GameMap) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  const onClose = vi.fn();
   React.act(() =>
-    root?.render(<ThingLibrary map={map} picked={null} onPick={() => {}} />),
+    root?.render(
+      <ThingLibrary
+        map={map}
+        picked={null}
+        query=""
+        tab={defaultThingTab(map, null)}
+        onPick={() => {}}
+        onQueryChange={() => {}}
+        onTabChange={() => {}}
+        onClose={onClose}
+      />,
+    ),
   );
+  return onClose;
 }
 
 function shownThings() {

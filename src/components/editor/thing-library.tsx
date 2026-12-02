@@ -1,9 +1,10 @@
-import { Search, TriangleAlert } from "lucide-react";
+import { Search, TriangleAlert, X } from "lucide-react";
 import * as React from "react";
 
 import type { CustomThing } from "@/lib/map/dehacked";
 import type { GameMap, ThingKind, ThingSkill } from "@/lib/map/types";
 
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/field";
 import { InputGroup, InputGroupInput } from "@/components/ui/input";
 import {
@@ -18,20 +19,29 @@ import { type CustomThings } from "@/lib/wad/custom-things";
 
 import { InspectorSection } from "./inspector-section";
 
-type ThingTab = "enemy" | "item" | "key" | "decor" | "custom";
+export type ThingTab = "enemy" | "item" | "key" | "decor" | "custom";
 
 export interface ThingPick {
   kind: ThingKind;
   type?: number;
 }
 
-interface ThingLibraryProps {
+interface ThingLibraryProps extends Omit<
+  React.ComponentProps<"section">,
+  "children"
+> {
   map: GameMap;
   picked: ThingPick | null;
   kinds?: readonly ThingKind[];
   // The things the added DEHACKED patches number.
   custom?: CustomThings;
+  query: string;
+  tab: ThingTab;
+  searchRef?: React.Ref<HTMLInputElement>;
   onPick: (pick: ThingPick | null) => void;
+  onQueryChange: (query: string) => void;
+  onTabChange: (tab: ThingTab) => void;
+  onClose: (reason: "escape" | "button") => void;
 }
 
 export function ThingLibrary({
@@ -39,26 +49,78 @@ export function ThingLibrary({
   picked,
   kinds = thingKinds,
   custom = noCustomThings,
+  query,
+  tab,
+  searchRef,
   onPick,
+  onQueryChange,
+  onTabChange,
+  onClose,
+  onKeyDown,
+  ...props
 }: ThingLibraryProps) {
+  const titleId = React.useId();
   return (
-    <>
+    <section
+      aria-labelledby={titleId}
+      {...props}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          (event.target as Element).getAttribute("aria-expanded") === "true"
+        ) {
+          return;
+        }
+        event.preventDefault();
+        onClose("escape");
+      }}
+    >
       <header className="selection-header">
         <div className="min-w-0 flex-1">
-          <h2>Things</h2>
+          <h2 id={titleId}>Things</h2>
           <p>Pick one, then click a floor</p>
         </div>
+        <Button
+          size="icon"
+          aria-label="Close things"
+          onClick={() => onClose("button")}
+        >
+          <X size={14} aria-hidden="true" />
+        </Button>
       </header>
-      <PlaceThings
-        picked={picked}
-        hasStart={map.things.some((thing) => thing.kind === "player")}
-        kinds={kinds}
-        custom={custom}
-        onPick={onPick}
-      />
-      <BalancePanel map={map} custom={custom} />
-    </>
+      <div className="thing-panel-body">
+        <PlaceThings
+          picked={picked}
+          kinds={kinds}
+          custom={custom}
+          query={query}
+          tab={tab}
+          searchRef={searchRef}
+          onPick={onPick}
+          onQueryChange={onQueryChange}
+          onTabChange={onTabChange}
+        />
+        <BalancePanel map={map} custom={custom} />
+      </div>
+    </section>
   );
+}
+
+export function defaultThingTab(
+  map: GameMap,
+  picked: ThingPick | null,
+): ThingTab {
+  if (picked?.kind === "custom") return "custom";
+  if (picked) return tabOf(picked.kind);
+  return map.things.some((thing) => thing.kind === "player")
+    ? "enemy"
+    : tabOf("player");
 }
 
 const noCustomThings: CustomThings = new Map();
@@ -77,10 +139,14 @@ const thingTabs: { value: ThingTab; label: string }[] = [
 
 interface PlaceThingsProps {
   picked: ThingPick | null;
-  hasStart: boolean;
   kinds: readonly ThingKind[];
   custom: CustomThings;
+  query: string;
+  tab: ThingTab;
+  searchRef?: React.Ref<HTMLInputElement>;
   onPick: (pick: ThingPick | null) => void;
+  onQueryChange: (query: string) => void;
+  onTabChange: (tab: ThingTab) => void;
 }
 
 interface ThingEntry {
@@ -94,21 +160,15 @@ interface ThingEntry {
 
 function PlaceThings({
   picked,
-  hasStart,
   kinds,
   custom,
+  query,
+  tab,
+  searchRef,
   onPick,
+  onQueryChange,
+  onTabChange,
 }: PlaceThingsProps) {
-  const [tab, setTab] = React.useState<ThingTab>(() =>
-    picked?.kind === "custom"
-      ? "custom"
-      : picked
-        ? tabOf(picked.kind)
-        : hasStart
-          ? "enemy"
-          : tabOf("player"),
-  );
-  const [query, setQuery] = React.useState("");
   const entries: ThingEntry[] = [
     ...kinds.map((kind) => ({
       key: kind,
@@ -145,17 +205,18 @@ function PlaceThings({
           aria-hidden="true"
         />
         <InputGroupInput
+          ref={searchRef}
           aria-label="Search things"
           placeholder="Search things"
           value={query}
-          onValueChange={setQuery}
+          onValueChange={onQueryChange}
         />
       </InputGroup>
       <SegmentedControl
         aria-label="Thing type"
         className="w-full [&>button]:flex-1 [&>button]:px-1"
         value={shownTab}
-        onValueChange={(next) => setTab(next as ThingTab)}
+        onValueChange={(next) => onTabChange(next as ThingTab)}
       >
         {tabs.map(({ value, label }) => (
           <SegmentedControlItem key={value} value={value}>
