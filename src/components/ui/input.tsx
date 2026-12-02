@@ -29,7 +29,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"label">) {
   return (
     <label
       className={cn(
-        "flex min-h-8 items-center gap-2 rounded-(--ui-radius) border border-input bg-popover px-2.5 has-focus-visible:border-ring has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring",
+        "flex min-h-8 items-center gap-2 rounded-(--ui-radius) border border-input bg-popover px-2.5 has-focus-visible:border-ring has-focus-visible:outline-1 has-focus-visible:outline-offset-0 has-focus-visible:outline-ring",
         className,
       )}
       {...props}

@@ -57,7 +57,7 @@ export function MapSwitcher({
     <nav aria-label="Breadcrumb" className="map-title min-w-0 gap-2">
       <button
         type="button"
-        className="min-w-0 truncate border-0 bg-transparent p-0 text-sm text-muted-foreground hover:text-foreground max-lg:hidden"
+        className="min-w-0 truncate rounded-[3px] border-0 bg-transparent p-0 text-sm text-muted-foreground hover:text-foreground max-lg:hidden"
         onClick={onEpisodeHome}
       >
         {episodeName}

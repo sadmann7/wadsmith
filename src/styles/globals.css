@@ -303,13 +303,48 @@
     font: inherit;
   }
 
-  :focus-visible {
-    outline: 2px solid var(--color-ring);
-    outline-offset: 1px;
+  /* A set colour at rest keeps transition-colors from fading the ring in from the text colour. */
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--color-ring);
   }
 
-  [data-slot$="-content"]:focus-visible {
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  :is(
+    [data-slot$="-content"],
+    [data-slot="menu-item"],
+    [data-slot="menu-checkbox-item"],
+    [data-slot="menu-radio-item"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="autocomplete-item"],
+    [data-slot="command-item"],
+    [data-slot="listbox-item"],
+    [data-slot="menu-content"] [data-slot="menu-trigger"],
+    [role="option"],
+    [role^="menuitem"]
+  ):focus-visible {
     outline: none;
+  }
+
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="combobox-input"],
+    [data-slot="autocomplete-input"],
+    [data-slot="select-trigger"]
+  ):focus-visible,
+  :is([data-slot="input-group"], [data-slot="number-input-group"]):has(
+    :focus-visible
+  ) {
+    border-color: var(--color-ring);
+    outline: 1px solid var(--color-ring);
+    outline-offset: 0;
   }
 
   /* Plain rows line up with check rows in a menu that has any. */
@@ -951,6 +986,8 @@
     gap: 8px;
     overflow: hidden;
     min-width: 0;
+    margin: -4px;
+    padding: 4px;
     white-space: nowrap;
   }
 
@@ -1447,6 +1484,7 @@
   }
 
   .map-camera:focus-visible {
+    border-radius: 50%;
     background: none;
   }
 
@@ -1601,6 +1639,9 @@
   }
 
   .inspector-section > summary {
+    margin-inline: -4px;
+    padding-inline: 4px;
+    border-radius: var(--ui-radius);
     list-style: none;
     cursor: default;
   }
