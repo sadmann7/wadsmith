@@ -8,7 +8,7 @@ import type { GameMap } from "@/lib/map/types";
 import { thingCatalog } from "@/lib/map/catalog";
 import { testMap } from "@/lib/map/test-map";
 
-import { ThingLibrary } from "./thing-library";
+import { defaultThingTab, ThingLibrary } from "./thing-library";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -43,7 +43,11 @@ function render(map: GameMap) {
       <ThingLibrary
         map={map}
         picked={null}
+        query=""
+        tab={defaultThingTab(map, null)}
         onPick={() => {}}
+        onQueryChange={() => {}}
+        onTabChange={() => {}}
         onClose={() => {}}
       />,
     ),

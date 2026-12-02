@@ -8,7 +8,7 @@ import { defaultKeys, resolveKeys } from "@/lib/editor/keymap";
 import { testMap } from "@/lib/map/test-map";
 
 import { type MapMode, MapTools } from "./map-tools";
-import { ThingLibrary } from "./thing-library";
+import { defaultThingTab, ThingLibrary } from "./thing-library";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -93,19 +93,34 @@ it("switches to Things mode when the toolbar opens it from another mode", async 
 
 it("keeps its search after closing and reopening", async () => {
   render("things");
-  const search = searchField();
-  React.act(() => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )?.set?.call(search, "imp");
-    search.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  typeSearch("imp");
   expect(searchField().value).toBe("imp");
   React.act(() => closeButton().click());
   React.act(() => toggleButton().click());
   await nextFrame();
   expect(searchField().value).toBe("imp");
+});
+
+it("keeps its search and tab when the view moves it to another pane", () => {
+  render("things");
+  typeSearch("imp");
+  const items = [
+    ...panelElement().querySelectorAll<HTMLElement>("[role=radio]"),
+  ].find((tab) => tab.textContent === "Items");
+  if (!items) throw new Error("The panel has no Items tab.");
+  React.act(() => items.click());
+  const before = document.querySelector(".thing-panel");
+  const switchView = [...document.querySelectorAll("button")].find(
+    (button) => button.textContent === "Switch view",
+  );
+  React.act(() => switchView?.click());
+  expect(document.querySelector(".thing-panel")).not.toBe(before);
+  expect(searchField().value).toBe("imp");
+  typeSearch("");
+  const checked = panelElement().querySelector(
+    '[role=radio][aria-checked="true"]',
+  );
+  expect(checked?.textContent).toBe("Items");
 });
 
 it("opens again on the next return to Things mode", () => {
@@ -157,25 +172,39 @@ interface HarnessProps {
 
 function Harness({ initialMode }: HarnessProps) {
   const [mode, setMode] = React.useState(initialMode);
+  const [isScene, setIsScene] = React.useState(false);
   const map = React.useRef<HTMLDivElement>(null);
   const thingPanel = useThingPanel({
     isPlacing: mode === "things",
+    getDefaultTab: () => defaultThingTab(testMap, null),
     onPlace: () => setMode("things"),
     onClose: () => requestAnimationFrame(() => map.current?.focus()),
   });
+  const library = (
+    <React.Activity mode={thingPanel.isShown ? "visible" : "hidden"}>
+      <ThingLibrary
+        className="thing-panel"
+        map={testMap}
+        picked={null}
+        query={thingPanel.query}
+        tab={thingPanel.tab}
+        searchRef={thingPanel.searchRef}
+        onPick={() => {}}
+        onQueryChange={thingPanel.setQuery}
+        onTabChange={thingPanel.setTab}
+        onClose={thingPanel.close}
+      />
+    </React.Activity>
+  );
   return (
     <>
-      <div ref={map} tabIndex={0} aria-label="Map" />
-      <React.Activity mode={thingPanel.isShown ? "visible" : "hidden"}>
-        <ThingLibrary
-          className="thing-panel"
-          map={testMap}
-          picked={null}
-          searchRef={thingPanel.searchRef}
-          onPick={() => {}}
-          onClose={thingPanel.close}
-        />
-      </React.Activity>
+      <button type="button" onClick={() => setIsScene(!isScene)}>
+        Switch view
+      </button>
+      <div ref={map} tabIndex={0} aria-label="Map">
+        {isScene ? null : library}
+      </div>
+      <section>{isScene ? library : null}</section>
       <MapTools
         value={mode}
         keys={resolveKeys(defaultKeys)}
@@ -213,4 +242,15 @@ function nextFrame() {
     () =>
       new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
   );
+}
+
+function typeSearch(text: string) {
+  const search = searchField();
+  React.act(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(search, text);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }

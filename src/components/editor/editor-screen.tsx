@@ -270,7 +270,7 @@ import { SoundPanel } from "./sound-panel";
 import { SpeedTestDialog } from "./speed-test-dialog";
 import { SurfacePanel } from "./surface-panel";
 import { TexturePicker } from "./texture-picker";
-import { ThingLibrary } from "./thing-library";
+import { defaultThingTab, ThingLibrary } from "./thing-library";
 import { TransformDialog } from "./transform-dialog";
 
 const followTitle =
@@ -2151,8 +2151,11 @@ export function EditorScreen({
       ].join(" · ")
     : "";
   const placingThings = editMode === "things" || tool === "thing";
+  const thingPicked =
+    tool === "thing" ? { kind: thingKind, type: placingType } : null;
   const thingPanel = useThingPanel({
     isPlacing: placingThings,
+    getDefaultTab: () => defaultThingTab(map, thingPicked),
     onPlace: () => chooseMode("things"),
     onClose: () => returnFocus(),
   });
@@ -2302,11 +2305,11 @@ export function EditorScreen({
         data-agent-hidden
         data-map-control
         map={map}
-        picked={
-          tool === "thing" ? { kind: thingKind, type: placingType } : null
-        }
+        picked={thingPicked}
         kinds={placeable}
         custom={customThings}
+        query={thingPanel.query}
+        tab={thingPanel.tab}
         searchRef={thingPanel.searchRef}
         onKeyDownCapture={(event) => {
           if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {
@@ -2323,6 +2326,8 @@ export function EditorScreen({
           setEditMode("things");
           setTool("thing");
         }}
+        onQueryChange={thingPanel.setQuery}
+        onTabChange={thingPanel.setTab}
         onClose={thingPanel.close}
       />
     </React.Activity>
