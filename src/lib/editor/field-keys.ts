@@ -1,4 +1,11 @@
 const typedFields = new Set(["text", "number", "search"]);
+const typeaheadLists =
+  '[role="combobox"], [role="listbox"]:not([data-slot="thing-grid"]), [role="menu"]';
+
+// Letters belong to typeahead in lists, except the thing grid, which has none.
+export function mapKeys() {
+  return !document.activeElement?.closest(typeaheadLists);
+}
 
 export function notTyping() {
   const focused = document.activeElement;

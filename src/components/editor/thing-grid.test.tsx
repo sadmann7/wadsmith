@@ -3,6 +3,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { mapKeys } from "@/lib/editor/field-keys";
 import { thingCatalog } from "@/lib/map/catalog";
 import { testMap } from "@/lib/map/test-map";
 
@@ -86,6 +87,19 @@ it("keeps the last focused thing as the Tab stop", () => {
   press("ArrowRight");
   React.act(() => document.querySelector<HTMLElement>("input")?.focus());
   expect(tabStops()).toEqual([all[2]]);
+});
+
+it("leaves the map's keys working while a thing has focus", () => {
+  renderLibrary(null);
+  React.act(() => options()[0].focus());
+  expect(mapKeys()).toBe(true);
+  const list = document.createElement("div");
+  list.setAttribute("role", "listbox");
+  const item = document.createElement("button");
+  list.append(item);
+  document.body.append(list);
+  item.focus();
+  expect(mapKeys()).toBe(false);
 });
 
 it("still closes the panel with Escape from a thing", () => {

@@ -78,7 +78,7 @@ import {
   originOf,
 } from "@/lib/editor/clipboard";
 import { createEditHistory } from "@/lib/editor/edit-history";
-import { endsFieldEdit, notTyping } from "@/lib/editor/field-keys";
+import { endsFieldEdit, mapKeys, notTyping } from "@/lib/editor/field-keys";
 import { keysIn } from "@/lib/editor/keymap";
 import {
   parseLayout,
@@ -4386,13 +4386,6 @@ function focusPane(pane: SinglePane) {
 
 function modeKeys() {
   return mapKeys() && !document.activeElement?.closest(".scene");
-}
-
-const listRoles = '[role="combobox"], [role="listbox"], [role="menu"]';
-
-// Letters belong to typeahead in open lists, and to walking in the 3D view.
-function mapKeys() {
-  return !document.activeElement?.closest(listRoles);
 }
 
 function downloadWad(
