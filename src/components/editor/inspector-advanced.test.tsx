@@ -83,6 +83,43 @@ it("lists a port flag that only some of the selected lines have", () => {
   expect(document.body.textContent).not.toContain("(MBF21)");
 });
 
+it("names a line special the editor can't describe", () => {
+  render(
+    <LineInspector
+      {...lineProps}
+      map={{
+        ...withLevel("boom"),
+        lines: { [wall]: { raw: { special: 242, tag: 3 } } },
+      }}
+    />,
+  );
+  const [trigger] = [
+    ...document.querySelectorAll('button[role="combobox"]'),
+  ].filter((item) => item.textContent?.includes("Special 242"));
+  expect(trigger).toBeDefined();
+  expect(document.body.textContent).not.toContain("Nothing");
+});
+
+it("gives a thing's position and facing number fields with a range", () => {
+  const imp = testMap.things.find((thing) => thing.kind === "imp");
+  if (!imp) throw new Error("No imp");
+  render(
+    <ThingInspector
+      map={withLevel("vanilla")}
+      things={[imp]}
+      onChange={() => {}}
+    />,
+  );
+  const facing = document.querySelector('[aria-label="Facing"]');
+  expect(facing?.getAttribute("role")).toBe("spinbutton");
+  expect(facing?.getAttribute("aria-valuemax")).toBe("359");
+  for (const label of ["X", "Y"]) {
+    expect(
+      document.querySelector(`[aria-label="${label}"]`)?.getAttribute("role"),
+    ).toBe("spinbutton");
+  }
+});
+
 it("keeps a room's special number and tag in Advanced", () => {
   render(
     <SectorInspector

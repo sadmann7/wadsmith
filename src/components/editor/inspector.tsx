@@ -141,7 +141,7 @@ const partLabels: Record<WallPart, string> = {
 
 const rawSpecialLimit = 32767;
 const vanillaSectorTypes = 31;
-const rawEffectChoice = "raw";
+const rawChoice = "raw";
 
 interface Choice {
   value: string;
@@ -245,14 +245,12 @@ export function SectorInspector({
         ) : (
           <ChoiceField
             label="Effect"
-            value={
-              sector.effect ?? (sector.rawEffect ? rawEffectChoice : "none")
-            }
+            value={sector.effect ?? (sector.rawEffect ? rawChoice : "none")}
             items={[
               ...(sector.rawEffect && !sector.effect
                 ? [
                     {
-                      value: rawEffectChoice,
+                      value: rawChoice,
                       label: `Special ${sector.rawEffect}`,
                     },
                   ]
@@ -264,7 +262,7 @@ export function SectorInspector({
               })),
             ]}
             onChange={(effect) => {
-              if (effect === rawEffectChoice) return;
+              if (effect === rawChoice) return;
               onChange({
                 effect:
                   effect === "none" ? undefined : (effect as SectorEffect),
@@ -582,6 +580,7 @@ export function LineInspector({
   const level = map.complevel ?? "vanilla";
   const { raw } = settings;
   const generalized = raw && !action ? generalizedKind(raw.special) : null;
+  const rawSpecial = raw && !action && !generalized ? raw.special : 0;
   const boomOffered = (atLeast(level, "boom") && !opensDoor) || generalized;
   // A switch, a shot or a press works from the line's front only.
   const frontMatters = action
@@ -712,9 +711,19 @@ export function LineInspector({
               value={
                 generalized
                   ? `boom:${generalized.class}`
-                  : (action?.kind ?? "none")
+                  : rawSpecial
+                    ? rawChoice
+                    : (action?.kind ?? "none")
               }
               items={[
+                ...(rawSpecial
+                  ? [
+                      {
+                        value: rawChoice,
+                        label: `Special ${rawSpecial}`,
+                      },
+                    ]
+                  : []),
                 {
                   value: "none",
                   label: opensDoor ? "From door settings" : "Nothing",
@@ -742,6 +751,7 @@ export function LineInspector({
                   : []),
               ]}
               onChange={(kind) => {
+                if (kind === rawChoice) return;
                 const boom = kind.startsWith("boom:")
                   ? generalizedClass(kind.slice("boom:".length))
                   : null;
