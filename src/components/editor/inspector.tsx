@@ -51,7 +51,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Toggle, ToggleGroup } from "@/components/ui/toggle";
 import { stepWay } from "@/lib/editor/step-way";
-import { appearsOn } from "@/lib/map/balance";
+import { appearsOn, skillLabels } from "@/lib/map/balance";
 import {
   altDamageLabels,
   damageLabels,
@@ -1925,12 +1925,6 @@ const thingFlags: {
     level: "mbf",
   },
 ];
-
-const skillLabels: Record<ThingSkill, string> = {
-  easy: "Easy",
-  medium: "Medium",
-  hard: "Hard",
-};
 
 const degrees: Intl.NumberFormatOptions = {
   style: "unit",

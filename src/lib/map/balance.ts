@@ -64,6 +64,12 @@ const ammoDamage: Partial<Record<ThingKind, number>> = {
   backpack: 950,
 };
 
+export const skillLabels: Record<ThingSkill, string> = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+};
+
 export function appearsOn(skills: ThingSkill[] | undefined, skill: ThingSkill) {
   return !skills || skills.includes(skill);
 }

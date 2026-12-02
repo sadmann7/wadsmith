@@ -11,7 +11,7 @@ import {
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
 import { thingIcons } from "@/lib/editor/thing-icons";
-import { mapBalance } from "@/lib/map/balance";
+import { mapBalance, skillLabels } from "@/lib/map/balance";
 import { thingCatalog, thingKinds } from "@/lib/map/catalog";
 import { rankByQuery } from "@/lib/search";
 import { type CustomThings } from "@/lib/wad/custom-things";
@@ -223,7 +223,7 @@ function BalancePanel({ map, custom }: BalancePanelProps) {
       : null,
   ].filter(Boolean);
   return (
-    <InspectorSection title="Balance" detail="Medium">
+    <InspectorSection title="Balance" detail={skillLabels[playtestSkill]}>
       <Meter
         label="Enemies"
         value={enemies}
