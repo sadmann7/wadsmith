@@ -3007,6 +3007,7 @@ export function EditorScreen({
                     mapPointer.current = null;
                   }}
                 >
+                  {visibleLayout === "scene" ? null : library}
                   <MenuContextTrigger
                     controller={menu}
                     className="contents"
@@ -3165,16 +3166,13 @@ export function EditorScreen({
                     </PlayerDock>
                   ) : null}
                   {visibleLayout === "scene" ? null : (
-                    <>
-                      {library}
-                      <MapTools
-                        value={mapMode}
-                        keys={shortcutKeys}
-                        isLibraryOpen={showLibrary}
-                        onValueChange={chooseMode}
-                        onLibraryToggle={thingPanel.toggle}
-                      />
-                    </>
+                    <MapTools
+                      value={mapMode}
+                      keys={shortcutKeys}
+                      isLibraryOpen={showLibrary}
+                      onValueChange={chooseMode}
+                      onLibraryToggle={thingPanel.toggle}
+                    />
                   )}
                   {isMapWide ? (
                     <div
@@ -3247,19 +3245,17 @@ export function EditorScreen({
                       (visibleLayout === "scene" && showLibrary) || undefined
                     }
                   >
+                    {visibleLayout === "scene" ? library : null}
                     {visibleLayout === "map" ? null : scene}
                     {visibleLayout === "scene" ? (
-                      <>
-                        {library}
-                        <MapTools
-                          value={mapMode}
-                          isDrawDisabled
-                          keys={shortcutKeys}
-                          isLibraryOpen={showLibrary}
-                          onValueChange={chooseMode}
-                          onLibraryToggle={thingPanel.toggle}
-                        />
-                      </>
+                      <MapTools
+                        value={mapMode}
+                        isDrawDisabled
+                        keys={shortcutKeys}
+                        isLibraryOpen={showLibrary}
+                        onValueChange={chooseMode}
+                        onLibraryToggle={thingPanel.toggle}
+                      />
                     ) : null}
                   </div>
                   <div className="scene-bar">
