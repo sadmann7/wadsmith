@@ -2648,15 +2648,18 @@ export function EditorScreen({
             onEpisodeHome={onOpenEpisodes}
           />
           <span className="separator" aria-hidden="true" />
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-0.5">
             <Menu onAction={(action) => runFileAction(action)}>
               <MenuTrigger
                 className={buttonVariants({
-                  variant: "text",
-                  className: "min-h-6",
+                  variant: "ghost",
+                  className:
+                    "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
                 })}
               >
-                File
+                <span className="[text-box:trim-both_cap_alphabetic]">
+                  File
+                </span>
               </MenuTrigger>
               <MenuContent>
                 <MenuItem value="episodes">Episode home</MenuItem>
@@ -2679,11 +2682,14 @@ export function EditorScreen({
             <Menu onAction={(action) => runEditAction(action)}>
               <MenuTrigger
                 className={buttonVariants({
-                  variant: "text",
-                  className: "min-h-6",
+                  variant: "ghost",
+                  className:
+                    "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
                 })}
               >
-                Edit
+                <span className="[text-box:trim-both_cap_alphabetic]">
+                  Edit
+                </span>
               </MenuTrigger>
               <MenuContent>
                 <MenuItem
@@ -2757,11 +2763,14 @@ export function EditorScreen({
             <Menu onAction={(action) => runViewAction(action)}>
               <MenuTrigger
                 className={buttonVariants({
-                  variant: "text",
-                  className: "min-h-6",
+                  variant: "ghost",
+                  className:
+                    "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
                 })}
               >
-                View
+                <span className="[text-box:trim-both_cap_alphabetic]">
+                  View
+                </span>
               </MenuTrigger>
               <MenuContent>
                 <MenuItem value="map">Map</MenuItem>
@@ -2832,11 +2841,12 @@ export function EditorScreen({
             <Menu onAction={(action) => runMapAction(action)}>
               <MenuTrigger
                 className={buttonVariants({
-                  variant: "text",
-                  className: "min-h-6",
+                  variant: "ghost",
+                  className:
+                    "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
                 })}
               >
-                Map
+                <span className="[text-box:trim-both_cap_alphabetic]">Map</span>
               </MenuTrigger>
               <MenuContent>
                 <MenuItem value="check" disabled={checks.length === 0}>
