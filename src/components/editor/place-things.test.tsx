@@ -39,7 +39,14 @@ function render(map: GameMap) {
   document.body.append(host);
   root = createRoot(host);
   React.act(() =>
-    root?.render(<ThingLibrary map={map} picked={null} onPick={() => {}} />),
+    root?.render(
+      <ThingLibrary
+        map={map}
+        picked={null}
+        onPick={() => {}}
+        onClose={() => {}}
+      />,
+    ),
   );
 }
 

@@ -1,9 +1,11 @@
 import * as SegmentedControlPrimitive from "@ui-sdk/react/segmented-control";
+import * as TogglePrimitive from "@ui-sdk/react/toggle";
 import {
   CircleDot,
   PenLine,
   Pentagon,
   Route,
+  Shapes,
   Slash,
   Waypoints,
 } from "lucide-react";
@@ -47,51 +49,74 @@ const modes: {
 interface MapToolsProps {
   value: MapMode;
   isDrawDisabled?: boolean;
+  isLibraryOpen?: boolean;
   keys: Record<EditorShortcut, string>;
   onValueChange: (mode: MapMode) => void;
+  onLibraryToggle?: () => void;
 }
 
 export function MapTools({
   value,
   isDrawDisabled = false,
+  isLibraryOpen = false,
   keys,
   onValueChange,
+  onLibraryToggle,
 }: MapToolsProps) {
   return (
-    <SegmentedControlPrimitive.SegmentedControl
-      aria-label="Mode"
-      data-agent-hidden
-      data-map-control
-      className="map-tools"
-      value={value}
-      onValueChange={(next) => onValueChange(next as MapMode)}
-    >
-      {modes.map(({ value: mode, shortcut, icon: Icon }) => (
-        <React.Fragment key={mode}>
-          {mode === "draw" ? (
-            <span className="map-tools-divider" aria-hidden="true" />
-          ) : null}
-          <Tooltip shortcut={keys[shortcut] || undefined}>
+    <div className="map-tools" data-agent-hidden data-map-control>
+      <SegmentedControlPrimitive.SegmentedControl
+        aria-label="Mode"
+        className="map-tools-group"
+        value={value}
+        onValueChange={(next) => onValueChange(next as MapMode)}
+      >
+        {modes.map(({ value: mode, shortcut, icon: Icon }) => (
+          <React.Fragment key={mode}>
+            {mode === "draw" ? (
+              <span className="map-tools-divider" aria-hidden="true" />
+            ) : null}
+            <Tooltip shortcut={keys[shortcut] || undefined}>
+              <TooltipTrigger
+                render={
+                  <SegmentedControlPrimitive.SegmentedControlItem
+                    value={mode}
+                    aria-label={modeNames[mode]}
+                    disabled={
+                      isDrawDisabled && (mode === "draw" || mode === "line")
+                    }
+                  />
+                }
+              >
+                <Icon size={18} aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>
+                {modeNames[mode]}
+                {keys[shortcut] ? <TooltipShortcut /> : null}
+              </TooltipContent>
+            </Tooltip>
+          </React.Fragment>
+        ))}
+      </SegmentedControlPrimitive.SegmentedControl>
+      {onLibraryToggle ? (
+        <>
+          <span className="map-tools-divider" aria-hidden="true" />
+          <Tooltip>
             <TooltipTrigger
               render={
-                <SegmentedControlPrimitive.SegmentedControlItem
-                  value={mode}
-                  aria-label={modeNames[mode]}
-                  disabled={
-                    isDrawDisabled && (mode === "draw" || mode === "line")
-                  }
+                <TogglePrimitive.Toggle
+                  aria-label="Place things"
+                  pressed={isLibraryOpen}
+                  onPressedChange={onLibraryToggle}
                 />
               }
             >
-              <Icon size={18} aria-hidden="true" />
+              <Shapes size={18} aria-hidden="true" />
             </TooltipTrigger>
-            <TooltipContent>
-              {modeNames[mode]}
-              {keys[shortcut] ? <TooltipShortcut /> : null}
-            </TooltipContent>
+            <TooltipContent>Place things</TooltipContent>
           </Tooltip>
-        </React.Fragment>
-      ))}
-    </SegmentedControlPrimitive.SegmentedControl>
+        </>
+      ) : null}
+    </div>
   );
 }

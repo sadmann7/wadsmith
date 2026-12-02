@@ -69,6 +69,7 @@ import { useEditorKeys } from "@/hooks/use-editor-keys";
 import { useIwad } from "@/hooks/use-iwad";
 import { useMapChecks } from "@/hooks/use-map-checks";
 import { usePlusKey } from "@/hooks/use-plus-key";
+import { useThingPanel } from "@/hooks/use-thing-panel";
 import { useVanillaLimits } from "@/hooks/use-vanilla-limits";
 import { actForPerson, agentSession } from "@/lib/editor/agent";
 import { agentStepSummary } from "@/lib/editor/agent-actions";
@@ -2150,6 +2151,12 @@ export function EditorScreen({
       ].join(" · ")
     : "";
   const placingThings = editMode === "things" || tool === "thing";
+  const thingPanel = useThingPanel({
+    isPlacing: placingThings,
+    onPlace: () => chooseMode("things"),
+    onClose: () => returnFocus(),
+  });
+  const showLibrary = thingPanel.isShown;
   const roomSelected =
     !selectedSwitch &&
     !thing &&
@@ -2287,6 +2294,39 @@ export function EditorScreen({
 
   const returnFocus = () =>
     focusPane(visibleLayout === "split" ? focusedPane.current : visibleLayout);
+
+  const library = (
+    <React.Activity mode={showLibrary ? "visible" : "hidden"}>
+      <ThingLibrary
+        className="thing-panel"
+        data-agent-hidden
+        data-map-control
+        map={map}
+        picked={
+          tool === "thing" ? { kind: thingKind, type: placingType } : null
+        }
+        kinds={placeable}
+        custom={customThings}
+        searchRef={thingPanel.searchRef}
+        onKeyDownCapture={(event) => {
+          if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {
+            returnFocus();
+          }
+        }}
+        onPick={(pick) => {
+          if (!pick) {
+            setTool("select");
+            return;
+          }
+          setThingKind(pick.kind);
+          setThingType(pick.type);
+          setEditMode("things");
+          setTool("thing");
+        }}
+        onClose={thingPanel.close}
+      />
+    </React.Activity>
+  );
 
   const exitGame = () => {
     setGame(null);
@@ -2914,40 +2954,7 @@ export function EditorScreen({
           </div>
         </header>
 
-        <main className="workspace" data-library={placingThings || undefined}>
-          {placingThings ? (
-            <aside
-              className="library"
-              aria-label="Things"
-              data-agent-hidden
-              onKeyDownCapture={(event) => {
-                if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {
-                  returnFocus();
-                }
-              }}
-            >
-              <ThingLibrary
-                map={map}
-                picked={
-                  tool === "thing"
-                    ? { kind: thingKind, type: placingType }
-                    : null
-                }
-                kinds={placeable}
-                custom={customThings}
-                onPick={(pick) => {
-                  if (!pick) {
-                    setTool("select");
-                    return;
-                  }
-                  setThingKind(pick.kind);
-                  setThingType(pick.type);
-                  setEditMode("things");
-                  setTool("thing");
-                }}
-              />
-            </aside>
-          ) : null}
+        <main className="workspace">
           <div className="views" data-layout={visibleLayout}>
             <SegmentedControl
               aria-label="Main view"
@@ -2981,6 +2988,7 @@ export function EditorScreen({
                   className="pane map-pane"
                   aria-label="Top-down map"
                   data-pane="map"
+                  data-thing-panel={showLibrary || undefined}
                   onFocus={() => {
                     focusedPane.current = "map";
                   }}
@@ -3105,7 +3113,7 @@ export function EditorScreen({
                       id="welcome-card"
                       aria-labelledby="welcome-title"
                       data-agent-hidden
-                      className="absolute bottom-16 left-3 z-4 grid max-w-[min(380px,calc(100%-24px))] gap-3 rounded-[3px] border border-border bg-card p-4 shadow-lg"
+                      className="absolute bottom-(--map-inset-bottom,64px) left-(--map-inset-left,12px) z-4 grid max-w-[min(380px,calc(100%-var(--map-inset-left,12px)-12px))] gap-3 rounded-[3px] border border-border bg-card p-4 shadow-lg"
                     >
                       <h2
                         id="welcome-title"
@@ -3157,11 +3165,16 @@ export function EditorScreen({
                     </PlayerDock>
                   ) : null}
                   {visibleLayout === "scene" ? null : (
-                    <MapTools
-                      value={mapMode}
-                      keys={shortcutKeys}
-                      onValueChange={chooseMode}
-                    />
+                    <>
+                      {library}
+                      <MapTools
+                        value={mapMode}
+                        keys={shortcutKeys}
+                        isLibraryOpen={showLibrary}
+                        onValueChange={chooseMode}
+                        onLibraryToggle={thingPanel.toggle}
+                      />
+                    </>
                   )}
                   {isMapWide ? (
                     <div
@@ -3228,15 +3241,25 @@ export function EditorScreen({
                     hoveredPane.current = null;
                   }}
                 >
-                  <div className="scene-frame">
+                  <div
+                    className="scene-frame"
+                    data-thing-panel={
+                      (visibleLayout === "scene" && showLibrary) || undefined
+                    }
+                  >
                     {visibleLayout === "map" ? null : scene}
                     {visibleLayout === "scene" ? (
-                      <MapTools
-                        value={mapMode}
-                        isDrawDisabled
-                        keys={shortcutKeys}
-                        onValueChange={chooseMode}
-                      />
+                      <>
+                        {library}
+                        <MapTools
+                          value={mapMode}
+                          isDrawDisabled
+                          keys={shortcutKeys}
+                          isLibraryOpen={showLibrary}
+                          onValueChange={chooseMode}
+                          onLibraryToggle={thingPanel.toggle}
+                        />
+                      </>
                     ) : null}
                   </div>
                   <div className="scene-bar">

@@ -1,9 +1,10 @@
-import { Search, TriangleAlert } from "lucide-react";
+import { Search, TriangleAlert, X } from "lucide-react";
 import * as React from "react";
 
 import type { CustomThing } from "@/lib/map/dehacked";
 import type { GameMap, ThingKind, ThingSkill } from "@/lib/map/types";
 
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/field";
 import { InputGroup, InputGroupInput } from "@/components/ui/input";
 import {
@@ -25,13 +26,18 @@ export interface ThingPick {
   type?: number;
 }
 
-interface ThingLibraryProps {
+interface ThingLibraryProps extends Omit<
+  React.ComponentProps<"section">,
+  "children"
+> {
   map: GameMap;
   picked: ThingPick | null;
   kinds?: readonly ThingKind[];
   // The things the added DEHACKED patches number.
   custom?: CustomThings;
   onPick: (pick: ThingPick | null) => void;
+  searchRef?: React.Ref<HTMLInputElement>;
+  onClose: () => void;
 }
 
 export function ThingLibrary({
@@ -40,24 +46,54 @@ export function ThingLibrary({
   kinds = thingKinds,
   custom = noCustomThings,
   onPick,
+  searchRef,
+  onClose,
+  onKeyDown,
+  ...props
 }: ThingLibraryProps) {
+  const titleId = React.useId();
   return (
-    <>
+    <section
+      aria-labelledby={titleId}
+      {...props}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          (event.target as Element).getAttribute("aria-expanded") === "true"
+        ) {
+          return;
+        }
+        event.preventDefault();
+        onClose();
+      }}
+    >
       <header className="selection-header">
         <div className="min-w-0 flex-1">
-          <h2>Things</h2>
+          <h2 id={titleId}>Things</h2>
           <p>Pick one, then click a floor</p>
         </div>
+        <Button size="icon" aria-label="Close things" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </Button>
       </header>
-      <PlaceThings
-        picked={picked}
-        hasStart={map.things.some((thing) => thing.kind === "player")}
-        kinds={kinds}
-        custom={custom}
-        onPick={onPick}
-      />
-      <BalancePanel map={map} custom={custom} />
-    </>
+      <div className="thing-panel-body">
+        <PlaceThings
+          picked={picked}
+          hasStart={map.things.some((thing) => thing.kind === "player")}
+          kinds={kinds}
+          custom={custom}
+          searchRef={searchRef}
+          onPick={onPick}
+        />
+        <BalancePanel map={map} custom={custom} />
+      </div>
+    </section>
   );
 }
 
@@ -80,6 +116,7 @@ interface PlaceThingsProps {
   hasStart: boolean;
   kinds: readonly ThingKind[];
   custom: CustomThings;
+  searchRef?: React.Ref<HTMLInputElement>;
   onPick: (pick: ThingPick | null) => void;
 }
 
@@ -97,6 +134,7 @@ function PlaceThings({
   hasStart,
   kinds,
   custom,
+  searchRef,
   onPick,
 }: PlaceThingsProps) {
   const [tab, setTab] = React.useState<ThingTab>(() =>
@@ -145,6 +183,7 @@ function PlaceThings({
           aria-hidden="true"
         />
         <InputGroupInput
+          ref={searchRef}
           aria-label="Search things"
           placeholder="Search things"
           value={query}
