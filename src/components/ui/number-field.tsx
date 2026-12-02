@@ -19,10 +19,12 @@ function NumberField({
   label,
   className,
   placeholder,
+  min,
+  max,
   ...props
 }: NumberFieldProps) {
   return (
-    <NumberInputPrimitive.NumberInput {...props}>
+    <NumberInputPrimitive.NumberInput min={min} max={max} {...props}>
       <NumberInputPrimitive.NumberInputGroup
         className={cn(
           "grid min-h-[30px] w-full grid-cols-[26px_minmax(0,1fr)_26px] overflow-hidden rounded-[3px] border border-input bg-input/30 shadow-xs has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring [&_:focus-visible]:outline-none",
@@ -39,6 +41,17 @@ function NumberField({
           aria-label={label}
           placeholder={placeholder}
           className="w-full min-w-0 border-0 bg-transparent text-center tabular-nums placeholder:text-muted-foreground"
+          // The part is a plain text input, so the spinbutton role and range
+          // come from here for screen readers.
+          render={(controlProps, state) => (
+            <input
+              {...controlProps}
+              role="spinbutton"
+              aria-valuenow={state.value ?? undefined}
+              aria-valuemin={min}
+              aria-valuemax={max}
+            />
+          )}
         />
         <NumberInputPrimitive.NumberInputIncrement
           aria-label={`Raise ${label}`}

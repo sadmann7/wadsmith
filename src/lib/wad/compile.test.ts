@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { GameMap, LineAction } from "@/lib/map/types";
 
-import { mapFileName, wadFileName } from "@/components/editor/build-dialog";
+import {
+  mapFileName,
+  slotNote,
+  wadFileName,
+} from "@/components/editor/build-dialog";
 import { defined } from "@/lib/defined";
 import { runAgentAction } from "@/lib/editor/agent-actions";
 import {
@@ -2745,6 +2749,16 @@ describe("map check", () => {
     expect(wadFileName("..")).toBe("wadsmith-map01.wad");
     expect(wadFileName("level.wad.")).toBe("level.wad");
     expect(wadFileName("x".repeat(300))).toHaveLength(68);
+  });
+
+  it("says how to reach a map built outside the first slot", () => {
+    expect(slotNote("MAP01", games.freedoom2)).toBe("");
+    expect(slotNote("MAP02", games.freedoom2)).toBe(
+      " It plays as MAP02: start it with -warp 2.",
+    );
+    expect(slotNote("MAP10", games.freedoom1)).toBe(
+      " It plays as E2M1: start it with -warp 2 1.",
+    );
   });
 
   it("names a saved map file after the map", () => {
