@@ -609,7 +609,7 @@ function shortcutGroups(keymap: Keymap): Group[] {
           keys: [key("Space"), key("E")],
           does: "Use doors and switches",
         },
-        { keys: [key("Shift")], does: "Run" },
+        { keys: [key("⇧", "Shift")], does: "Run" },
         { keys: [key("Tab")], does: "Automap, or scores in a co-op game" },
         { keys: [key("N")], does: "Leave a note at this spot" },
         { keys: [key("F2")], does: "Edit this spot in the editor" },

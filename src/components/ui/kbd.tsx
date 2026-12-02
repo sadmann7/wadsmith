@@ -40,14 +40,12 @@ interface KbdShortcutProps extends Omit<
 }
 
 function KbdShortcut({ keys, ...props }: KbdShortcutProps) {
-  const hint = useShortcutHint(keys);
-  const apple = useShortcutHint("mod").ariaKeyshortcuts === "Meta";
-  const parts = hint.ariaKeyshortcuts ? hint.ariaKeyshortcuts.split("+") : [];
+  const { apple, parts, caps } = useKeyCaps(keys);
   return (
     <KbdGroup translate="no" {...props}>
-      {parts.map((part) => (
-        <Kbd key={part} aria-hidden="true">
-          {formatShortcut(part, apple).replace(/[⁦⁩]/g, "")}
+      {caps.map((cap, index) => (
+        <Kbd key={parts[index]} aria-hidden="true">
+          {cap}
         </Kbd>
       ))}
       <span className="sr-only">
@@ -57,4 +55,39 @@ function KbdShortcut({ keys, ...props }: KbdShortcutProps) {
   );
 }
 
-export { Kbd, KbdGroup, KbdShortcut };
+interface KbdTextProps {
+  keys: string;
+}
+
+function KbdText({ keys }: KbdTextProps) {
+  const { apple, caps } = useKeyCaps(keys);
+  return caps.join(apple ? "" : " ");
+}
+
+const glyphs: Record<string, string> = {
+  Shift: "⇧",
+  Enter: "↵",
+  Backspace: "⌫",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+};
+
+function useKeyCaps(keys: string) {
+  const hint = useShortcutHint(keys);
+  const apple = useShortcutHint("mod").ariaKeyshortcuts === "Meta";
+  const parts = hint.ariaKeyshortcuts ? hint.ariaKeyshortcuts.split("+") : [];
+  return {
+    apple,
+    parts,
+    caps: parts.map((part) =>
+      ((!apple && glyphs[part]) || formatShortcut(part, apple)).replace(
+        /[\u2066\u2069]/g,
+        "",
+      ),
+    ),
+  };
+}
+
+export { Kbd, KbdGroup, KbdShortcut, KbdText };

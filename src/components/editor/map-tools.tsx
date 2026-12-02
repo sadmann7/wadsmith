@@ -13,6 +13,7 @@ import * as React from "react";
 
 import type { EditorShortcut } from "@/lib/editor/shortcuts";
 
+import { KbdText } from "@/components/ui/kbd";
 import {
   Tooltip,
   TooltipContent,
@@ -92,7 +93,11 @@ export function MapTools({
               </TooltipTrigger>
               <TooltipContent>
                 {modeNames[mode]}
-                {keys[shortcut] ? <TooltipShortcut /> : null}
+                {keys[shortcut] ? (
+                  <TooltipShortcut>
+                    <KbdText keys={keys[shortcut]} />
+                  </TooltipShortcut>
+                ) : null}
               </TooltipContent>
             </Tooltip>
           </React.Fragment>
