@@ -599,7 +599,7 @@ export function EditorScreen({
   const pointerStatus = React.useRef<HTMLSpanElement>(null);
   const zoomStatus = React.useRef<HTMLSpanElement>(null);
   const mapCheck = React.useRef<HTMLDetailsElement>(null);
-  const [isMapCheckOpen, setIsMapCheckOpen] = React.useState(true);
+  const [isMapCheckOpen, setIsMapCheckOpen] = React.useState(false);
   const splitSizes = React.useRef(initialLayout.sizes);
   const hoveredPane = React.useRef<SinglePane | null>(null);
   const focusedPane = React.useRef<SinglePane>("map");
