@@ -23,7 +23,12 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldItem, FieldLabel, Label } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { engineSlot, type GameInfo } from "@/lib/engine/game";
+import {
+  engineSlot,
+  type GameInfo,
+  slotIndex,
+  warpArgs,
+} from "@/lib/engine/game";
 import { buildChecks, type CheckedIssue, issueText } from "@/lib/map/checks";
 
 const statusIcons = {
@@ -40,6 +45,14 @@ const statusIcons = {
 export function wadFileName(name: string) {
   const stem = safeFileStem(name.trim().replace(/\.wad\.*$/i, ""));
   return `${stem || "wadsmith-map01"}.wad`;
+}
+
+// A port loading the WAD starts on the game's first map, so a map in any other
+// slot needs a warp to reach it.
+export function slotNote(slot: string, game: GameInfo) {
+  const index = slotIndex(slot);
+  if (index <= 1) return "";
+  return ` It plays as ${engineSlot(slot, game)}: start it with ${warpArgs(game, index).join(" ")}.`;
 }
 
 export function mapFileName(name: string) {
@@ -183,7 +196,7 @@ export function BuildDialog({
             {buildError ??
               (errors.length > 0
                 ? "Fix the errors before building."
-                : "Ready to download.")}
+                : `Ready to download.${slotNote(slot, game)}`)}
           </p>
           <Button
             variant="primary"

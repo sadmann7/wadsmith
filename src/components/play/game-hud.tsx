@@ -436,7 +436,7 @@ export function GameHud({
   const help =
     mouseMode === "locked"
       ? `WASD move · E use · Shift run · ${tabHelp} · Esc release mouse`
-      : `${mouseMode === "denied" ? "" : "Click to aim with the mouse · "}WASD move · ←→ turn · F fire · Space use · ${tabHelp}`;
+      : `${mouseMode === "denied" ? "" : "Click to aim with the mouse · "}WASD move · ←→ turn · F fire · Space use · ${tabHelp} · Shift+Tab buttons`;
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden text-foreground">
       <div
@@ -592,7 +592,12 @@ export function GameHud({
             </p>
           ) : showHelp && !finished && !automap && mouseMode !== "released" ? (
             <p className="m-0 max-w-[520px] font-mono text-xs text-muted-foreground @max-xl:hidden">
-              {help}
+              {help.split(" · ").map((hint, index) => (
+                <React.Fragment key={hint}>
+                  {index > 0 ? " · " : null}
+                  <span className="whitespace-nowrap">{hint}</span>
+                </React.Fragment>
+              ))}
             </p>
           ) : null}
           {/* The automap brings back Doom's own status bar along the bottom. */}

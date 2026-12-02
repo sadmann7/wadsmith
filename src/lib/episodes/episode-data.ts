@@ -12,6 +12,7 @@ import { type CloudLink, parseCloudLink } from "@/lib/episodes/cloud";
 import { checkMap } from "@/lib/map/checks";
 import { addRoomOnSide, type RoomSide } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
+import { formatLimitIssues } from "@/lib/map/format-limits";
 import { blankMap, starterMap } from "@/lib/map/starter-map";
 import { loadSavedMap, MapFileError, parseMap } from "@/lib/map/storage";
 import { compileLumps } from "@/lib/wad/compile";
@@ -131,6 +132,8 @@ export function mapName({ map }: EpisodeMap) {
 }
 
 export function buildMap(map: GameMap) {
+  const [tooBig] = formatLimitIssues(map);
+  if (tooBig) return { problem: tooBig.message, lumps: null };
   try {
     return { problem: null, lumps: compileLumps(map) };
   } catch (error) {
