@@ -991,6 +991,20 @@ describe("agent actions", () => {
       { room: "Arena", light: 96 },
     ]);
     expect(light.map.sectors[2].light).toBe(96);
+    expect(light.todo[0]).toBe(
+      "The map isn't saving. The map has 20,001 things, more than the 20,000 Wadsmith can keep. Remove some so it saves again.",
+    );
+    expect(
+      runAgentAction(full, "updateRoom", [{ room: "Arena", light: 96 }]).todo,
+    ).not.toContainEqual(expect.stringContaining("isn't saving"));
+    expect(
+      (runAgentAction(over, "describeMap").result as { todo: string[] })
+        .todo[0],
+    ).toMatch("The map isn't saving.");
+    const check = runAgentAction(over, "checkMap").result as {
+      warnings: { id: string }[];
+    };
+    expect(check.warnings[0].id).toBe("too-big");
     expect(
       runAgentAction(over, "removeThing", ["crowd-0"]).map.things,
     ).toHaveLength(20000);

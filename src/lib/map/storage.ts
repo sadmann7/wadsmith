@@ -48,8 +48,6 @@ export function storageProblem(map: GameMap) {
   return over ? tooMany(over[0], over[1]) : null;
 }
 
-// Why an edit from one map to the next would leave it too big to keep, or
-// null when it doesn't add to a count already past the limit.
 export function addedStorageProblem(before: GameMap, after: GameMap) {
   const was = new Map(itemCounts(before));
   const over = itemCounts(after).find(
