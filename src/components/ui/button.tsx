@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 const variants = {
   default: "border border-input bg-popover hover:not-disabled:bg-muted",
   primary:
-    "border border-transparent bg-primary font-semibold text-primary-foreground hover:not-disabled:bg-primary/90",
+    "border border-transparent bg-primary font-semibold text-primary-foreground hover:not-disabled:bg-primary/90 focus-visible:outline-foreground",
   destructive:
     "border border-transparent bg-destructive/10 text-destructive hover:not-disabled:bg-destructive/15",
   outline: "border border-input bg-card hover:not-disabled:bg-muted",

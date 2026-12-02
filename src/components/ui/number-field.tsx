@@ -27,7 +27,7 @@ function NumberField({
     <NumberInputPrimitive.NumberInput min={min} max={max} {...props}>
       <NumberInputPrimitive.NumberInputGroup
         className={cn(
-          "grid min-h-8 w-full grid-cols-[28px_minmax(0,1fr)_28px] overflow-hidden rounded-(--ui-radius) border border-input bg-popover has-focus-visible:border-ring has-focus-visible:outline-1 has-focus-visible:outline-offset-0 has-focus-visible:outline-ring [&_:focus-visible]:outline-none",
+          "grid min-h-8 w-full grid-cols-[28px_minmax(0,1fr)_28px] overflow-hidden rounded-(--ui-radius) border border-input bg-popover has-focus-visible:outline-2 has-focus-visible:outline-offset-0 has-focus-visible:outline-ring [&_:focus-visible]:outline-none",
           className,
         )}
       >

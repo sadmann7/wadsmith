@@ -83,7 +83,7 @@ function ComboboxEmpty({
 
 function ComboboxCheck() {
   return (
-    <ComboboxPrimitive.ComboboxItemIndicator className="pl-3">
+    <ComboboxPrimitive.ComboboxItemIndicator>
       <Check size={14} aria-hidden="true" />
     </ComboboxPrimitive.ComboboxItemIndicator>
   );

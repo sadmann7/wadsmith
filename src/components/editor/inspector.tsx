@@ -1423,7 +1423,7 @@ function TextureField({
           type="button"
           aria-label={`Browse ${label.toLowerCase()} textures`}
           title="Browse textures"
-          className="size-12 cursor-pointer rounded-[3px] border-0 bg-transparent p-0 outline-offset-1 hover:outline-2 hover:outline-primary"
+          className="size-12 cursor-pointer rounded-[3px] border-0 bg-transparent p-0 hover:outline-2 hover:outline-primary"
           onClick={() => setBrowsing(true)}
         >
           {swatch}
@@ -1557,7 +1557,7 @@ function TextureCombobox({
                 assets={assets}
                 light={light}
                 whole={whole}
-                className="size-8 shrink-0 rounded-xs [image-rendering:pixelated]"
+                className="size-6 shrink-0 rounded-xs [image-rendering:pixelated]"
               />
               {option}
               <ComboboxCheck />

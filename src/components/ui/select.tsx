@@ -62,7 +62,7 @@ function SelectLabel({
 
 function SelectCheck() {
   return (
-    <SelectPrimitive.SelectItemIndicator className="pl-3">
+    <SelectPrimitive.SelectItemIndicator>
       <Check size={14} aria-hidden="true" />
     </SelectPrimitive.SelectItemIndicator>
   );

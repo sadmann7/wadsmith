@@ -127,7 +127,7 @@ const MapRow = React.memo(function MapRow({
           value={entry.id}
           aria-label={`Move ${name}`}
           aria-describedby={hint}
-          className="flex h-8 w-full cursor-grab touch-none items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-muted-foreground/60 group-hover:text-muted-foreground group-data-drag-preview:cursor-grabbing group-data-moving:text-primary focus-visible:-outline-offset-2"
+          className="flex h-8 w-full cursor-grab touch-none items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-muted-foreground/60 group-hover:text-muted-foreground group-data-drag-preview:cursor-grabbing group-data-moving:text-primary"
         >
           <GripVertical size={14} aria-hidden="true" />
         </MapOrderHandle>
@@ -143,7 +143,7 @@ const MapRow = React.memo(function MapRow({
         <button
           type="button"
           disabled={entry.broken}
-          className="block max-w-full truncate border-0 bg-transparent p-0 text-left text-[17px] font-semibold text-foreground"
+          className="-mx-1 block max-w-full truncate border-0 bg-transparent px-1 py-0 text-left text-[17px] font-semibold text-foreground"
           onClick={onOpen}
         >
           {name}
@@ -551,13 +551,13 @@ export function EpisodeHome({
                 <>
                   <button
                     type="button"
-                    className="flex min-h-[24px] items-center gap-2 border-0 bg-transparent p-0 text-sm font-semibold text-primary hover:underline"
+                    className="-mx-1 flex min-h-[24px] items-center gap-2 border-0 bg-transparent px-1 py-0 text-sm font-semibold text-primary hover:underline"
                     onClick={() => setCreatingMap(true)}
                   >
                     <Plus size={14} aria-hidden="true" />
                     Add a map in {nextSlot}
                   </button>
-                  <FileInputTrigger className="min-h-[24px] border-0 bg-transparent p-0 text-sm text-muted-foreground hover:text-foreground hover:underline">
+                  <FileInputTrigger className="min-h-[24px] border-0 bg-transparent px-1 py-0 text-sm text-muted-foreground hover:text-foreground hover:underline">
                     or import a map file or WAD
                   </FileInputTrigger>
                 </>

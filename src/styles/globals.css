@@ -131,7 +131,7 @@
   --ui-input: var(--color-input);
   --ui-destructive: var(--color-destructive);
   --ui-ring: color-mix(in oklab, var(--color-ring) 35%, transparent);
-  --ui-ring-border: var(--color-ring);
+  --ui-ring-border: var(--color-input);
   --ui-overlay: var(--color-scrim);
   --ui-shadow: var(--shadow-popover);
   --ui-radius: 4px;
@@ -265,11 +265,20 @@
   --ui-input: var(--color-input);
   --ui-destructive: var(--color-destructive);
   --ui-ring: color-mix(in oklab, var(--color-ring) 35%, transparent);
-  --ui-ring-border: var(--color-ring);
+  --ui-ring-border: var(--color-input);
   --ui-overlay: var(--color-scrim);
   --ui-shadow: var(--shadow-popover);
   --ui-font-sans: var(--font-sans);
   --ui-font-mono: var(--font-mono);
+}
+
+/* Below UI SDK's layer, so parts with a radius of their own keep it. */
+@layer base {
+  a,
+  button,
+  summary {
+    border-radius: var(--ui-radius);
+  }
 }
 
 @layer components {
@@ -312,7 +321,7 @@
 
   :focus-visible {
     outline: 2px solid var(--color-ring);
-    outline-offset: 2px;
+    outline-offset: 0;
   }
 
   :is(
@@ -325,26 +334,34 @@
     [data-slot="autocomplete-item"],
     [data-slot="command-item"],
     [data-slot="listbox-item"],
-    [data-slot="menu-content"] [data-slot="menu-trigger"],
-    [role="option"],
-    [role^="menuitem"]
+    [data-slot="menu-content"] [data-slot="menu-trigger"]
   ):focus-visible {
     outline: none;
   }
 
-  :is(
-    [data-slot="input"],
-    [data-slot="textarea"],
-    [data-slot="combobox-input"],
-    [data-slot="autocomplete-input"],
-    [data-slot="select-trigger"]
-  ):focus-visible,
   :is([data-slot="input-group"], [data-slot="number-input-group"]):has(
     :focus-visible
   ) {
-    border-color: var(--color-ring);
-    outline: 1px solid var(--color-ring);
-    outline-offset: 0;
+    outline: 2px solid var(--color-ring);
+  }
+
+  :is(
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="listbox-item"]
+  ) {
+    position: relative;
+    padding-inline-start: calc(var(--ui-spacing) * 4 + 1rem);
+  }
+
+  :is(
+    [data-slot="select-item-indicator"],
+    [data-slot="combobox-item-indicator"],
+    [data-slot="listbox-item-indicator"]
+  ) {
+    position: absolute;
+    inset-inline-start: calc(var(--ui-spacing) * 2);
+    margin-inline-start: 0;
   }
 
   /* Plain rows line up with check rows in a menu that has any. */
