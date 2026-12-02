@@ -18,6 +18,7 @@ import { rankByQuery } from "@/lib/search";
 import { type CustomThings } from "@/lib/wad/custom-things";
 
 import { InspectorSection } from "./inspector-section";
+import { ThingGrid, ThingTile } from "./thing-grid";
 
 export type ThingTab = "enemy" | "item" | "key" | "decor" | "custom";
 
@@ -180,7 +181,7 @@ function PlaceThings({
     ...[...custom.values()]
       .toSorted((a, b) => a.type - b.type)
       .map((thing) => ({
-        key: `custom:${thing.type}`,
+        key: pickKey({ kind: "custom", type: thing.type }),
         pick: { kind: "custom" as const, type: thing.type },
         label: thing.name,
         tab: "custom" as const,
@@ -189,6 +190,7 @@ function PlaceThings({
       })),
   ];
   const tabs = custom.size > 0 ? [...thingTabs, customTab] : thingTabs;
+  const pickedKey = picked ? pickKey(picked) : null;
   const shownTab = tab === "custom" && custom.size === 0 ? "enemy" : tab;
   const shown = query.trim()
     ? rankByQuery(entries, query, (entry) => [
@@ -225,20 +227,24 @@ function PlaceThings({
         ))}
       </SegmentedControl>
       {shown.length > 0 ? (
-        <div className="grid grid-cols-3 gap-1.5">
+        <ThingGrid
+          aria-label="Things"
+          className="grid grid-cols-3 gap-1.5"
+          value={pickedKey}
+          onPick={(key) => {
+            const entry = shown.find((item) => item.key === key);
+            if (entry) onPick(key === pickedKey ? null : entry.pick);
+          }}
+        >
           {shown.map((entry) => {
             const { icon: Icon, color } = entry;
-            const active =
-              picked?.kind === entry.pick.kind &&
-              picked.type === entry.pick.type;
+            const active = entry.key === pickedKey;
             return (
-              <button
+              <ThingTile
                 key={entry.key}
-                type="button"
-                aria-pressed={active}
+                value={entry.key}
                 title={entry.label}
-                className="grid h-[58px] min-w-0 content-center justify-items-center gap-1 rounded-[2px] border-0 bg-muted px-1 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground"
-                onClick={() => onPick(active ? null : entry.pick)}
+                className="grid h-[58px] min-w-0 content-center justify-items-center gap-1 rounded-[2px] border-0 bg-muted px-1 text-xs text-muted-foreground hover:text-foreground aria-selected:bg-primary/15 aria-selected:text-foreground"
               >
                 <Icon
                   size={18}
@@ -248,15 +254,19 @@ function PlaceThings({
                 <span className="w-full truncate text-center">
                   {entry.label}
                 </span>
-              </button>
+              </ThingTile>
             );
           })}
-        </div>
+        </ThingGrid>
       ) : (
         <p className="text-muted-foreground">No things match.</p>
       )}
     </section>
   );
+}
+
+function pickKey(pick: ThingPick) {
+  return pick.kind === "custom" ? `custom:${pick.type}` : pick.kind;
 }
 
 function tabOf(kind: ThingKind): ThingTab {

@@ -71,7 +71,7 @@ function render(map: GameMap) {
 }
 
 function shownThings() {
-  return [...document.querySelectorAll("button[aria-pressed]")].map((button) =>
+  return [...document.querySelectorAll("[role=option]")].map((button) =>
     button.getAttribute("title"),
   );
 }
