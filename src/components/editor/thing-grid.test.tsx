@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { thingCatalog } from "@/lib/map/catalog";
 import { testMap } from "@/lib/map/test-map";
 
-import { type ThingPick, ThingLibrary } from "./thing-library";
+import { ThingLibrary, type ThingPick } from "./thing-library";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 it("is one Tab stop, named as a list of things", () => {
-  render(null);
+  renderLibrary(null);
   const list = document.querySelector("[role=listbox]");
   expect(list?.getAttribute("aria-label")).toBe("Things");
   expect(options().length).toBeGreaterThan(columns * 2);
@@ -44,14 +44,14 @@ it("is one Tab stop, named as a list of things", () => {
 });
 
 it("starts the Tab stop on the picked thing", () => {
-  render({ kind: "imp" });
+  renderLibrary({ kind: "imp" });
   const imp = option(thingCatalog.imp.label);
   expect(tabStops()).toEqual([imp]);
   expect(imp.getAttribute("aria-selected")).toBe("true");
 });
 
 it("moves across columns and rows with the arrow keys", () => {
-  render(null);
+  renderLibrary(null);
   const all = options();
   React.act(() => all[0].focus());
   expect(press("ArrowRight")).toBe(all[1]);
@@ -63,7 +63,7 @@ it("moves across columns and rows with the arrow keys", () => {
 });
 
 it("moves focus without picking, and picks on press", () => {
-  const { onPick } = render(null);
+  const { onPick } = renderLibrary(null);
   const all = options();
   React.act(() => all[0].focus());
   press("ArrowRight");
@@ -73,13 +73,13 @@ it("moves focus without picking, and picks on press", () => {
 });
 
 it("lets the picked thing be pressed again to put it down", () => {
-  const { onPick } = render({ kind: "imp" });
+  const { onPick } = renderLibrary({ kind: "imp" });
   React.act(() => option(thingCatalog.imp.label).click());
   expect(onPick).toHaveBeenCalledWith(null);
 });
 
 it("keeps the last focused thing as the Tab stop", () => {
-  render(null);
+  renderLibrary(null);
   const all = options();
   React.act(() => all[0].focus());
   press("ArrowRight");
@@ -89,14 +89,26 @@ it("keeps the last focused thing as the Tab stop", () => {
 });
 
 it("still closes the panel with Escape from a thing", () => {
-  const { onClose } = render(null);
+  const { onClose } = renderLibrary(null);
   const first = options()[0];
   React.act(() => first.focus());
   press("Escape");
   expect(onClose).toHaveBeenCalledWith("escape");
 });
 
-function render(picked: ThingPick | null) {
+function option(name: string) {
+  const element = options().find((item) => item.title === name);
+  if (!element) throw new Error(`No ${name} in the list.`);
+  return element;
+}
+
+function kindOf(label: string) {
+  return Object.entries(thingCatalog).find(
+    ([, entry]) => entry.label === label,
+  )?.[0];
+}
+
+function renderLibrary(picked: ThingPick | null) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -119,22 +131,6 @@ function render(picked: ThingPick | null) {
   return { onPick, onClose };
 }
 
-function options() {
-  return [...document.querySelectorAll<HTMLElement>("[role=option]")];
-}
-
-function option(name: string) {
-  const element = options().find((item) => item.title === name);
-  if (!element) throw new Error(`No ${name} in the list.`);
-  return element;
-}
-
-function kindOf(label: string) {
-  return Object.entries(thingCatalog).find(
-    ([, entry]) => entry.label === label,
-  )?.[0];
-}
-
 function tabStops() {
   return options().filter((item) => item.tabIndex === 0);
 }
@@ -146,4 +142,8 @@ function press(key: string) {
     );
   });
   return document.activeElement;
+}
+
+function options() {
+  return [...document.querySelectorAll<HTMLElement>("[role=option]")];
 }
