@@ -28,7 +28,7 @@ export function ThemeSubmenu() {
           {themes.map((theme) => (
             <MenuRadioItem key={theme.value} value={theme.value}>
               <MenuItemIndicator>
-                <Check aria-hidden="true" />
+                <Check size={14} aria-hidden="true" />
               </MenuItemIndicator>
               {theme.label}
             </MenuRadioItem>

@@ -60,6 +60,21 @@ describe("color tokens", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("declares every token again where the page stays dark", () => {
+    const start = css.indexOf(".game-stage,\n.scene {");
+    const scope = css.slice(start, css.indexOf("\n}", start));
+    const declared = (text: string) =>
+      [...text.matchAll(/(--(?:color|shadow)-[\w-]+):\s*([^;]+);/g)].map(
+        (match) => `${match[1]}: ${match[2].replace(/\s+/g, " ")}`,
+      );
+    const theme = css.slice(
+      css.indexOf("@theme static"),
+      css.indexOf("@theme inline"),
+    );
+    expect(start).toBeGreaterThan(0);
+    expect(declared(scope)).toEqual(declared(theme));
+  });
+
   it("uses only defined color variables", () => {
     const used = [...sources.map(({ text }) => text), css].flatMap((text) => [
       ...text.matchAll(/var\(--color-([\w-]+)/g),
