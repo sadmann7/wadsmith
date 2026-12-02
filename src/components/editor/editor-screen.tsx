@@ -8,16 +8,13 @@ import {
   matchesShortcut,
 } from "@ui-sdk/core";
 import { useShortcut } from "@ui-sdk/react/shortcuts";
-import * as TogglePrimitive from "@ui-sdk/react/toggle";
 import {
   Bot,
   Check,
   CircleCheck,
   CircleX,
   Ellipsis,
-  Grid3x3,
   Loader,
-  Magnet,
   Play,
   Redo2,
   ScanEye,
@@ -81,7 +78,7 @@ import {
   originOf,
 } from "@/lib/editor/clipboard";
 import { createEditHistory } from "@/lib/editor/edit-history";
-import { endsFieldEdit, notTyping } from "@/lib/editor/field-keys";
+import { endsFieldEdit, mapKeys, notTyping } from "@/lib/editor/field-keys";
 import { keysIn } from "@/lib/editor/keymap";
 import {
   parseLayout,
@@ -277,6 +274,7 @@ import { SurfacePanel } from "./surface-panel";
 import { TexturePicker } from "./texture-picker";
 import { defaultThingTab, ThingLibrary } from "./thing-library";
 import { TransformDialog } from "./transform-dialog";
+import { ViewPill } from "./view-pill";
 
 const followTitle =
   "Move the 3D view to each room, wall or thing selected on the map";
@@ -3193,43 +3191,20 @@ export function EditorScreen({
                     />
                   )}
                   {isMapWide ? (
-                    <div
-                      className="view-pill"
-                      data-map-control
-                      data-agent-hidden
-                    >
-                      <Menu>
-                        <MenuTrigger
-                          className="view-pill-button"
-                          aria-label={`Grid ${gridSetting.size}`}
-                          title={gridTitle}
-                        >
-                          <Grid3x3 size={16} aria-hidden="true" />
-                          {gridSetting.size}
-                        </MenuTrigger>
-                        {gridMenu}
-                      </Menu>
-                      <TogglePrimitive.Toggle
-                        className="view-pill-button"
-                        aria-label="Snap to grid"
-                        aria-keyshortcuts={ariaKeys(shortcutKeys.snap)}
-                        title={`Snap to grid${keyHint(shortcutKeys.snap)}`}
-                        pressed={gridSetting.snap}
-                        onPressedChange={(snap) =>
-                          changeGrid({ ...gridSetting, snap })
-                        }
-                      >
-                        <Magnet size={16} aria-hidden="true" />
-                      </TogglePrimitive.Toggle>
-                      <span className="map-tools-divider" aria-hidden="true" />
-                      <Menu onAction={runZoomAction}>
-                        <MenuTrigger className="view-pill-button" title="Zoom">
-                          <span className="sr-only">Zoom </span>
-                          <span ref={showZoom} />
-                        </MenuTrigger>
-                        {zoomMenu}
-                      </Menu>
-                    </div>
+                    <ViewPill
+                      gridSize={gridSetting.size}
+                      gridTitle={gridTitle}
+                      gridMenu={gridMenu}
+                      isSnapping={gridSetting.snap}
+                      snapKeys={ariaKeys(shortcutKeys.snap)}
+                      snapTitle={`Snap to grid${keyHint(shortcutKeys.snap)}`}
+                      zoomMenu={zoomMenu}
+                      zoomRef={showZoom}
+                      onSnapChange={(snap) =>
+                        changeGrid({ ...gridSetting, snap })
+                      }
+                      onZoomAction={runZoomAction}
+                    />
                   ) : null}
                 </section>
               </ResizablePanel>
@@ -4411,13 +4386,6 @@ function focusPane(pane: SinglePane) {
 
 function modeKeys() {
   return mapKeys() && !document.activeElement?.closest(".scene");
-}
-
-const listRoles = '[role="combobox"], [role="listbox"], [role="menu"]';
-
-// Letters belong to typeahead in open lists, and to walking in the 3D view.
-function mapKeys() {
-  return !document.activeElement?.closest(listRoles);
 }
 
 function downloadWad(
