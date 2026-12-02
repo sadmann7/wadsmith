@@ -8,7 +8,7 @@ import type { GameMap } from "@/lib/map/types";
 import { thingCatalog } from "@/lib/map/catalog";
 import { testMap } from "@/lib/map/test-map";
 
-import { ThingInspector } from "./inspector";
+import { ThingLibrary } from "./thing-library";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -39,15 +39,7 @@ function render(map: GameMap) {
   document.body.append(host);
   root = createRoot(host);
   React.act(() =>
-    root?.render(
-      <ThingInspector
-        map={map}
-        things={[]}
-        placing={null}
-        onChange={() => {}}
-        onPlace={() => {}}
-      />,
-    ),
+    root?.render(<ThingLibrary map={map} picked={null} onPick={() => {}} />),
   );
 }
 

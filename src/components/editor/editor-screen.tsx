@@ -277,6 +277,7 @@ import { SoundPanel } from "./sound-panel";
 import { SpeedTestDialog } from "./speed-test-dialog";
 import { SurfacePanel } from "./surface-panel";
 import { TexturePicker } from "./texture-picker";
+import { ThingLibrary } from "./thing-library";
 import { TransformDialog } from "./transform-dialog";
 
 const followTitle =
@@ -290,7 +291,7 @@ const modeHints: Record<EditMode, string> = {
   sectors:
     "Click a room to select it, and drag it to move it. Shift-click adds a room, and Shift-drag selects a box.",
   things:
-    "Click a thing to select it, or pick one in the inspector to place it.",
+    "Click a thing to select it, or pick one from the Things list to place it.",
 };
 
 const toolHints: Record<Exclude<MapTool, "select">, string> = {
@@ -484,9 +485,7 @@ export function EditorScreen({
   };
   const [thingKind, setThingKind] = React.useState<ThingKind>("imp");
   const [thingType, setThingType] = React.useState<number | undefined>();
-  const [activeSector, setActiveSector] = React.useState<string | null>(
-    "sector-3",
-  );
+  const [activeSector, setActiveSector] = React.useState<string | null>(null);
   const [selection, setSelection] = React.useState<string[]>([]);
   const [game, setGame] = React.useState<PlayedGame | null>(() =>
     playing ? { map: initialMap, coop: null } : null,
@@ -2085,7 +2084,6 @@ export function EditorScreen({
   const thingRoom = thing ? sectorAt(map, thing) : null;
   const thingMeta = thing
     ? [
-        `Thing ${String(map.things.indexOf(thing) + 1).padStart(2, "0")}`,
         thingCategoryLabels[thingCategory(thing, customThings)],
         ...(thingRoom ? [thingRoom.name] : []),
       ].join(" · ")
@@ -2122,14 +2120,13 @@ export function EditorScreen({
     lines: selectedWalls.length,
     line: line
       ? {
-          name: `Line ${line.wall}`,
-          meta: `${
+          name:
             line.back === line.front
-              ? "Inside a room"
+              ? "Line inside a room"
               : line.back
-                ? "Two-sided"
-                : "One-sided"
-          } · ${line.length} long · ${
+                ? "Wall between rooms"
+                : "Wall",
+          meta: `${line.length} long · ${
             line.back && line.back !== line.front
               ? `${line.front.name} to ${line.back.name}`
               : line.front.name
@@ -2856,7 +2853,7 @@ export function EditorScreen({
           </div>
         </header>
 
-        <main className="workspace">
+        <main className="workspace" data-library={placingThings || undefined}>
           <SegmentedControlPrimitive.SegmentedControl
             aria-label="Mode"
             data-agent-hidden
@@ -2880,6 +2877,39 @@ export function EditorScreen({
               </SegmentedControlPrimitive.SegmentedControlItem>
             ))}
           </SegmentedControlPrimitive.SegmentedControl>
+          {placingThings ? (
+            <aside
+              className="library"
+              aria-label="Things"
+              data-agent-hidden
+              onKeyDownCapture={(event) => {
+                if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {
+                  returnFocus();
+                }
+              }}
+            >
+              <ThingLibrary
+                map={map}
+                picked={
+                  tool === "thing"
+                    ? { kind: thingKind, type: placingType }
+                    : null
+                }
+                kinds={placeable}
+                custom={customThings}
+                onPick={(pick) => {
+                  if (!pick) {
+                    setTool("select");
+                    return;
+                  }
+                  setThingKind(pick.kind);
+                  setThingType(pick.type);
+                  setEditMode("things");
+                  setTool("thing");
+                }}
+              />
+            </aside>
+          ) : null}
           <div className="views" data-layout={visibleLayout}>
             <SegmentedControl
               aria-label="Main view"
@@ -3424,16 +3454,10 @@ export function EditorScreen({
                     alignedMap === map ? undefined : () => commit(alignedMap)
                   }
                 />
-              ) : !selectedSwitch && (thing || placingThings) ? (
+              ) : !selectedSwitch && thing ? (
                 <ThingInspector
                   map={map}
                   things={selectedThings}
-                  placing={
-                    tool === "thing"
-                      ? { kind: thingKind, type: placingType }
-                      : null
-                  }
-                  kinds={placeable}
                   custom={customThings}
                   grid={grid}
                   onChange={(patch) =>
@@ -3446,18 +3470,11 @@ export function EditorScreen({
                       `thing:${selectedThings.map((item) => item.id).join()}`,
                     )
                   }
-                  onPlace={(pick) => {
-                    if (!pick) {
-                      setTool("select");
-                      return;
-                    }
-                    setThingKind(pick.kind);
-                    setThingType(pick.type);
-                    setEditMode("things");
-                    setTool("thing");
-                  }}
                 />
-              ) : selectedRooms.length > 1 && !selectedSwitch && !thing ? (
+              ) : selectedRooms.length > 1 &&
+                !selectedSwitch &&
+                !thing &&
+                !placingThings ? (
                 <RoomsInspector
                   map={map}
                   rooms={selectedRooms}
@@ -3516,7 +3533,7 @@ export function EditorScreen({
                     }
                   }}
                 />
-              ) : sector && !selectedSwitch && !thing ? (
+              ) : sector && !selectedSwitch && !thing && !placingThings ? (
                 <SectorInspector
                   key={sector.id}
                   map={map}
@@ -3560,7 +3577,9 @@ export function EditorScreen({
                     />
                   ) : (
                     <p className="text-muted-foreground">
-                      Click a room or thing on the map.
+                      {placingThings
+                        ? "Pick a thing from the Things list, then click a floor to place it."
+                        : "Click a room or thing on the map."}
                     </p>
                   )}
                 </section>

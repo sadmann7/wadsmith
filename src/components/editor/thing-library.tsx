@@ -1,0 +1,287 @@
+import { Search, TriangleAlert } from "lucide-react";
+import * as React from "react";
+
+import type { CustomThing } from "@/lib/map/dehacked";
+import type { GameMap, ThingKind, ThingSkill } from "@/lib/map/types";
+
+import { Label } from "@/components/ui/field";
+import { InputGroup, InputGroupInput } from "@/components/ui/input";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/ui/segmented-control";
+import { thingIcons } from "@/lib/editor/thing-icons";
+import { mapBalance, skillLabels } from "@/lib/map/balance";
+import { thingCatalog, thingKinds } from "@/lib/map/catalog";
+import { rankByQuery } from "@/lib/search";
+import { type CustomThings } from "@/lib/wad/custom-things";
+
+import { InspectorSection } from "./inspector-section";
+
+type ThingTab = "enemy" | "item" | "key" | "decor" | "custom";
+
+export interface ThingPick {
+  kind: ThingKind;
+  type?: number;
+}
+
+interface ThingLibraryProps {
+  map: GameMap;
+  picked: ThingPick | null;
+  kinds?: readonly ThingKind[];
+  // The things the added DEHACKED patches number.
+  custom?: CustomThings;
+  onPick: (pick: ThingPick | null) => void;
+}
+
+export function ThingLibrary({
+  map,
+  picked,
+  kinds = thingKinds,
+  custom = noCustomThings,
+  onPick,
+}: ThingLibraryProps) {
+  return (
+    <>
+      <header className="selection-header">
+        <div className="min-w-0 flex-1">
+          <h2>Things</h2>
+          <p>Pick one, then click a floor</p>
+        </div>
+      </header>
+      <PlaceThings
+        picked={picked}
+        hasStart={map.things.some((thing) => thing.kind === "player")}
+        kinds={kinds}
+        custom={custom}
+        onPick={onPick}
+      />
+      <BalancePanel map={map} custom={custom} />
+    </>
+  );
+}
+
+const noCustomThings: CustomThings = new Map();
+const customColors: Record<CustomThing["category"], string> = {
+  enemy: "var(--color-thing-enemy)",
+  item: "var(--color-thing-item)",
+  decor: "var(--color-thing-decor)",
+};
+const customTab = { value: "custom" as const, label: "Custom" };
+const thingTabs: { value: ThingTab; label: string }[] = [
+  { value: "enemy", label: "Enemies" },
+  { value: "item", label: "Items" },
+  { value: "key", label: "Keys" },
+  { value: "decor", label: "Decor" },
+];
+
+interface PlaceThingsProps {
+  picked: ThingPick | null;
+  hasStart: boolean;
+  kinds: readonly ThingKind[];
+  custom: CustomThings;
+  onPick: (pick: ThingPick | null) => void;
+}
+
+interface ThingEntry {
+  key: string;
+  pick: ThingPick;
+  label: string;
+  tab: ThingTab;
+  icon: (typeof thingIcons)[ThingKind]["icon"];
+  color: string;
+}
+
+function PlaceThings({
+  picked,
+  hasStart,
+  kinds,
+  custom,
+  onPick,
+}: PlaceThingsProps) {
+  const [tab, setTab] = React.useState<ThingTab>(() =>
+    picked?.kind === "custom"
+      ? "custom"
+      : picked
+        ? tabOf(picked.kind)
+        : hasStart
+          ? "enemy"
+          : tabOf("player"),
+  );
+  const [query, setQuery] = React.useState("");
+  const entries: ThingEntry[] = [
+    ...kinds.map((kind) => ({
+      key: kind,
+      pick: { kind },
+      label: thingCatalog[kind].label,
+      tab: tabOf(kind),
+      ...thingIcons[kind],
+    })),
+    ...[...custom.values()]
+      .toSorted((a, b) => a.type - b.type)
+      .map((thing) => ({
+        key: `custom:${thing.type}`,
+        pick: { kind: "custom" as const, type: thing.type },
+        label: thing.name,
+        tab: "custom" as const,
+        icon: thingIcons.custom.icon,
+        color: customColors[thing.category],
+      })),
+  ];
+  const tabs = custom.size > 0 ? [...thingTabs, customTab] : thingTabs;
+  const shownTab = tab === "custom" && custom.size === 0 ? "enemy" : tab;
+  const shown = query.trim()
+    ? rankByQuery(entries, query, (entry) => [
+        entry.label,
+        tabs.find((item) => item.value === entry.tab)?.label ?? "",
+      ])
+    : entries.filter((entry) => entry.tab === shownTab);
+  return (
+    <section className="inspector-section" aria-label="Place a thing">
+      <InputGroup className="h-8">
+        <Search
+          size={14}
+          className="text-muted-foreground"
+          aria-hidden="true"
+        />
+        <InputGroupInput
+          aria-label="Search things"
+          placeholder="Search things"
+          value={query}
+          onValueChange={setQuery}
+        />
+      </InputGroup>
+      <SegmentedControl
+        aria-label="Thing type"
+        className="w-full [&>button]:flex-1 [&>button]:px-1"
+        value={shownTab}
+        onValueChange={(next) => setTab(next as ThingTab)}
+      >
+        {tabs.map(({ value, label }) => (
+          <SegmentedControlItem key={value} value={value}>
+            {label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      {shown.length > 0 ? (
+        <div className="grid grid-cols-3 gap-1.5">
+          {shown.map((entry) => {
+            const { icon: Icon, color } = entry;
+            const active =
+              picked?.kind === entry.pick.kind &&
+              picked.type === entry.pick.type;
+            return (
+              <button
+                key={entry.key}
+                type="button"
+                aria-pressed={active}
+                title={entry.label}
+                className="grid h-[58px] min-w-0 content-center justify-items-center gap-1 rounded-[2px] border-0 bg-muted px-1 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground"
+                onClick={() => onPick(active ? null : entry.pick)}
+              >
+                <Icon
+                  size={18}
+                  style={{ color: active ? "var(--color-primary)" : color }}
+                  aria-hidden="true"
+                />
+                <span className="w-full truncate text-center">
+                  {entry.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-muted-foreground">No things match.</p>
+      )}
+    </section>
+  );
+}
+
+function tabOf(kind: ThingKind): ThingTab {
+  const { category } = thingCatalog[kind];
+  return category === "start" ? "item" : category;
+}
+
+// Playtests launch the engine on skill 3.
+const playtestSkill: ThingSkill = "medium";
+
+interface BalancePanelProps {
+  map: GameMap;
+  custom: CustomThings;
+}
+
+function BalancePanel({ map, custom }: BalancePanelProps) {
+  const balance = mapBalance(map, playtestSkill, custom);
+  const { enemies, health, ammo, keys, keysMissing, healthShort, ammoShort } =
+    balance;
+  const advice = [
+    ammoShort > 0 ? `about ${ammoShort} more ammo` : null,
+    healthShort > 0 ? `about ${healthShort} more health` : null,
+    keysMissing > 0
+      ? `${keysMissing} missing ${keysMissing === 1 ? "key" : "keys"}`
+      : null,
+  ].filter(Boolean);
+  return (
+    <InspectorSection title="Balance" detail={skillLabels[playtestSkill]}>
+      <Meter
+        label="Enemies"
+        value={enemies}
+        fill={enemies > 0 ? 1 : 0}
+        color="var(--color-thing-enemy)"
+      />
+      <Meter
+        label="Health pickups"
+        value={health}
+        fill={health / (health + healthShort || 1)}
+        color="var(--color-thing-health)"
+      />
+      <Meter
+        label="Ammo pickups"
+        value={ammo}
+        fill={ammo / (ammo + ammoShort || 1)}
+        color="var(--color-thing-item)"
+      />
+      <Meter
+        label="Keys"
+        value={keys}
+        fill={keys / (keys + keysMissing || 1)}
+        color="var(--color-key-yellow)"
+      />
+      {advice.length > 0 ? (
+        <p className="flex gap-2">
+          <TriangleAlert
+            size={14}
+            className="mt-0.5 shrink-0 text-warning"
+            aria-hidden="true"
+          />
+          Add {advice.join(", ")}.
+        </p>
+      ) : null}
+    </InspectorSection>
+  );
+}
+
+interface MeterProps {
+  label: string;
+  value: number;
+  fill: number;
+  color: string;
+}
+
+function Meter({ label, value, fill, color }: MeterProps) {
+  return (
+    <div className="grid gap-1">
+      <div className="flex justify-between">
+        <Label>{label}</Label>
+        <span className="font-mono text-xs">{value}</span>
+      </div>
+      <div className="h-1 bg-muted">
+        <div
+          className="h-full"
+          style={{ width: `${Math.min(1, fill) * 100}%`, background: color }}
+        />
+      </div>
+    </div>
+  );
+}

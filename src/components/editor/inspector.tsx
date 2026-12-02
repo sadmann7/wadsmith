@@ -1,12 +1,5 @@
-import {
-  NumberInput,
-  NumberInputControl,
-  NumberInputGroup,
-} from "@ui-sdk/react/number-input";
-import { Search, TriangleAlert } from "lucide-react";
 import * as React from "react";
 
-import type { CustomThing } from "@/lib/map/dehacked";
 import type {
   Complevel,
   DoorSettings,
@@ -39,7 +32,6 @@ import {
   ComboboxTrigger,
 } from "@/components/ui/combobox";
 import { FieldItem, Label } from "@/components/ui/field";
-import { InputGroup, InputGroupInput } from "@/components/ui/input";
 import { NumberField } from "@/components/ui/number-field";
 import {
   SegmentedControl,
@@ -59,8 +51,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Toggle, ToggleGroup } from "@/components/ui/toggle";
 import { stepWay } from "@/lib/editor/step-way";
-import { thingIcons } from "@/lib/editor/thing-icons";
-import { appearsOn, mapBalance } from "@/lib/map/balance";
+import { appearsOn, skillLabels } from "@/lib/map/balance";
 import {
   altDamageLabels,
   damageLabels,
@@ -88,7 +79,6 @@ import {
   swappableKinds,
   switchTextures,
   thingCatalog,
-  thingKinds,
   wallTextures,
 } from "@/lib/map/catalog";
 import { atLeast } from "@/lib/map/complevel";
@@ -125,18 +115,11 @@ import { flatUse, type TextureUse, wallUse } from "@/lib/map/textures";
 import { rankByQuery } from "@/lib/search";
 import { type CustomThings, thingCategory } from "@/lib/wad/custom-things";
 
+import { AdvancedSection, InspectorSection } from "./inspector-section";
 import { LightSetting } from "./light-setting";
 import { MapFocusContext } from "./map-focus";
 import { TextureSwatch } from "./surface-panel";
 import { type TextureKind, TexturePicker } from "./texture-picker";
-
-type ThingTab = "enemy" | "item" | "key" | "decor" | "custom";
-
-const skillLabels: Record<ThingSkill, string> = {
-  easy: "Easy",
-  medium: "Medium",
-  hard: "Hard",
-};
 
 const offsetLimit = 32767;
 const keyLabels: Record<KeyColor, string> = {
@@ -155,21 +138,10 @@ const partLabels: Record<WallPart, string> = {
   middle: "Wall",
   lower: "Lower",
 };
-const lineFlags: { flag: keyof LineSettings; label: string }[] = [
-  { flag: "blocksEnemies", label: "Blocks enemies" },
-  { flag: "blocksPlayers", label: "Blocks players only (MBF21)" },
-  { flag: "blocksWalkers", label: "Blocks walking enemies (MBF21)" },
-  { flag: "soundBlock", label: "Blocks sound" },
-  { flag: "upperFixed", label: "Keep upper texture fixed" },
-  { flag: "lowerFixed", label: "Keep lower texture fixed" },
-  { flag: "hidden", label: "Hide on automap" },
-  { flag: "secret", label: "Look solid on automap" },
-  { flag: "mapped", label: "Show on automap from the start" },
-  { flag: "passUse", label: "Let use pass through (Boom)" },
-];
 
 const rawSpecialLimit = 32767;
 const vanillaSectorTypes = 31;
+const rawChoice = "raw";
 
 interface Choice {
   value: string;
@@ -193,6 +165,7 @@ export function SectorInspector({
   const { door } = sector;
   const level = map.complevel ?? "vanilla";
   const special = sectorSpecialOf(sector);
+  const boom = atLeast(level, "boom") || special > vanillaSectorTypes;
   const flats = {
     kind: "flat" as const,
     use: flatUse(map),
@@ -264,53 +237,39 @@ export function SectorInspector({
           value={sector.light}
           onChange={(light) => onChange({ light })}
         />
-        {atLeast(level, "boom") || special > vanillaSectorTypes ? (
-          <BoomSectorFields
+        {boom ? (
+          <BoomSectorEffect
             special={special}
-            level={level}
-            tag={sector.tag ?? 0}
-            free={freeTag(map)}
             onChange={(next) => onChange(sectorSpecialPatch(next))}
-            onTagChange={(tag) => onChange({ tag: tag || undefined })}
           />
         ) : (
-          <div className="flex items-center items-end gap-2 [&>*]:min-w-0 [&>*]:flex-1">
-            <ChoiceField
-              label="Effect"
-              value={sector.effect ?? "none"}
-              items={[
-                { value: "none", label: "None" },
-                ...Object.entries(sectorEffects).map(([value, { label }]) => ({
-                  value,
-                  label,
-                })),
-              ]}
-              onChange={(effect) =>
-                onChange({
-                  effect:
-                    effect === "none" ? undefined : (effect as SectorEffect),
-                  rawEffect: undefined,
-                })
-              }
-            />
-            {sector.effect ? null : (
-              <NumberSetting
-                label="Special number"
-                value={sector.rawEffect ?? 0}
-                step={1}
-                min={0}
-                max={rawSpecialLimit}
-                onChange={(rawEffect) =>
-                  onChange({ rawEffect: rawEffect || undefined })
-                }
-              />
-            )}
-            <TagSetting
-              value={sector.tag ?? 0}
-              free={freeTag(map)}
-              onChange={(tag) => onChange({ tag: tag || undefined })}
-            />
-          </div>
+          <ChoiceField
+            label="Effect"
+            value={sector.effect ?? (sector.rawEffect ? rawChoice : "none")}
+            items={[
+              ...(sector.rawEffect && !sector.effect
+                ? [
+                    {
+                      value: rawChoice,
+                      label: `Special ${sector.rawEffect}`,
+                    },
+                  ]
+                : []),
+              { value: "none", label: "None" },
+              ...Object.entries(sectorEffects).map(([value, { label }]) => ({
+                value,
+                label,
+              })),
+            ]}
+            onChange={(effect) => {
+              if (effect === rawChoice) return;
+              onChange({
+                effect:
+                  effect === "none" ? undefined : (effect as SectorEffect),
+                rawEffect: undefined,
+              });
+            }}
+          />
         )}
       </InspectorSection>
       <InspectorSection title="Door">
@@ -332,6 +291,31 @@ export function SectorInspector({
           />
         ) : null}
       </InspectorSection>
+      <AdvancedSection>
+        {boom ? (
+          <BoomSectorAdvanced
+            special={special}
+            level={level}
+            onChange={(next) => onChange(sectorSpecialPatch(next))}
+          />
+        ) : sector.effect ? null : (
+          <NumberSetting
+            label="Special number"
+            value={sector.rawEffect ?? 0}
+            step={1}
+            min={0}
+            max={rawSpecialLimit}
+            onChange={(rawEffect) =>
+              onChange({ rawEffect: rawEffect || undefined })
+            }
+          />
+        )}
+        <TagSetting
+          value={sector.tag ?? 0}
+          free={freeTag(map)}
+          onChange={(tag) => onChange({ tag: tag || undefined })}
+        />
+      </AdvancedSection>
     </>
   );
 }
@@ -460,35 +444,28 @@ export function RoomsInspector({
           onChange={(next) => onChange({ light: next })}
           onShift={(delta) => onShift("light", delta)}
         />
-        <div className="flex items-center items-end gap-2 [&>*]:min-w-0 [&>*]:flex-1">
-          <ChoiceField
-            label="Effect"
-            value={effect ?? mixed}
-            items={[
-              ...(effect === null ? [{ value: mixed, label: mixed }] : []),
-              ...(effect?.startsWith("raw:")
-                ? [{ value: effect, label: `Special ${effect.slice(4)}` }]
-                : []),
-              { value: "none", label: "None" },
-              ...Object.entries(sectorEffects).map(([value, { label }]) => ({
-                value,
-                label,
-              })),
-            ]}
-            onChange={(next) => {
-              if (next === mixed || next.startsWith("raw:")) return;
-              onChange({
-                effect: next === "none" ? undefined : (next as SectorEffect),
-                rawEffect: undefined,
-              });
-            }}
-          />
-          <TagSetting
-            value={tag}
-            free={freeTag(map)}
-            onChange={(next) => onChange({ tag: next || undefined })}
-          />
-        </div>
+        <ChoiceField
+          label="Effect"
+          value={effect ?? mixed}
+          items={[
+            ...(effect === null ? [{ value: mixed, label: mixed }] : []),
+            ...(effect?.startsWith("raw:")
+              ? [{ value: effect, label: `Special ${effect.slice(4)}` }]
+              : []),
+            { value: "none", label: "None" },
+            ...Object.entries(sectorEffects).map(([value, { label }]) => ({
+              value,
+              label,
+            })),
+          ]}
+          onChange={(next) => {
+            if (next === mixed || next.startsWith("raw:")) return;
+            onChange({
+              effect: next === "none" ? undefined : (next as SectorEffect),
+              rawEffect: undefined,
+            });
+          }}
+        />
       </InspectorSection>
       <InspectorSection title="Door">
         <ToggleField label="Open as doors" checked={doors} onChange={onDoor} />
@@ -531,6 +508,13 @@ export function RoomsInspector({
           </>
         ) : null}
       </InspectorSection>
+      <AdvancedSection>
+        <TagSetting
+          value={tag}
+          free={freeTag(map)}
+          onChange={(next) => onChange({ tag: next || undefined })}
+        />
+      </AdvancedSection>
     </>
   );
 }
@@ -596,6 +580,7 @@ export function LineInspector({
   const level = map.complevel ?? "vanilla";
   const { raw } = settings;
   const generalized = raw && !action ? generalizedKind(raw.special) : null;
+  const rawSpecial = raw && !action && !generalized ? raw.special : 0;
   const boomOffered = (atLeast(level, "boom") && !opensDoor) || generalized;
   // A switch, a shot or a press works from the line's front only.
   const frontMatters = action
@@ -690,28 +675,6 @@ export function LineInspector({
             ) : null}
           </>
         ) : null}
-        <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
-          <NumberSetting
-            label="Offset X"
-            value={side?.offsetX ?? 0}
-            step={1}
-            min={-offsetLimit}
-            max={offsetLimit}
-            onChange={(offsetX) =>
-              onSideChange({ offsetX: offsetX || undefined })
-            }
-          />
-          <NumberSetting
-            label="Offset Y"
-            value={side?.offsetY ?? 0}
-            step={1}
-            min={-offsetLimit}
-            max={offsetLimit}
-            onChange={(offsetY) =>
-              onSideChange({ offsetY: offsetY || undefined })
-            }
-          />
-        </div>
         {detail ? null : (
           <Button
             disabled={!onAlign}
@@ -748,9 +711,19 @@ export function LineInspector({
               value={
                 generalized
                   ? `boom:${generalized.class}`
-                  : (action?.kind ?? "none")
+                  : rawSpecial
+                    ? rawChoice
+                    : (action?.kind ?? "none")
               }
               items={[
+                ...(rawSpecial
+                  ? [
+                      {
+                        value: rawChoice,
+                        label: `Special ${rawSpecial}`,
+                      },
+                    ]
+                  : []),
                 {
                   value: "none",
                   label: opensDoor ? "From door settings" : "Nothing",
@@ -778,6 +751,7 @@ export function LineInspector({
                   : []),
               ]}
               onChange={(kind) => {
+                if (kind === rawChoice) return;
                 const boom = kind.startsWith("boom:")
                   ? generalizedClass(kind.slice("boom:".length))
                   : null;
@@ -794,7 +768,13 @@ export function LineInspector({
                 } else if (!getIsLineActionKind(kind)) {
                   onLineChange({
                     action: undefined,
-                    raw: generalized ? undefined : settings.raw,
+                    raw: generalized
+                      ? undefined
+                      : rawSpecial && raw
+                        ? raw.tag
+                          ? { special: 0, tag: raw.tag }
+                          : undefined
+                        : settings.raw,
                   });
                 } else if (action) {
                   changeAction({ kind });
@@ -890,44 +870,7 @@ export function LineInspector({
                   />
                 ) : null}
               </>
-            ) : opensDoor ? null : (
-              <>
-                <ToggleField
-                  label="Texture scrolls"
-                  checked={Boolean(settings.scrolls)}
-                  onChange={(checked) =>
-                    onLineChange({
-                      scrolls: checked || undefined,
-                      raw:
-                        checked && settings.raw?.special
-                          ? undefined
-                          : settings.raw,
-                    })
-                  }
-                />
-                {settings.scrolls && detail ? (
-                  <p className="text-muted-foreground">
-                    Scrolls on the right-hand side of the direction it was drawn
-                    in. Flip line in its menu turns it around.
-                  </p>
-                ) : null}
-                {settings.scrolls &&
-                back &&
-                !detail &&
-                !front.door &&
-                !back.door ? (
-                  <ChoiceField
-                    label="Scrolls on"
-                    value={front.id}
-                    items={[front, back].map((item) => ({
-                      value: item.id,
-                      label: `${item.name} side`,
-                    }))}
-                    onChange={(next) => onLineChange({ front: next })}
-                  />
-                ) : null}
-              </>
-            )}
+            ) : null}
             {frontMatters && detail ? (
               <p className="text-muted-foreground">
                 Works from the right-hand side of the direction it was drawn in.
@@ -947,6 +890,66 @@ export function LineInspector({
             ) : null}
           </>
         )}
+      </InspectorSection>
+      <AdvancedSection>
+        <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+          <NumberSetting
+            label="Offset X"
+            value={side?.offsetX ?? 0}
+            step={1}
+            min={-offsetLimit}
+            max={offsetLimit}
+            onChange={(offsetX) =>
+              onSideChange({ offsetX: offsetX || undefined })
+            }
+          />
+          <NumberSetting
+            label="Offset Y"
+            value={side?.offsetY ?? 0}
+            step={1}
+            min={-offsetLimit}
+            max={offsetLimit}
+            onChange={(offsetY) =>
+              onSideChange({ offsetY: offsetY || undefined })
+            }
+          />
+        </div>
+        {!line.wiredSwitch && !action && !generalized && !opensDoor ? (
+          <>
+            <ToggleField
+              label="Texture scrolls"
+              checked={Boolean(settings.scrolls)}
+              onChange={(checked) =>
+                onLineChange({
+                  scrolls: checked || undefined,
+                  raw:
+                    checked && settings.raw?.special ? undefined : settings.raw,
+                })
+              }
+            />
+            {settings.scrolls && detail ? (
+              <p className="text-muted-foreground">
+                Scrolls on the right-hand side of the direction it was drawn in.
+                Flip line in its menu turns it around.
+              </p>
+            ) : null}
+            {settings.scrolls &&
+            back &&
+            !detail &&
+            !front.door &&
+            !back.door ? (
+              <ChoiceField
+                label="Scrolls on"
+                value={front.id}
+                items={[front, back].map((item) => ({
+                  value: item.id,
+                  label: `${item.name} side`,
+                }))}
+                onChange={(next) => onLineChange({ front: next })}
+              />
+            ) : null}
+          </>
+        ) : null}
         {!line.wiredSwitch && (action || raw || !opensDoor) ? (
           <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
             <NumberSetting
@@ -993,8 +996,6 @@ export function LineInspector({
             ) : null}
           </div>
         ) : null}
-      </InspectorSection>
-      <InspectorSection title="Flags">
         {twoSided ? (
           <ToggleField
             label="Blocks players and enemies"
@@ -1014,28 +1015,29 @@ export function LineInspector({
             }
           />
         ) : null}
-        {lineFlags.map(({ flag, label }) =>
-          flag === "lowerFixed" && peggedByDefault ? (
-            <ToggleField
-              key={flag}
-              label="Pegged to the floor"
-              checked={settings.lowerFixed !== false}
-              onChange={(checked) =>
-                onLineChange({ lowerFixed: checked ? undefined : false })
-              }
-            />
-          ) : (
-            <ToggleField
-              key={flag}
-              label={label}
-              checked={Boolean(settings[flag])}
-              onChange={(checked) =>
-                onLineChange({ [flag]: checked || undefined })
-              }
-            />
-          ),
+        {shownLineFlags(level, (flag) => Boolean(settings[flag])).map(
+          ({ flag, label }) =>
+            flag === "lowerFixed" && peggedByDefault ? (
+              <ToggleField
+                key={flag}
+                label="Pegged to the floor"
+                checked={settings.lowerFixed !== false}
+                onChange={(checked) =>
+                  onLineChange({ lowerFixed: checked ? undefined : false })
+                }
+              />
+            ) : (
+              <ToggleField
+                key={flag}
+                label={label}
+                checked={Boolean(settings[flag])}
+                onChange={(checked) =>
+                  onLineChange({ [flag]: checked || undefined })
+                }
+              />
+            ),
         )}
-      </InspectorSection>
+      </AdvancedSection>
     </>
   );
 }
@@ -1092,26 +1094,6 @@ export function LinesInspector({
             The rooms on either side are level, so these lines show no wall.
           </p>
         )}
-        <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
-          <NumberSetting
-            label="Offset X"
-            value={look.offsetX}
-            step={1}
-            min={-offsetLimit}
-            max={offsetLimit}
-            onChange={(value) => onOffset("offsetX", value, false)}
-            onShift={(delta) => onOffset("offsetX", delta, true)}
-          />
-          <NumberSetting
-            label="Offset Y"
-            value={look.offsetY}
-            step={1}
-            min={-offsetLimit}
-            max={offsetLimit}
-            onChange={(value) => onOffset("offsetY", value, false)}
-            onShift={(delta) => onOffset("offsetY", delta, true)}
-          />
-        </div>
       </InspectorSection>
       <InspectorSection title="Action">
         <ChoiceField
@@ -1163,16 +1145,38 @@ export function LinesInspector({
             }}
           />
         ) : null}
+      </InspectorSection>
+      <AdvancedSection>
+        <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+          <NumberSetting
+            label="Offset X"
+            value={look.offsetX}
+            step={1}
+            min={-offsetLimit}
+            max={offsetLimit}
+            onChange={(value) => onOffset("offsetX", value, false)}
+            onShift={(delta) => onOffset("offsetX", delta, true)}
+          />
+          <NumberSetting
+            label="Offset Y"
+            value={look.offsetY}
+            step={1}
+            min={-offsetLimit}
+            max={offsetLimit}
+            onChange={(value) => onOffset("offsetY", value, false)}
+            onShift={(delta) => onOffset("offsetY", delta, true)}
+          />
+        </div>
         {look.tagged ? (
           <TagSetting value={look.tag} free={freeTag(map)} onChange={onTag} />
         ) : null}
-      </InspectorSection>
-      <InspectorSection title="Flags">
         {[
           ...(look.twoSided
             ? [{ flag: "blocksAll", label: "Blocks players and enemies" }]
             : []),
-          ...lineFlags,
+          ...shownLineFlags(map.complevel ?? "vanilla", (flag) =>
+            walls.some((wall) => Boolean(map.lines?.[wall]?.[flag])),
+          ),
         ].map(({ flag, label }) => (
           <ToggleField
             key={flag}
@@ -1181,62 +1185,75 @@ export function LinesInspector({
             onChange={(checked) => onFlag(flag as LineFlag, checked)}
           />
         ))}
-      </InspectorSection>
+      </AdvancedSection>
     </>
   );
 }
 
 type ThingChange = (thing: Thing) => Partial<Omit<Thing, "id">>;
 
-export interface ThingPick {
-  kind: ThingKind;
-  type?: number;
-}
-
 interface ThingInspectorProps {
   map: GameMap;
   things: Thing[];
-  placing: ThingPick | null;
-  kinds?: readonly ThingKind[];
   // The things the added DEHACKED patches number.
   custom?: CustomThings;
   grid?: number;
   onChange: (change: ThingChange) => void;
-  onPlace: (pick: ThingPick | null) => void;
 }
 
 export function ThingInspector({
   map,
   things,
-  placing,
-  kinds = thingKinds,
   custom = noCustomThings,
   grid = gridSize,
   onChange,
-  onPlace,
 }: ThingInspectorProps) {
   return (
-    <>
-      {things.length > 0 ? (
-        <ThingFields
-          key={things.map((thing) => thing.id).join()}
-          things={things}
-          custom={custom}
-          grid={grid}
-          onChange={onChange}
-        />
-      ) : null}
-      <PlaceThings
-        picked={placing}
-        hasStart={map.things.some((thing) => thing.kind === "player")}
-        kinds={kinds}
-        custom={custom}
-        onPick={onPlace}
-      />
-      <BalancePanel map={map} custom={custom} />
-    </>
+    <ThingFields
+      key={things.map((thing) => thing.id).join()}
+      things={things}
+      level={map.complevel ?? "vanilla"}
+      custom={custom}
+      grid={grid}
+      onChange={onChange}
+    />
   );
 }
+
+const lineFlags: {
+  flag: LineFlag & keyof LineSettings;
+  label: string;
+  level?: Complevel;
+}[] = [
+  { flag: "blocksEnemies", label: "Blocks enemies" },
+  {
+    flag: "blocksPlayers",
+    label: "Blocks players only (MBF21)",
+    level: "mbf21",
+  },
+  {
+    flag: "blocksWalkers",
+    label: "Blocks walking enemies (MBF21)",
+    level: "mbf21",
+  },
+  { flag: "soundBlock", label: "Blocks sound" },
+  { flag: "upperFixed", label: "Keep upper texture fixed" },
+  { flag: "lowerFixed", label: "Keep lower texture fixed" },
+  { flag: "hidden", label: "Hide on automap" },
+  { flag: "secret", label: "Look solid on automap" },
+  { flag: "mapped", label: "Show on automap from the start" },
+  { flag: "passUse", label: "Let use pass through (Boom)", level: "boom" },
+];
+
+// A flag the map's engine skips stays listed while it's set, so it can be
+// turned off.
+function shownLineFlags(level: Complevel, isSet: (flag: LineFlag) => boolean) {
+  return lineFlags.filter(
+    ({ flag, level: needs }) => !needs || atLeast(level, needs) || isSet(flag),
+  );
+}
+
+const noCustomThings: CustomThings = new Map();
 
 interface SwitchInspectorProps {
   item: MapSwitch;
@@ -1563,6 +1580,7 @@ interface NumberSettingProps {
   onChange: (value: number) => void;
   // A step from an empty field, which moves each room from where it is.
   onShift?: (delta: number) => void;
+  format?: Intl.NumberFormatOptions;
 }
 
 function NumberSetting({
@@ -1573,6 +1591,7 @@ function NumberSetting({
   max,
   onChange,
   onShift,
+  format,
 }: NumberSettingProps) {
   return (
     <FieldItem>
@@ -1584,6 +1603,7 @@ function NumberSetting({
         step={step}
         min={min}
         max={max}
+        format={format}
         onValueChange={(next, details) => {
           if (next === null) return;
           const typed =
@@ -1643,45 +1663,14 @@ function TagSetting({ value, free, onChange }: TagSettingProps) {
   );
 }
 
-interface InspectorSectionProps {
-  title: string;
-  detail?: string;
-  children: React.ReactNode;
-}
-
-function InspectorSection({ title, detail, children }: InspectorSectionProps) {
-  return (
-    <details className="inspector-section" open>
-      <summary>
-        <h2>
-          {title}
-          {detail ? <span>{detail}</span> : null}
-        </h2>
-      </summary>
-      <div className="flex flex-col gap-2.5">{children}</div>
-    </details>
-  );
-}
-
-interface BoomSectorFieldsProps {
+interface BoomSectorEffectProps {
   special: number;
-  level: Complevel;
-  tag: number;
-  free: number;
   onChange: (special: number) => void;
-  onTagChange: (tag: number) => void;
 }
 
 // Boom reads a vanilla effect from the low bits of a sector's special and the
 // rest from bits above it, so the fields edit one number together.
-function BoomSectorFields({
-  special,
-  level,
-  tag,
-  free,
-  onChange,
-  onTagChange,
-}: BoomSectorFieldsProps) {
+function BoomSectorEffect({ special, onChange }: BoomSectorEffectProps) {
   const bits = decodeSectorSpecial(special);
   const set = (patch: Partial<SectorBits>) =>
     onChange(encodeSectorSpecial({ ...bits, ...patch }));
@@ -1689,7 +1678,6 @@ function BoomSectorFields({
   const exit = special === exitSpecial;
   const known =
     bits.base === 0 || sectorBases.some((base) => base.value === bits.base);
-  const mbf21 = atLeast(level, "mbf21") || bits.altDamage || bits.killGrounded;
   return (
     <>
       <div className="flex items-center items-end gap-2 [&>*]:min-w-0 [&>*]:flex-1">
@@ -1717,9 +1705,6 @@ function BoomSectorFields({
               : set({ base: Number(base) })
           }
         />
-        <TagSetting value={tag} free={free} onChange={onTagChange} />
-      </div>
-      <div className="flex items-center items-end gap-2 [&>*]:min-w-0 [&>*]:flex-1">
         {exit ? null : (
           <ChoiceField
             label="Damage"
@@ -1730,22 +1715,46 @@ function BoomSectorFields({
             onChange={(damage) => set({ damage: Number(damage) })}
           />
         )}
-        <NumberSetting
-          label="Special number"
-          value={special}
-          step={1}
-          min={0}
-          max={rawSpecialLimit}
-          onChange={onChange}
-        />
       </div>
       {exit ? null : (
+        <ToggleField
+          label="Secret"
+          checked={bits.secret}
+          onChange={(secret) => set({ secret })}
+        />
+      )}
+    </>
+  );
+}
+
+interface BoomSectorAdvancedProps {
+  special: number;
+  level: Complevel;
+  onChange: (special: number) => void;
+}
+
+function BoomSectorAdvanced({
+  special,
+  level,
+  onChange,
+}: BoomSectorAdvancedProps) {
+  const bits = decodeSectorSpecial(special);
+  const set = (patch: Partial<SectorBits>) =>
+    onChange(encodeSectorSpecial({ ...bits, ...patch }));
+  const exit = special === sectorEffects["damage-20-exit"].special;
+  const mbf21 = atLeast(level, "mbf21") || bits.altDamage || bits.killGrounded;
+  return (
+    <>
+      <NumberSetting
+        label="Special number"
+        value={special}
+        step={1}
+        min={0}
+        max={rawSpecialLimit}
+        onChange={onChange}
+      />
+      {exit ? null : (
         <>
-          <ToggleField
-            label="Secret"
-            checked={bits.secret}
-            onChange={(secret) => set({ secret })}
-          />
           <ToggleField
             label="Friction set by a line 223 with its tag"
             checked={bits.friction}
@@ -1916,21 +1925,44 @@ const thingFlags: {
   flag: "multiplayer" | "notDeathmatch" | "notCoop" | "friendly";
   label: string;
   enemies?: boolean;
+  level?: Complevel;
 }[] = [
   { flag: "multiplayer", label: "Only in network games" },
-  { flag: "notDeathmatch", label: "Not in deathmatch (Boom)" },
-  { flag: "notCoop", label: "Not in co-op (Boom)" },
-  { flag: "friendly", label: "Fights for the player (MBF)", enemies: true },
+  {
+    flag: "notDeathmatch",
+    label: "Not in deathmatch (Boom)",
+    level: "boom",
+  },
+  { flag: "notCoop", label: "Not in co-op (Boom)", level: "boom" },
+  {
+    flag: "friendly",
+    label: "Fights for the player (MBF)",
+    enemies: true,
+    level: "mbf",
+  },
 ];
+
+const degrees: Intl.NumberFormatOptions = {
+  style: "unit",
+  unit: "degree",
+  unitDisplay: "narrow",
+};
 
 interface ThingFieldsProps {
   things: Thing[];
+  level: Complevel;
   custom: CustomThings;
   grid: number;
   onChange: (change: ThingChange) => void;
 }
 
-function ThingFields({ things, custom, grid, onChange }: ThingFieldsProps) {
+function ThingFields({
+  things,
+  level,
+  custom,
+  grid,
+  onChange,
+}: ThingFieldsProps) {
   const [first] = things;
   const single = things.length === 1 ? first : null;
   const placed = things.filter(
@@ -1978,10 +2010,10 @@ function ThingFields({ things, custom, grid, onChange }: ThingFieldsProps) {
             }}
           />
         ) : null}
-        <div className="flex gap-2.5">
+        <div className="grid grid-cols-2 gap-2">
           {single ? (
             <>
-              <CompactNumber
+              <NumberSetting
                 label="X"
                 value={single.x}
                 min={-coordinateLimit}
@@ -1989,7 +2021,7 @@ function ThingFields({ things, custom, grid, onChange }: ThingFieldsProps) {
                 step={grid}
                 onChange={(x) => onChange(() => ({ x }))}
               />
-              <CompactNumber
+              <NumberSetting
                 label="Y"
                 value={0 - single.y}
                 min={-coordinateLimit}
@@ -1999,13 +2031,13 @@ function ThingFields({ things, custom, grid, onChange }: ThingFieldsProps) {
               />
             </>
           ) : null}
-          <CompactNumber
+          <NumberSetting
             label="Facing"
             value={first.angle}
             min={0}
             max={359}
             step={45}
-            suffix="°"
+            format={degrees}
             onChange={(angle) => onChange(() => ({ angle }))}
           />
         </div>
@@ -2046,8 +2078,18 @@ function ThingFields({ things, custom, grid, onChange }: ThingFieldsProps) {
               Wait until player is seen
             </label>
           ) : null}
+        </InspectorSection>
+      ) : null}
+      {placed.length > 0 ? (
+        <AdvancedSection>
           {thingFlags
             .filter(({ enemies: only }) => !only || enemies.length > 0)
+            .filter(
+              ({ flag, level: needs, enemies: only }) =>
+                !needs ||
+                atLeast(level, needs) ||
+                (only ? enemies : placed).some((thing) => thing[flag]),
+            )
             .map(({ flag, label, enemies: only }) => {
               const applies = only ? enemies : placed;
               return (
@@ -2066,281 +2108,9 @@ function ThingFields({ things, custom, grid, onChange }: ThingFieldsProps) {
                 </label>
               );
             })}
-        </InspectorSection>
+        </AdvancedSection>
       ) : null}
     </>
-  );
-}
-
-interface CompactNumberProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  suffix?: string;
-  onChange: (value: number) => void;
-}
-
-function CompactNumber({
-  label,
-  value,
-  min,
-  max,
-  step,
-  suffix,
-  onChange,
-}: CompactNumberProps) {
-  return (
-    <FieldItem className="min-w-0 flex-1">
-      <Label>{label}</Label>
-      <NumberInput
-        value={value}
-        min={min}
-        max={max}
-        step={step}
-        onValueChange={(next) => {
-          if (next !== null) onChange(Math.round(next));
-        }}
-      >
-        <NumberInputGroup className="flex h-8 items-center rounded-[3px] border border-input bg-input/30 px-2 shadow-xs has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring">
-          <NumberInputControl
-            aria-label={label}
-            className="w-full min-w-0 border-0 bg-transparent font-mono text-xs tabular-nums outline-none"
-          />
-          {suffix ? (
-            <span className="font-mono text-xs text-muted-foreground">
-              {suffix}
-            </span>
-          ) : null}
-        </NumberInputGroup>
-      </NumberInput>
-    </FieldItem>
-  );
-}
-
-const noCustomThings: CustomThings = new Map();
-const customColors: Record<CustomThing["category"], string> = {
-  enemy: "var(--color-thing-enemy)",
-  item: "var(--color-thing-item)",
-  decor: "var(--color-thing-decor)",
-};
-const customTab = { value: "custom" as const, label: "Custom" };
-const thingTabs: { value: ThingTab; label: string }[] = [
-  { value: "enemy", label: "Enemies" },
-  { value: "item", label: "Items" },
-  { value: "key", label: "Keys" },
-  { value: "decor", label: "Decor" },
-];
-
-interface PlaceThingsProps {
-  picked: ThingPick | null;
-  hasStart: boolean;
-  kinds: readonly ThingKind[];
-  custom: CustomThings;
-  onPick: (pick: ThingPick | null) => void;
-}
-
-interface ThingEntry {
-  key: string;
-  pick: ThingPick;
-  label: string;
-  tab: ThingTab;
-  icon: (typeof thingIcons)[ThingKind]["icon"];
-  color: string;
-}
-
-function PlaceThings({
-  picked,
-  hasStart,
-  kinds,
-  custom,
-  onPick,
-}: PlaceThingsProps) {
-  const [tab, setTab] = React.useState<ThingTab>(() =>
-    picked?.kind === "custom"
-      ? "custom"
-      : picked
-        ? tabOf(picked.kind)
-        : hasStart
-          ? "enemy"
-          : tabOf("player"),
-  );
-  const [query, setQuery] = React.useState("");
-  const entries: ThingEntry[] = [
-    ...kinds.map((kind) => ({
-      key: kind,
-      pick: { kind },
-      label: thingCatalog[kind].label,
-      tab: tabOf(kind),
-      ...thingIcons[kind],
-    })),
-    ...[...custom.values()]
-      .toSorted((a, b) => a.type - b.type)
-      .map((thing) => ({
-        key: `custom:${thing.type}`,
-        pick: { kind: "custom" as const, type: thing.type },
-        label: thing.name,
-        tab: "custom" as const,
-        icon: thingIcons.custom.icon,
-        color: customColors[thing.category],
-      })),
-  ];
-  const tabs = custom.size > 0 ? [...thingTabs, customTab] : thingTabs;
-  const shownTab = tab === "custom" && custom.size === 0 ? "enemy" : tab;
-  const shown = query.trim()
-    ? rankByQuery(entries, query, (entry) => [
-        entry.label,
-        tabs.find((item) => item.value === entry.tab)?.label ?? "",
-      ])
-    : entries.filter((entry) => entry.tab === shownTab);
-  return (
-    <InspectorSection title="Place a thing">
-      <InputGroup className="h-8">
-        <Search
-          size={14}
-          className="text-muted-foreground"
-          aria-hidden="true"
-        />
-        <InputGroupInput
-          aria-label="Search things"
-          placeholder="Search things"
-          value={query}
-          onValueChange={setQuery}
-        />
-      </InputGroup>
-      <SegmentedControl
-        aria-label="Thing type"
-        className="w-full [&>button]:flex-1 [&>button]:px-1"
-        value={shownTab}
-        onValueChange={(next) => setTab(next as ThingTab)}
-      >
-        {tabs.map(({ value, label }) => (
-          <SegmentedControlItem key={value} value={value}>
-            {label}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-      {shown.length > 0 ? (
-        <div className="grid grid-cols-4 gap-1.5">
-          {shown.map((entry) => {
-            const { icon: Icon, color } = entry;
-            const active =
-              picked?.kind === entry.pick.kind &&
-              picked.type === entry.pick.type;
-            return (
-              <button
-                key={entry.key}
-                type="button"
-                aria-pressed={active}
-                title={entry.label}
-                className="grid h-[58px] min-w-0 content-center justify-items-center gap-1 rounded-[2px] border-0 bg-muted px-1 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground"
-                onClick={() => onPick(active ? null : entry.pick)}
-              >
-                <Icon
-                  size={18}
-                  style={{ color: active ? "var(--color-primary)" : color }}
-                  aria-hidden="true"
-                />
-                <span className="w-full truncate text-center">
-                  {entry.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="text-muted-foreground">No things match.</p>
-      )}
-    </InspectorSection>
-  );
-}
-
-function tabOf(kind: ThingKind): ThingTab {
-  const { category } = thingCatalog[kind];
-  return category === "start" ? "item" : category;
-}
-
-// Playtests launch the engine on skill 3.
-const playtestSkill: ThingSkill = "medium";
-
-interface BalancePanelProps {
-  map: GameMap;
-  custom: CustomThings;
-}
-
-function BalancePanel({ map, custom }: BalancePanelProps) {
-  const balance = mapBalance(map, playtestSkill, custom);
-  const { enemies, health, ammo, keys, keysMissing, healthShort, ammoShort } =
-    balance;
-  const advice = [
-    ammoShort > 0 ? `about ${ammoShort} more ammo` : null,
-    healthShort > 0 ? `about ${healthShort} more health` : null,
-    keysMissing > 0
-      ? `${keysMissing} missing ${keysMissing === 1 ? "key" : "keys"}`
-      : null,
-  ].filter(Boolean);
-  return (
-    <InspectorSection title="Balance" detail={skillLabels[playtestSkill]}>
-      <Meter
-        label="Enemies"
-        value={enemies}
-        fill={enemies > 0 ? 1 : 0}
-        color="var(--color-thing-enemy)"
-      />
-      <Meter
-        label="Health pickups"
-        value={health}
-        fill={health / (health + healthShort || 1)}
-        color="var(--color-thing-health)"
-      />
-      <Meter
-        label="Ammo pickups"
-        value={ammo}
-        fill={ammo / (ammo + ammoShort || 1)}
-        color="var(--color-thing-item)"
-      />
-      <Meter
-        label="Keys"
-        value={keys}
-        fill={keys / (keys + keysMissing || 1)}
-        color="var(--color-key-yellow)"
-      />
-      {advice.length > 0 ? (
-        <p className="flex gap-2">
-          <TriangleAlert
-            size={14}
-            className="mt-0.5 shrink-0 text-warning"
-            aria-hidden="true"
-          />
-          Add {advice.join(", ")}.
-        </p>
-      ) : null}
-    </InspectorSection>
-  );
-}
-
-interface MeterProps {
-  label: string;
-  value: number;
-  fill: number;
-  color: string;
-}
-
-function Meter({ label, value, fill, color }: MeterProps) {
-  return (
-    <div className="grid gap-1">
-      <div className="flex justify-between">
-        <Label>{label}</Label>
-        <span className="font-mono text-xs">{value}</span>
-      </div>
-      <div className="h-1 bg-muted">
-        <div
-          className="h-full"
-          style={{ width: `${Math.min(1, fill) * 100}%`, background: color }}
-        />
-      </div>
-    </div>
   );
 }
 
