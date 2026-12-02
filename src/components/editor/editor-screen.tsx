@@ -598,7 +598,8 @@ export function EditorScreen({
   const [editMode, setEditMode] = React.useState<EditMode>("vertices");
   const pointerStatus = React.useRef<HTMLSpanElement>(null);
   const zoomStatus = React.useRef<HTMLSpanElement>(null);
-  const mapCheck = React.useRef<HTMLElement>(null);
+  const mapCheck = React.useRef<HTMLDetailsElement>(null);
+  const [isMapCheckOpen, setIsMapCheckOpen] = React.useState(true);
   const splitSizes = React.useRef(initialLayout.sizes);
   const hoveredPane = React.useRef<SinglePane | null>(null);
   const focusedPane = React.useRef<SinglePane>("map");
@@ -1991,6 +1992,7 @@ export function EditorScreen({
   const lineCount = wallOwners(map).size;
 
   const showMapCheck = () => {
+    setIsMapCheckOpen(true);
     mapCheck.current?.scrollIntoView({ block: "nearest" });
     mapCheck.current?.focus();
   };
@@ -3143,16 +3145,22 @@ export function EditorScreen({
           >
             <MapFocusContext value={returnFocus}>
               {checks.length === 0 ? null : (
-                <section
+                <details
                   ref={mapCheck}
                   className="inspector-section map-check"
                   aria-label="Map check"
                   tabIndex={-1}
+                  open={isMapCheckOpen}
+                  onToggle={(event) =>
+                    setIsMapCheckOpen(event.currentTarget.open)
+                  }
                 >
-                  <h2>
-                    Map check
-                    <span>{checkSummary}</span>
-                  </h2>
+                  <summary>
+                    <h2>
+                      Map check
+                      <span>{checkSummary}</span>
+                    </h2>
+                  </summary>
                   <ul>
                     {shownChecks.map(({ issue, fixed }) => {
                       const { title, detail } = issueText(issue);
@@ -3209,7 +3217,7 @@ export function EditorScreen({
                       );
                     })}
                   </ul>
-                </section>
+                </details>
               )}
               <header className="selection-header">
                 <div className="min-w-0 flex-1">
