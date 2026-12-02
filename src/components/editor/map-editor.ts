@@ -1116,10 +1116,18 @@ export const mapEditor = definePrimitive({
         return false;
       }
       const state = store.get();
-      if (state.tool !== "select" || state.moving || state.connecting) {
-        return false;
+      // Alt+Left is the browser's Back on Windows and Linux, so every Alt and
+      // arrow over the map is kept from it.
+      if (state.connecting) {
+        if (!connect.keydown(event)) event.preventDefault();
+        return true;
       }
       event.preventDefault();
+      if (state.moving) return true;
+      if (state.tool !== "select") {
+        announce("Pick works with the select tool");
+        return true;
+      }
       const targets = pickTargets(state);
       const current = currentTarget(state, targets);
       const from = current?.at ?? viewport.toCanvas(...surfaceCenter());
@@ -2241,6 +2249,7 @@ export const mapEditor = definePrimitive({
       pickNearby,
       keydown(event: KeyboardEvent) {
         if (event.defaultPrevented || openMenuFromKey(event)) return;
+        if (pickNearby(event)) return;
         holdKey(event);
         // Alt held while a room is dragged copies it, and would otherwise
         // move focus to the browser's menu bar.
@@ -2287,7 +2296,6 @@ export const mapEditor = definePrimitive({
           return;
         }
         if (tool === "select") {
-          if (pickNearby(event)) return;
           const all = matchesShortcut(event, currentKeys().selectAll);
           const invert = matchesShortcut(event, currentKeys().invertSelection);
           if (all || invert) {
@@ -2997,7 +3005,6 @@ interface PickTarget {
   wall?: { wall: string; sector: string };
 }
 
-// What Alt and an arrow key pick in each mode, as Ctrl+A selects.
 function pickTargets(state: MapEditorState): PickTarget[] {
   const { map, positions, editMode } = state;
   if (editMode === "vertices") {

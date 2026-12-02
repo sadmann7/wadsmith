@@ -471,6 +471,60 @@ describe("map editor parts", () => {
     expect(picked).toEqual(["wall:v3|v4"]);
   });
 
+  it("keep Alt and an arrow from the browser in every tool, and pick only with select", () => {
+    for (const tool of ["draw", "line", "thing", "switch"] as const) {
+      const selected = vi.fn();
+      announced.length = 0;
+      const instance = mapEditor({
+        id,
+        map: testMap,
+        editMode: "sectors",
+        tool,
+        onActiveSectorChange: selected,
+      });
+      const preventDefault = vi.fn();
+      instance.api.keydown(
+        press("ArrowLeft", { altKey: true, preventDefault }),
+      );
+      expect(preventDefault).toHaveBeenCalled();
+      expect(selected).not.toHaveBeenCalled();
+      expect(announced).toEqual(["Pick works with the select tool"]);
+    }
+  });
+
+  it("keep Alt and an arrow from the browser mid-drag and mid-connect, without picking", () => {
+    const drafts = [
+      { moving: { keys: ["v1"], dx: 8, dy: 0 } },
+      {
+        connecting: {
+          from: "switch:switch-1",
+          to: null,
+          x: 0,
+          y: 0,
+          keyboard: true,
+        },
+      },
+    ];
+    for (const draft of drafts) {
+      const selected = vi.fn();
+      announced.length = 0;
+      const instance = mapEditor({
+        id,
+        map: testMap,
+        editMode: "sectors",
+        onActiveSectorChange: selected,
+      });
+      instance.part("handle", { value: "v1" }).store.set(draft);
+      const preventDefault = vi.fn();
+      instance.api.keydown(
+        press("ArrowLeft", { altKey: true, preventDefault }),
+      );
+      expect(preventDefault).toHaveBeenCalled();
+      expect(selected).not.toHaveBeenCalled();
+      expect(announced).toEqual([]);
+    }
+  });
+
   it("pick switches and stacked things in thing mode with Alt and an arrow", () => {
     let picked: string[] = [];
     announced.length = 0;
