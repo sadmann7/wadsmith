@@ -728,6 +728,35 @@
     grid-template-columns: 64px 232px minmax(0, 1fr) 328px;
   }
 
+  @media (min-width: 821px) and (max-width: 919px) {
+    .workspace[data-library] {
+      grid-template-rows: 260px minmax(0, 1fr);
+      grid-template-columns: 64px minmax(0, 1fr) 328px;
+    }
+
+    .workspace[data-library] > .tool-rail {
+      grid-row: 1 / -1;
+      grid-column: 1;
+    }
+
+    .workspace[data-library] > .library {
+      grid-row: 1;
+      grid-column: 2;
+      border-right: 0;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .workspace[data-library] > .views {
+      grid-row: 2;
+      grid-column: 2;
+    }
+
+    .workspace[data-library] > .side {
+      grid-row: 1 / -1;
+      grid-column: 3;
+    }
+  }
+
   .library {
     display: flex;
     flex-direction: column;
