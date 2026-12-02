@@ -345,37 +345,23 @@
     outline: 2px solid var(--color-ring);
   }
 
-  :is(
-    [data-slot="select-item"],
-    [data-slot="combobox-item"],
-    [data-slot="listbox-item"]
-  ) {
-    position: relative;
-    padding-inline-start: calc(var(--ui-spacing) * 4 + 1rem);
+  :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]) {
+    padding-inline: calc(var(--ui-spacing) * 2)
+      calc(var(--ui-spacing) * 4 + 1rem);
   }
 
-  :is(
-    [data-slot="select-item-indicator"],
-    [data-slot="combobox-item-indicator"],
-    [data-slot="listbox-item-indicator"]
-  ) {
-    position: absolute;
-    inset-inline-start: calc(var(--ui-spacing) * 2);
-    margin-inline-start: 0;
+  [data-slot="menu-item-indicator"] {
+    inset-inline: auto calc(var(--ui-spacing) * 2);
   }
 
-  /* Plain rows line up with check rows in a menu that has any. */
+  /* Shortcuts line up with check rows in a menu that has any. */
   [data-slot="menu-content"]:has(
       > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]),
       > [role="group"]
         > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
     )
-    > :is(
-      [data-slot="menu-item"],
-      [data-slot="menu-trigger"],
-      [role="group"] > [data-slot="menu-item"]
-    ) {
-    padding-inline-start: calc(var(--ui-spacing) * 4 + 1rem);
+    > :is([data-slot="menu-item"], [role="group"] > [data-slot="menu-item"]) {
+    padding-inline-end: calc(var(--ui-spacing) * 4 + 1rem);
   }
 
   /* UI SDK sizes every icon in a part to 1rem; lucide icons keep their size prop. */
