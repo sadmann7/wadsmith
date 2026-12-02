@@ -69,7 +69,6 @@ const thingGrid = definePrimitive({
           api.roving.keydown(event, defined(el));
         },
         click: (_event, { api, key }) => api.pick(key),
-        focus: (_event, { el }) => el?.scrollIntoView({ block: "nearest" }),
       },
       bind: (el, part) => part.api.roving.bind(el, part),
     }),
