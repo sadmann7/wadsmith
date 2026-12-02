@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GameMap } from "./types";
 
+import { storageCheck } from "./checks";
 import {
   addNote,
   addRoomOnSide,
@@ -14,6 +15,7 @@ import {
 } from "./edit";
 import { blankMap } from "./starter-map";
 import {
+  addedStorageProblem,
   loadSavedMap,
   parseMap,
   parseMapFile,
@@ -241,6 +243,29 @@ describe("map files", () => {
       "The map has 20,001 things, more than the 20,000 Wadsmith can keep.";
     expect(storageProblem(map)).toBe(problem);
     expect(() => parseMap(map)).toThrow(problem);
+  });
+
+  it("names an edit that adds to a count past what it can keep", () => {
+    const full = crowded(20000);
+    const over = crowded(20001);
+    expect(addedStorageProblem(full, full)).toBeNull();
+    expect(addedStorageProblem(full, over)).toBe(
+      "The map would have 20,001 things, more than the 20,000 Wadsmith can keep.",
+    );
+    expect(addedStorageProblem(over, over)).toBeNull();
+    expect(addedStorageProblem(over, full)).toBeNull();
+    expect(addedStorageProblem(over, crowded(20002))).toMatch("20,002 things");
+  });
+
+  it("lists a map too big to keep in the map check", () => {
+    expect(storageCheck(crowded(20000))).toBeNull();
+    expect(storageCheck(crowded(20001))).toEqual({
+      id: "too-big",
+      severity: "warning",
+      message: "The map isn't saving",
+      detail:
+        "The map has 20,001 things, more than the 20,000 Wadsmith can keep. Edits are lost when the page closes until some are removed.",
+    });
   });
 
   it("rejects a prototype key as a corner id", () => {

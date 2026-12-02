@@ -768,9 +768,10 @@ export function LineInspector({
                 } else if (!getIsLineActionKind(kind)) {
                   onLineChange({
                     action: undefined,
-                    raw:
-                      generalized || rawSpecial
-                        ? raw?.tag
+                    raw: generalized
+                      ? undefined
+                      : rawSpecial && raw
+                        ? raw.tag
                           ? { special: 0, tag: raw.tag }
                           : undefined
                         : settings.raw,

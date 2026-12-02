@@ -23,7 +23,7 @@ import {
   thingCatalog,
   thingKinds,
 } from "@/lib/map/catalog";
-import { checkMap, fixIssue } from "@/lib/map/checks";
+import { checkMap, fixIssue, storageCheck } from "@/lib/map/checks";
 import {
   addDetail,
   addNote,
@@ -87,7 +87,11 @@ import {
   joinRooms,
   removeCorner,
 } from "@/lib/map/reshape";
-import { wordLimit } from "@/lib/map/storage";
+import {
+  addedStorageProblem,
+  storageProblem,
+  wordLimit,
+} from "@/lib/map/storage";
 import { describeSurface, paintSurface } from "@/lib/map/surfaces";
 import { countTexture, replaceTexture } from "@/lib/map/texture-tools";
 import { freedoomNames } from "@/lib/map/textures";
@@ -349,7 +353,7 @@ export const agentActions: AgentAction[] = [
         things: countBy(map.things.map(thingKindKey)),
         switches: map.switches.length,
         notes: map.notes?.length ?? 0,
-        todo: problems(inspectMap(map, context).errors),
+        todo: [...notSaving(map), ...problems(inspectMap(map, context).errors)],
       },
     }),
   },
@@ -492,7 +496,9 @@ export const agentActions: AgentAction[] = [
       }),
     ],
     run: (map, args, context) => {
+      const storage = storageCheck(map);
       const issues = [
+        ...(storage ? [storage] : []),
         ...checkMap(map, context),
         ...customThingWarnings(map, context.custom ?? noCustomThings),
         ...builtWarnings(map),
@@ -1919,15 +1925,31 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
       `That would break the map, so nothing changed. ${problems(left).join(" ")}`,
     );
   }
+  const added = addedStorageProblem(before, map);
+  if (added) {
+    throw new Error(
+      `That would make the map too big to save, so nothing changed. ${added}`,
+    );
+  }
   return {
     map,
     fixed,
-    todo: problems(
-      inspectMap(map, context).errors.filter((issue) =>
-        unfinished.test(issue.id),
+    todo: [
+      ...notSaving(map),
+      ...problems(
+        inspectMap(map, context).errors.filter((issue) =>
+          unfinished.test(issue.id),
+        ),
       ),
-    ),
+    ],
   };
+}
+
+function notSaving(map: GameMap) {
+  const problem = storageProblem(map);
+  return problem
+    ? [`The map isn't saving. ${problem} Remove some so it saves again.`]
+    : [];
 }
 
 // The errors a map has that the one before it didn't. Checks the earlier map

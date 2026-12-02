@@ -101,33 +101,41 @@ it("names a line special the editor can't describe", () => {
   expect(document.body.textContent).not.toContain("Nothing");
 });
 
-it("clears a special the editor can't name when Nothing is picked", async () => {
-  const changes: unknown[] = [];
-  render(
-    <MapFocusContext value={() => {}}>
-      <LineInspector
-        {...lineProps}
-        map={{
-          ...withLevel("boom"),
-          lines: { [wall]: { raw: { special: 242, tag: 3 } } },
-        }}
-        onLineChange={(patch) => changes.push(patch)}
-      />
-    </MapFocusContext>,
-  );
-  const trigger = [
-    ...document.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'),
-  ].find((item) => item.textContent?.includes("Special 242"));
-  if (!trigger) throw new Error("No When triggered select");
-  React.act(() => trigger.click());
-  await React.act(() => new Promise((done) => setTimeout(done, 50)));
-  const nothing = [...document.querySelectorAll('[role="option"]')].find(
-    (item) => item.textContent === "Nothing",
-  );
-  if (!(nothing instanceof HTMLElement)) throw new Error("No Nothing option");
-  React.act(() => nothing.click());
-  expect(changes).toEqual([{ action: undefined, raw: { special: 0, tag: 3 } }]);
-});
+it.each([
+  { tag: 3, raw: { special: 0, tag: 3 } },
+  { tag: 0, raw: undefined },
+])(
+  "clears a special the editor can't name with tag $tag on Nothing",
+  async ({ tag, raw }) => {
+    const changes: unknown[] = [];
+    render(
+      <MapFocusContext value={() => {}}>
+        <LineInspector
+          {...lineProps}
+          map={{
+            ...withLevel("boom"),
+            lines: { [wall]: { raw: { special: 242, tag } } },
+          }}
+          onLineChange={(patch) => changes.push(patch)}
+        />
+      </MapFocusContext>,
+    );
+    const trigger = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        'button[role="combobox"]',
+      ),
+    ].find((item) => item.textContent?.includes("Special 242"));
+    if (!trigger) throw new Error("No When triggered select");
+    React.act(() => trigger.click());
+    await React.act(() => new Promise((done) => setTimeout(done, 50)));
+    const nothing = [...document.querySelectorAll('[role="option"]')].find(
+      (item) => item.textContent === "Nothing",
+    );
+    if (!(nothing instanceof HTMLElement)) throw new Error("No Nothing option");
+    React.act(() => nothing.click());
+    expect(changes).toEqual([{ action: undefined, raw }]);
+  },
+);
 
 it("gives a thing's position and facing the shared spinbutton", () => {
   const imp = testMap.things.find((thing) => thing.kind === "imp");

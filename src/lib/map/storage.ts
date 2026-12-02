@@ -44,15 +44,16 @@ export class MapFileError extends Error {}
 // Why a map is too big to keep, or null when it fits. Saved maps past these
 // counts can't be read back.
 export function storageProblem(map: GameMap) {
-  const counts: [string, number][] = [
-    ["corners", Object.keys(map.vertices ?? {}).length],
-    ["rooms", map.sectors?.length ?? 0],
-    ["things", map.things?.length ?? 0],
-    ["switches", map.switches?.length ?? 0],
-    ["notes", map.notes?.length ?? 0],
-  ];
-  const over = counts.find(([, count]) => count > maxItems);
+  const over = itemCounts(map).find(([, count]) => count > maxItems);
   return over ? tooMany(over[0], over[1]) : null;
+}
+
+export function addedStorageProblem(before: GameMap, after: GameMap) {
+  const was = new Map(itemCounts(before));
+  const over = itemCounts(after).find(
+    ([items, count]) => count > maxItems && count > (was.get(items) ?? 0),
+  );
+  return over ? tooMany(over[0], over[1], "would have") : null;
 }
 
 export function parseMap(value: unknown): GameMap {
@@ -174,8 +175,18 @@ export function saveMap(map: GameMap) {
   }
 }
 
-function tooMany(items: string, count: number) {
-  return `The map has ${count.toLocaleString("en-US")} ${items}, more than the ${maxItems.toLocaleString("en-US")} Wadsmith can keep.`;
+function itemCounts(map: GameMap): [string, number][] {
+  return [
+    ["corners", Object.keys(map.vertices ?? {}).length],
+    ["rooms", map.sectors?.length ?? 0],
+    ["things", map.things?.length ?? 0],
+    ["switches", map.switches?.length ?? 0],
+    ["notes", map.notes?.length ?? 0],
+  ];
+}
+
+function tooMany(items: string, count: number, has = "has") {
+  return `The map ${has} ${count.toLocaleString("en-US")} ${items}, more than the ${maxItems.toLocaleString("en-US")} Wadsmith can keep.`;
 }
 
 function fail(message: string): never {
