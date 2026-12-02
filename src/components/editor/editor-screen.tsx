@@ -7,28 +7,24 @@ import {
   formatShortcut,
   matchesShortcut,
 } from "@ui-sdk/core";
-import * as SegmentedControlPrimitive from "@ui-sdk/react/segmented-control";
 import { useShortcut } from "@ui-sdk/react/shortcuts";
+import * as TogglePrimitive from "@ui-sdk/react/toggle";
 import {
   Bot,
   Check,
   CircleCheck,
-  CircleDot,
   CircleX,
   Ellipsis,
+  Grid3x3,
   Loader,
-  PenLine,
-  Pentagon,
+  Magnet,
   Play,
   Redo2,
-  Route,
   ScanEye,
-  Slash,
   StickyNote,
   TriangleAlert,
   Undo2,
   Users,
-  Waypoints,
 } from "lucide-react";
 import * as React from "react";
 
@@ -261,6 +257,7 @@ import {
 import { MapCanvas } from "./map-canvas";
 import { MapFocusContext } from "./map-focus";
 import { type EpisodeEntry, type MapHealth, MapSwitcher } from "./map-switcher";
+import { type MapMode, MapTools, modeNames } from "./map-tools";
 import { NewMapPanel } from "./new-map-panel";
 import { PlayerDock } from "./player-dock";
 import { PlaytestPanel } from "./playtest-panel";
@@ -334,31 +331,8 @@ const lookCopyMs = 250;
 const savedWelcome = createLocalStorage("wadsmith:welcomed");
 // Below this width, two panes can't hold the map controls and a usable 3D view.
 const narrowQuery = "(max-width: 1100px)";
-
-type RailMode = EditMode | "draw" | "line";
-
-const railModes: {
-  value: RailMode;
-  label: string;
-  shortcut: EditorShortcut;
-  icon: typeof PenLine;
-}[] = [
-  { value: "vertices", label: "Vertex", shortcut: "vertices", icon: Waypoints },
-  { value: "lines", label: "Line", shortcut: "lines", icon: Slash },
-  { value: "sectors", label: "Sector", shortcut: "sectors", icon: Pentagon },
-  { value: "things", label: "Thing", shortcut: "things", icon: CircleDot },
-  { value: "draw", label: "Draw", shortcut: "draw", icon: PenLine },
-  { value: "line", label: "Draw line", shortcut: "drawLine", icon: Route },
-];
-
-const modeNames: Record<RailMode, string> = {
-  vertices: "Vertices",
-  lines: "Lines",
-  sectors: "Sectors",
-  things: "Things",
-  draw: "Draw",
-  line: "Draw line",
-};
+// Below this width, the grid and zoom pill runs into the centred mode bar.
+const wideMapWidth = 620;
 
 interface GridSetting {
   size: number;
@@ -602,6 +576,8 @@ export function EditorScreen({
   const [editMode, setEditMode] = React.useState<EditMode>("vertices");
   const pointerStatus = React.useRef<HTMLSpanElement>(null);
   const zoomStatus = React.useRef<HTMLSpanElement>(null);
+  const [mapPane, setMapPane] = React.useState<HTMLElement | null>(null);
+  const [isMapWide, setIsMapWide] = React.useState(false);
   const mapCheck = React.useRef<HTMLDetailsElement>(null);
   const [isMapCheckOpen, setIsMapCheckOpen] = React.useState(false);
   const splitSizes = React.useRef(initialLayout.sizes);
@@ -1251,7 +1227,7 @@ export function EditorScreen({
     }
   };
 
-  const chooseMode = (mode: RailMode) => {
+  const chooseMode = (mode: MapMode) => {
     if (mode === "draw" || mode === "line") {
       if (visibleLayout !== "scene") setTool(mode);
       return;
@@ -2016,9 +1992,104 @@ export function EditorScreen({
         : "X -  Y -";
     }
     if (zoomStatus.current) {
-      zoomStatus.current.textContent = `Zoom ${Math.round(zoom * 100)}%`;
+      zoomStatus.current.textContent = zoomText(zoom);
     }
   };
+
+  const gridTitle = `Grid size and snapping${keyHint(
+    [shortcutKeys.gridSmaller, shortcutKeys.gridLarger, shortcutKeys.snap]
+      .filter(Boolean)
+      .map((keys) => formatShortcut(keys))
+      .join(" "),
+    false,
+  )}`;
+  const gridMenu = (
+    <MenuContent align="end">
+      <MenuRadioGroup
+        value={String(gridSetting.size)}
+        onValueChange={(value) =>
+          changeGrid({
+            ...gridSetting,
+            size: Number(value),
+            snap: true,
+          })
+        }
+      >
+        {gridSizes.map((size) => (
+          <MenuRadioItem key={size} value={String(size)} closeOnSelect>
+            Grid {size}
+            <MenuItemIndicator className="ml-auto text-primary">
+              <Check size={14} />
+            </MenuItemIndicator>
+          </MenuRadioItem>
+        ))}
+      </MenuRadioGroup>
+      <MenuSeparator />
+      <MenuCheckboxItem
+        value="snap"
+        shortcut={shortcutKeys.snap}
+        checked={gridSetting.snap}
+        onCheckedChange={(snap) => changeGrid({ ...gridSetting, snap })}
+        closeOnSelect
+      >
+        Snap to grid
+        <MenuItemIndicator className="ml-auto text-primary">
+          <Check size={14} />
+        </MenuItemIndicator>
+      </MenuCheckboxItem>
+      <MenuCheckboxItem
+        value="merge"
+        checked={gridSetting.merge}
+        onCheckedChange={(merge) => changeGrid({ ...gridSetting, merge })}
+        closeOnSelect
+      >
+        Join what's dropped on a wall
+        <MenuItemIndicator className="ml-auto text-primary">
+          <Check size={14} />
+        </MenuItemIndicator>
+      </MenuCheckboxItem>
+    </MenuContent>
+  );
+  const zoomMenu = (
+    <MenuContent align="end">
+      <MenuItem value="fit" shortcut={shortcutKeys.fitMap}>
+        Fit map
+      </MenuItem>
+      <MenuItem value="selection" shortcut={shortcutKeys.fitSelection}>
+        Fit selection
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem value="in" shortcut={shortcutKeys.zoomIn}>
+        Zoom in
+      </MenuItem>
+      <MenuItem value="out" shortcut={shortcutKeys.zoomOut}>
+        Zoom out
+      </MenuItem>
+      <MenuSeparator />
+      {zoomPresets.map((zoom) => (
+        <MenuItem
+          key={zoom}
+          value={String(zoom)}
+          shortcut={zoom === 1 ? "0" : undefined}
+        >
+          {zoom * 100}%
+        </MenuItem>
+      ))}
+    </MenuContent>
+  );
+  const showZoom = (node: HTMLSpanElement | null) => {
+    zoomStatus.current = node;
+    if (node) node.textContent = zoomText(viewStatus.current?.zoom ?? 1);
+  };
+
+  React.useEffect(() => {
+    if (!mapPane) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setIsMapWide(entry.contentRect.width >= wideMapWidth);
+    });
+    observer.observe(mapPane);
+    return () => observer.disconnect();
+  }, [mapPane]);
 
   const toggleDock = () => {
     setShowDock(!showDock);
@@ -2103,7 +2174,7 @@ export function EditorScreen({
     else if (action === "door") void runAgent("makeDoor", [sector.id, "use"]);
     else void runAgent("addConnectedRoom", [sector.id, action, 192]);
   };
-  const railMode: RailMode =
+  const mapMode: MapMode =
     tool === "draw" || tool === "line"
       ? tool
       : tool === "thing"
@@ -2854,29 +2925,6 @@ export function EditorScreen({
         </header>
 
         <main className="workspace" data-library={placingThings || undefined}>
-          <SegmentedControlPrimitive.SegmentedControl
-            aria-label="Mode"
-            data-agent-hidden
-            className="tool-rail"
-            value={railMode}
-            onValueChange={(next) => chooseMode(next as RailMode)}
-          >
-            {railModes.map(({ value, label, shortcut: key, icon: Icon }) => (
-              <SegmentedControlPrimitive.SegmentedControlItem
-                key={value}
-                value={value}
-                aria-keyshortcuts={ariaKeys(shortcutKeys[key])}
-                title={`${modeNames[value]}${keyHint(shortcutKeys[key])}`}
-                disabled={
-                  visibleLayout === "scene" &&
-                  (value === "draw" || value === "line")
-                }
-              >
-                <Icon size={18} aria-hidden="true" />
-                <span>{label}</span>
-              </SegmentedControlPrimitive.SegmentedControlItem>
-            ))}
-          </SegmentedControlPrimitive.SegmentedControl>
           {placingThings ? (
             <aside
               className="library"
@@ -2939,6 +2987,7 @@ export function EditorScreen({
             >
               <ResizablePanel className="view-panel map-panel" minSize="340px">
                 <section
+                  ref={setMapPane}
                   className="pane map-pane"
                   aria-label="Top-down map"
                   data-pane="map"
@@ -3008,6 +3057,8 @@ export function EditorScreen({
                         showWelcome && "#welcome-card",
                         hasAgentCard && "[data-agent-card]",
                         showMapDock && ".player-dock",
+                        ".map-tools",
+                        isMapWide && ".view-pill",
                       ]
                         .filter(Boolean)
                         .join(", ")}
@@ -3064,7 +3115,7 @@ export function EditorScreen({
                       id="welcome-card"
                       aria-labelledby="welcome-title"
                       data-agent-hidden
-                      className="absolute bottom-3 left-3 z-4 grid max-w-[min(380px,calc(100%-24px))] gap-3 rounded-[3px] border border-border bg-card p-4 shadow-lg"
+                      className="absolute bottom-16 left-3 z-4 grid max-w-[min(380px,calc(100%-24px))] gap-3 rounded-[3px] border border-border bg-card p-4 shadow-lg"
                     >
                       <h2
                         id="welcome-title"
@@ -3115,6 +3166,52 @@ export function EditorScreen({
                       {scene}
                     </PlayerDock>
                   ) : null}
+                  {visibleLayout === "scene" ? null : (
+                    <MapTools
+                      value={mapMode}
+                      keys={shortcutKeys}
+                      onValueChange={chooseMode}
+                    />
+                  )}
+                  {isMapWide ? (
+                    <div
+                      className="view-pill"
+                      data-map-control
+                      data-agent-hidden
+                    >
+                      <Menu>
+                        <MenuTrigger
+                          className="view-pill-button"
+                          aria-label={`Grid ${gridSetting.size}`}
+                          title={gridTitle}
+                        >
+                          <Grid3x3 size={16} aria-hidden="true" />
+                          {gridSetting.size}
+                        </MenuTrigger>
+                        {gridMenu}
+                      </Menu>
+                      <TogglePrimitive.Toggle
+                        className="view-pill-button"
+                        aria-label="Snap to grid"
+                        aria-keyshortcuts={ariaKeys(shortcutKeys.snap)}
+                        title={`Snap to grid${keyHint(shortcutKeys.snap)}`}
+                        pressed={gridSetting.snap}
+                        onPressedChange={(snap) =>
+                          changeGrid({ ...gridSetting, snap })
+                        }
+                      >
+                        <Magnet size={16} aria-hidden="true" />
+                      </TogglePrimitive.Toggle>
+                      <span className="map-tools-divider" aria-hidden="true" />
+                      <Menu onAction={runZoomAction}>
+                        <MenuTrigger className="view-pill-button" title="Zoom">
+                          <span className="sr-only">Zoom </span>
+                          <span ref={showZoom} />
+                        </MenuTrigger>
+                        {zoomMenu}
+                      </Menu>
+                    </div>
+                  ) : null}
                 </section>
               </ResizablePanel>
               <ResizableHandle
@@ -3143,6 +3240,14 @@ export function EditorScreen({
                 >
                   <div className="scene-frame">
                     {visibleLayout === "map" ? null : scene}
+                    {visibleLayout === "scene" ? (
+                      <MapTools
+                        value={mapMode}
+                        isDrawDisabled
+                        keys={shortcutKeys}
+                        onValueChange={chooseMode}
+                      />
+                    ) : null}
                   </div>
                   <div className="scene-bar">
                     {sceneStatus}
@@ -3664,7 +3769,7 @@ export function EditorScreen({
         </main>
         <footer className="status-bar" data-agent-hidden>
           <p className="status-hint">
-            <strong>{modeNames[railMode]}</strong>
+            <strong>{modeNames[mapMode]}</strong>
             {tool === "select" ? (
               <GrabHint
                 grabs={grabs}
@@ -3738,119 +3843,36 @@ export function EditorScreen({
             <span ref={pointerStatus} title="Doom coordinates, Y grows north">
               X - Y -
             </span>
-            <Menu>
-              <MenuTrigger
-                className={buttonVariants({
-                  variant: "text",
-                  className: "min-h-5 px-1 font-mono text-[11px]",
-                })}
-                title={`Grid size and snapping${keyHint(
-                  [
-                    shortcutKeys.gridSmaller,
-                    shortcutKeys.gridLarger,
-                    shortcutKeys.snap,
-                  ]
-                    .filter(Boolean)
-                    .map((keys) => formatShortcut(keys))
-                    .join(" "),
-                  false,
-                )}`}
-              >
-                Grid {gridSetting.size} · Snap {gridSetting.snap ? "on" : "off"}
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuRadioGroup
-                  value={String(gridSetting.size)}
-                  onValueChange={(value) =>
-                    changeGrid({
-                      ...gridSetting,
-                      size: Number(value),
-                      snap: true,
-                    })
-                  }
-                >
-                  {gridSizes.map((size) => (
-                    <MenuRadioItem
-                      key={size}
-                      value={String(size)}
-                      closeOnSelect
-                    >
-                      Grid {size}
-                      <MenuItemIndicator className="ml-auto text-primary">
-                        <Check size={14} />
-                      </MenuItemIndicator>
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
-                <MenuSeparator />
-                <MenuCheckboxItem
-                  value="snap"
-                  shortcut={shortcutKeys.snap}
-                  checked={gridSetting.snap}
-                  onCheckedChange={(snap) =>
-                    changeGrid({ ...gridSetting, snap })
-                  }
-                  closeOnSelect
-                >
-                  Snap to grid
-                  <MenuItemIndicator className="ml-auto text-primary">
-                    <Check size={14} />
-                  </MenuItemIndicator>
-                </MenuCheckboxItem>
-                <MenuCheckboxItem
-                  value="merge"
-                  checked={gridSetting.merge}
-                  onCheckedChange={(merge) =>
-                    changeGrid({ ...gridSetting, merge })
-                  }
-                  closeOnSelect
-                >
-                  Join what's dropped on a wall
-                  <MenuItemIndicator className="ml-auto text-primary">
-                    <Check size={14} />
-                  </MenuItemIndicator>
-                </MenuCheckboxItem>
-              </MenuContent>
-            </Menu>
-            <Menu onAction={runZoomAction}>
-              <MenuTrigger
-                className={buttonVariants({
-                  variant: "text",
-                  className: "min-h-5 px-1 font-mono text-[11px]",
-                })}
-                title="Zoom"
-              >
-                <span ref={zoomStatus}>Zoom 100%</span>
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuItem value="fit" shortcut={shortcutKeys.fitMap}>
-                  Fit map
-                </MenuItem>
-                <MenuItem
-                  value="selection"
-                  shortcut={shortcutKeys.fitSelection}
-                >
-                  Fit selection
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem value="in" shortcut={shortcutKeys.zoomIn}>
-                  Zoom in
-                </MenuItem>
-                <MenuItem value="out" shortcut={shortcutKeys.zoomOut}>
-                  Zoom out
-                </MenuItem>
-                <MenuSeparator />
-                {zoomPresets.map((zoom) => (
-                  <MenuItem
-                    key={zoom}
-                    value={String(zoom)}
-                    shortcut={zoom === 1 ? "0" : undefined}
+            {isMapWide ? null : (
+              <>
+                <Menu>
+                  <MenuTrigger
+                    className={buttonVariants({
+                      variant: "text",
+                      className: "min-h-5 px-1 font-mono text-[11px]",
+                    })}
+                    title={gridTitle}
                   >
-                    {zoom * 100}%
-                  </MenuItem>
-                ))}
-              </MenuContent>
-            </Menu>
+                    Grid {gridSetting.size} · Snap{" "}
+                    {gridSetting.snap ? "on" : "off"}
+                  </MenuTrigger>
+                  {gridMenu}
+                </Menu>
+                <Menu onAction={runZoomAction}>
+                  <MenuTrigger
+                    className={buttonVariants({
+                      variant: "text",
+                      className: "min-h-5 px-1 font-mono text-[11px]",
+                    })}
+                    title="Zoom"
+                  >
+                    Zoom&nbsp;
+                    <span ref={showZoom} />
+                  </MenuTrigger>
+                  {zoomMenu}
+                </Menu>
+              </>
+            )}
             {tooBig ? (
               <span role="alert" className="text-destructive">
                 Not saved: {tooBig} Remove some to save again.
@@ -4263,6 +4285,10 @@ function sceneLabel(keys: Record<EditorShortcut, string>) {
       `${keyText(keys.sceneOpen)} works the door, lift or moving floor under the pointer`,
   ].filter(Boolean);
   return `3D view. Click a surface to select it, and drag a wall or press the arrows to move its texture. ${clauses.join(", ")}.`;
+}
+
+function zoomText(zoom: number) {
+  return `${Math.round(zoom * 100)}%`;
 }
 
 function ariaKeys(keys: string) {

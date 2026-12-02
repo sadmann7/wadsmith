@@ -509,6 +509,7 @@
   }
 
   .scene-frame {
+    position: relative;
     display: grid;
     place-items: center;
     min-width: 0;
@@ -721,39 +722,34 @@
   }
 
   .workspace {
-    grid-template-columns: 64px minmax(0, 1fr) 328px;
+    grid-template-columns: minmax(0, 1fr) 328px;
   }
 
   .workspace[data-library] {
-    grid-template-columns: 64px 232px minmax(0, 1fr) 328px;
+    grid-template-columns: 232px minmax(0, 1fr) 328px;
   }
 
   @media (min-width: 821px) and (max-width: 919px) {
     .workspace[data-library] {
       grid-template-rows: min(260px, 35vh) minmax(0, 1fr);
-      grid-template-columns: 64px minmax(0, 1fr) 328px;
-    }
-
-    .workspace[data-library] > .tool-rail {
-      grid-row: 1 / -1;
-      grid-column: 1;
+      grid-template-columns: minmax(0, 1fr) 328px;
     }
 
     .workspace[data-library] > .library {
       grid-row: 1;
-      grid-column: 2;
+      grid-column: 1;
       border-right: 0;
       border-bottom: 1px solid var(--color-border);
     }
 
     .workspace[data-library] > .views {
       grid-row: 2;
-      grid-column: 2;
+      grid-column: 1;
     }
 
     .workspace[data-library] > .side {
       grid-row: 1 / -1;
-      grid-column: 3;
+      grid-column: 2;
     }
   }
 
@@ -770,45 +766,77 @@
     font-size: 15px;
   }
 
-  .tool-rail {
+  .map-tools,
+  .view-pill {
+    position: absolute;
+    z-index: 4;
+    bottom: 12px;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     align-items: center;
-    padding: 10px 0;
-    border-right: 1px solid var(--color-border);
+    padding: 3px;
+    border: 1px solid var(--color-input);
+    border-radius: 8px;
     background: var(--color-card);
+    box-shadow: var(--shadow-popover);
   }
 
-  .tool-rail button {
+  .map-tools {
+    left: 50%;
+    translate: -50% 0;
+  }
+
+  .view-pill {
+    right: 12px;
+  }
+
+  .map-tools button,
+  .view-pill-button {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
+    gap: 6px;
     align-items: center;
     justify-content: center;
-    width: 52px;
-    height: 50px;
-    padding: 0;
-    font-size: 11px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
     border: 0;
     border-radius: 3px;
     background: none;
     color: var(--color-muted-foreground);
+    font: 11px var(--font-mono);
   }
 
-  .tool-rail button:hover:not(:disabled) {
+  .map-tools button {
+    padding: 0;
+  }
+
+  .map-tools button:disabled {
+    opacity: 0.3;
+  }
+
+  .map-tools button:hover:not(:disabled),
+  .view-pill-button:hover {
+    background: var(--color-accent);
     color: var(--color-foreground);
   }
 
-  .tool-rail button[data-checked],
-  .tool-rail button[aria-checked="true"] {
+  .map-tools button[aria-checked="true"],
+  .view-pill-button[aria-pressed="true"] {
     background: var(--color-muted);
     box-shadow: inset 0 0 0 1px var(--color-input);
     color: var(--color-primary);
   }
 
-  .tool-rail button:disabled {
-    opacity: 0.3;
+  .view-pill-button[aria-pressed="true"] {
+    color: var(--color-foreground);
+  }
+
+  .map-tools-divider {
+    flex-shrink: 0;
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    background: var(--color-input);
   }
 
   .map {
@@ -1200,7 +1228,7 @@
     position: absolute;
     z-index: 3;
     right: 12px;
-    bottom: 12px;
+    bottom: 64px;
     display: grid;
     width: 284px;
     border: 1px solid var(--color-border);
@@ -1410,20 +1438,12 @@
 
     .workspace {
       position: relative;
-      grid-template-rows: auto minmax(320px, 55vh) auto;
+      grid-template-rows: minmax(320px, 55vh) auto;
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .tool-rail {
-      flex-direction: row;
-      justify-content: center;
-      padding: 4px;
-      border-right: 0;
-      border-bottom: 1px solid var(--color-border);
-    }
-
     .workspace[data-library] {
-      grid-template-rows: auto auto minmax(320px, 55vh) auto;
+      grid-template-rows: auto minmax(320px, 55vh) auto;
       grid-template-columns: minmax(0, 1fr);
     }
 

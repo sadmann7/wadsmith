@@ -55,7 +55,7 @@ export function AgentCard({
       data-agent-card
       data-agent-hidden
       aria-label="What the agent did"
-      className="absolute bottom-3 left-3 z-5 grid w-[min(520px,calc(100%-24px))] rounded-[6px] border border-input bg-card text-foreground shadow-popover"
+      className="absolute bottom-16 left-3 z-5 grid w-[min(520px,calc(100%-24px))] rounded-[6px] border border-input bg-card text-foreground shadow-popover"
     >
       <header className="flex items-center gap-2 border-b border-border py-2 pr-2 pl-3 text-sm">
         <Bot size={14} aria-hidden="true" />
@@ -161,7 +161,7 @@ function AgentQuestionCard({
       role="alertdialog"
       aria-labelledby="agent-ask-title"
       aria-describedby={risk.detail ? "agent-ask-detail" : undefined}
-      className="absolute bottom-3 left-3 z-5 grid w-[min(520px,calc(100%-24px))] rounded-[6px] border border-input bg-popover text-foreground shadow-popover"
+      className="absolute bottom-16 left-3 z-5 grid w-[min(520px,calc(100%-24px))] rounded-[6px] border border-input bg-popover text-foreground shadow-popover"
     >
       <div className="grid gap-2 px-5 pt-5 pb-4">
         <p className="flex items-center gap-1.5 font-mono text-xs tracking-wide text-muted-foreground uppercase">
