@@ -123,6 +123,8 @@
   font: 14px/1.35 var(--font-sans);
   --ui-background: var(--color-popover);
   --ui-foreground: var(--color-foreground);
+  --ui-primary: var(--color-foreground);
+  --ui-primary-foreground: var(--color-popover);
   --ui-muted: var(--color-muted);
   --ui-muted-foreground: var(--color-muted-foreground);
   --ui-border: var(--color-border);
@@ -255,6 +257,8 @@
       light-dark(oklch(0.198 0.014 253.2 / 28%), oklch(0 0 0 / 70%));
   --ui-background: var(--color-popover);
   --ui-foreground: var(--color-foreground);
+  --ui-primary: var(--color-foreground);
+  --ui-primary-foreground: var(--color-popover);
   --ui-muted: var(--color-muted);
   --ui-muted-foreground: var(--color-muted-foreground);
   --ui-border: var(--color-border);
