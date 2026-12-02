@@ -15,6 +15,7 @@ import {
   SectorInspector,
   ThingInspector,
 } from "./inspector";
+import { MapFocusContext } from "./map-focus";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -100,7 +101,35 @@ it("names a line special the editor can't describe", () => {
   expect(document.body.textContent).not.toContain("Nothing");
 });
 
-it("gives a thing's position and facing number fields with a range", () => {
+it("clears a special the editor can't name when Nothing is picked", async () => {
+  const changes: unknown[] = [];
+  render(
+    <MapFocusContext value={() => {}}>
+      <LineInspector
+        {...lineProps}
+        map={{
+          ...withLevel("boom"),
+          lines: { [wall]: { raw: { special: 242, tag: 3 } } },
+        }}
+        onLineChange={(patch) => changes.push(patch)}
+      />
+    </MapFocusContext>,
+  );
+  const trigger = [
+    ...document.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'),
+  ].find((item) => item.textContent?.includes("Special 242"));
+  if (!trigger) throw new Error("No When triggered select");
+  React.act(() => trigger.click());
+  await React.act(() => new Promise((done) => setTimeout(done, 50)));
+  const nothing = [...document.querySelectorAll('[role="option"]')].find(
+    (item) => item.textContent === "Nothing",
+  );
+  if (!(nothing instanceof HTMLElement)) throw new Error("No Nothing option");
+  React.act(() => nothing.click());
+  expect(changes).toEqual([{ action: undefined, raw: { special: 0, tag: 3 } }]);
+});
+
+it("gives a thing's position and facing the shared spinbutton", () => {
   const imp = testMap.things.find((thing) => thing.kind === "imp");
   if (!imp) throw new Error("No imp");
   render(

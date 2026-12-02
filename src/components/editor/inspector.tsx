@@ -768,7 +768,12 @@ export function LineInspector({
                 } else if (!getIsLineActionKind(kind)) {
                   onLineChange({
                     action: undefined,
-                    raw: generalized ? undefined : settings.raw,
+                    raw:
+                      generalized || rawSpecial
+                        ? raw?.tag
+                          ? { special: 0, tag: raw.tag }
+                          : undefined
+                        : settings.raw,
                   });
                 } else if (action) {
                   changeAction({ kind });
