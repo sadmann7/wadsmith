@@ -34,6 +34,16 @@ it("shows the light level in a field beside the slider", () => {
   expect(button("Raise Light level")).toBeTruthy();
 });
 
+it("tells screen readers the field is a number from 0 to 255", () => {
+  render(160);
+  expect(field().getAttribute("role")).toBe("spinbutton");
+  expect(field().getAttribute("aria-valuemin")).toBe("0");
+  expect(field().getAttribute("aria-valuemax")).toBe("255");
+  expect(field().getAttribute("aria-valuenow")).toBe("160");
+  key(field(), "ArrowUp");
+  expect(field().getAttribute("aria-valuenow")).toBe("176");
+});
+
 it("steps by 16 with the buttons and by 1 with Shift", () => {
   render(160);
   press(button("Raise Light level"));
