@@ -1126,9 +1126,7 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
           ),
         ).map((group) => (
           <MenuGroup key={group.label}>
-            <MenuGroupLabel>
-              {group.label}
-            </MenuGroupLabel>
+            <MenuGroupLabel>{group.label}</MenuGroupLabel>
             <Choices
               value={action?.kind ?? "none"}
               items={group.items.map((item) => ({

@@ -12,10 +12,7 @@ function ComboboxInput({
 }: React.ComponentProps<typeof ComboboxPrimitive.ComboboxInput>) {
   return (
     <ComboboxPrimitive.ComboboxInput
-      className={cn(
-        "pr-8 transition-colors disabled:opacity-50",
-        className,
-      )}
+      className={cn("pr-8 transition-colors disabled:opacity-50", className)}
       {...props}
     />
   );
@@ -28,7 +25,7 @@ function ComboboxTrigger({
   return (
     <ComboboxPrimitive.ComboboxTrigger
       className={cn(
-        "absolute inset-y-0 right-0 h-auto w-8 border-0 bg-transparent p-0 text-muted-foreground hover:not-disabled:bg-transparent hover:text-foreground",
+        "absolute inset-y-0 right-0 h-auto w-8 border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground hover:not-disabled:bg-transparent",
         className,
       )}
       {...props}

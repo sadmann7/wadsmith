@@ -125,12 +125,7 @@ function MenuSeparator({
   className,
   ...props
 }: React.ComponentProps<typeof MenuPrimitive.MenuSeparator>) {
-  return (
-    <MenuPrimitive.MenuSeparator
-      className={className}
-      {...props}
-    />
-  );
+  return <MenuPrimitive.MenuSeparator className={className} {...props} />;
 }
 
 function useShortcutLabel(keys: string | undefined) {

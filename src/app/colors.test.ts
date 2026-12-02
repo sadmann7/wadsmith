@@ -82,56 +82,89 @@ describe("color tokens", () => {
   });
 });
 
-const surfaces = ["background", "card", "muted", "accent"];
+const surfaces = ["background", "card", "popover", "muted", "accent"];
+const schemes = ["light", "dark"] as const;
+type Scheme = (typeof schemes)[number];
 
 describe("color contrast", () => {
   it.each(
-    ["foreground", "muted-foreground"].flatMap((text) =>
-      surfaces.map((surface) => [text, surface]),
+    pairs(
+      ["foreground", "muted-foreground"].flatMap((text) =>
+        surfaces.map((surface): [string, string] => [text, surface]),
+      ),
     ),
-  )("reads %s on %s at 4.5:1", (text, surface) => {
-    expect(contrast(text, surface)).toBeGreaterThanOrEqual(4.5);
+  )("reads %s on %s at 4.5:1 in %s", (text, surface, scheme) => {
+    expect(contrast(text, surface, scheme)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each([
-    ["primary", "background"],
-    ["primary", "card"],
-    ["primary", "muted"],
-    ["primary-foreground", "primary"],
-    ["destructive", "card"],
-    ["destructive", "muted"],
-    ["warning", "card"],
-    ["success", "card"],
-    ["info", "card"],
-  ])("reads %s on %s at 4.5:1", (text, surface) => {
-    expect(contrast(text, surface)).toBeGreaterThanOrEqual(4.5);
+  it.each(
+    pairs([
+      ["primary", "background"],
+      ["primary", "card"],
+      ["primary", "muted"],
+      ["primary-foreground", "primary"],
+      ["destructive", "card"],
+      ["destructive", "muted"],
+      ["warning", "card"],
+      ["success", "card"],
+      ["info", "card"],
+      ["foreground", "map-sector"],
+    ]),
+  )("reads %s on %s at 4.5:1 in %s", (text, surface, scheme) => {
+    expect(contrast(text, surface, scheme)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(["background", "card"])(
-    "draws the logo's shaded walls on %s at 3:1",
-    (surface) => {
-      expect(contrast("primary-shade", surface)).toBeGreaterThanOrEqual(3);
+  it.each(
+    pairs([
+      ["brand-shade", "background"],
+      ["brand-shade", "card"],
+    ]),
+  )(
+    "draws the logo's shaded walls on %s at 3:1 in %s",
+    (front, back, scheme) => {
+      expect(contrast(front, back, scheme)).toBeGreaterThanOrEqual(3);
     },
   );
 
-  it.each(["background", "card", "muted"])(
-    "draws focus rings on %s at 3:1",
-    (surface) => {
-      expect(contrast("ring", surface)).toBeGreaterThanOrEqual(3);
-    },
-  );
+  it.each(
+    pairs([
+      ["ring", "background"],
+      ["ring", "card"],
+      ["ring", "muted"],
+      ["input", "background"],
+      ["input", "card"],
+      ["map-wall", "map-sector"],
+      ["map-wall", "map-bg"],
+      ["map-portal", "map-sector"],
+      ["map-select", "map-sector"],
+      ["map-select", "map-bg"],
+      ["thing-enemy", "map-sector"],
+      ["thing-start", "map-sector"],
+      ["thing-item", "map-sector"],
+      ["thing-health", "map-sector"],
+    ]),
+  )("draws %s on %s at 3:1 in %s", (front, back, scheme) => {
+    expect(contrast(front, back, scheme)).toBeGreaterThanOrEqual(3);
+  });
 });
 
-function contrast(front: string, back: string) {
-  const [light, dark] = [luminance(front), luminance(back)].toSorted(
-    (a, b) => b - a,
+function pairs(list: [string, string][]) {
+  return schemes.flatMap((scheme) =>
+    list.map(([front, back]) => [front, back, scheme] as const),
   );
+}
+
+function contrast(front: string, back: string, scheme: Scheme) {
+  const [light, dark] = [
+    luminance(front, scheme),
+    luminance(back, scheme),
+  ].toSorted((a, b) => b - a);
   return (light + 0.05) / (dark + 0.05);
 }
 
 // OKLCH to linear sRGB, as in the CSS Color 4 spec.
-function luminance(name: string) {
-  const [l, c, h] = oklchOf(name);
+function luminance(name: string, scheme: Scheme) {
+  const [l, c, h] = oklchOf(name, scheme);
   const a = c * Math.cos((h * Math.PI) / 180);
   const b = c * Math.sin((h * Math.PI) / 180);
   const lms = [
@@ -150,15 +183,25 @@ function luminance(name: string) {
 const values = new Map(
   [...css.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((match) => [
     match[1],
-    match[2].trim(),
+    match[2].replace(/\s+/g, " ").replace(/\( | \)/g, (gap) => gap.trim()),
   ]),
 );
 
-function oklchOf(name: string): [number, number, number] {
+const oklch = String.raw`oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)`;
+
+function oklchOf(name: string, scheme: Scheme): [number, number, number] {
   const value = values.get(name) ?? "";
   const reference = /^var\(--color-([\w-]+)\)$/.exec(value);
-  if (reference) return oklchOf(reference[1]);
-  const parts = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(value);
-  if (!parts) throw new Error(`--color-${name} isn't a plain oklch() color.`);
-  return [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+  if (reference) return oklchOf(reference[1], scheme);
+  const pair = new RegExp(`^light-dark\\(${oklch}, ${oklch}\\)$`).exec(value);
+  const plain = new RegExp(`^${oklch}$`).exec(value);
+  const parts = pair
+    ? scheme === "light"
+      ? pair.slice(1, 4)
+      : pair.slice(4, 7)
+    : plain?.slice(1, 4);
+  if (!parts) {
+    throw new Error(`--color-${name} isn't an oklch() or light-dark() color.`);
+  }
+  return [Number(parts[0]), Number(parts[1]), Number(parts[2])];
 }

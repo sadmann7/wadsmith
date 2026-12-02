@@ -1541,7 +1541,9 @@ function TextureCombobox({
               if (event.key === "Enter" && shown.length === 0) setQuery(value);
             }}
           />
-          <ComboboxTrigger aria-label={`Show ${label.toLowerCase()} textures`} />
+          <ComboboxTrigger
+            aria-label={`Show ${label.toLowerCase()} textures`}
+          />
         </div>
       </FieldItem>
       <ComboboxContent>

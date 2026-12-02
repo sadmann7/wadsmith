@@ -9,10 +9,7 @@ function Switch({
 }: Omit<React.ComponentProps<typeof SwitchPrimitive.Switch>, "children">) {
   return (
     <SwitchPrimitive.Switch
-      className={cn(
-        "transition-colors",
-        className,
-      )}
+      className={cn("transition-colors", className)}
       {...props}
     >
       <SwitchPrimitive.SwitchThumb />
