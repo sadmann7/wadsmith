@@ -1,6 +1,7 @@
 import "@/styles/globals.css";
 import type { Metadata, Viewport } from "next";
 
+import { AppPreferences } from "@/components/app-preferences";
 import { fontMono, fontSans } from "@/lib/fonts";
 
 const siteUrl =
@@ -31,14 +32,23 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  colorScheme: "dark",
-  themeColor: "oklch(0.16 0.003 67.6)",
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#14181d" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${fontSans.variable} ${fontMono.variable}`}>
-      <body>{children}</body>
+    <html
+      lang="en"
+      className={`${fontSans.variable} ${fontMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body>
+        <AppPreferences>{children}</AppPreferences>
+      </body>
     </html>
   );
 }

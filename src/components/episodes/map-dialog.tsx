@@ -185,7 +185,6 @@ export function MapDialog({
                   <SelectLabel>Slot</SelectLabel>
                   <SelectTrigger>
                     <SelectValue />
-                    <span aria-hidden="true">▾</span>
                   </SelectTrigger>
                 </FieldItem>
                 <SelectContent>
@@ -420,7 +419,6 @@ function LumpChoice({
         <SelectLabel>{label}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
-          <span aria-hidden="true">▾</span>
         </SelectTrigger>
       </FieldItem>
       <SelectContent>

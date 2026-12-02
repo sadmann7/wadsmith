@@ -94,7 +94,7 @@ export function MapSwitcher({
         </MenuTrigger>
         <MenuContent className="min-w-[300px]" align="center">
           <MenuGroup>
-            <MenuGroupLabel className="px-2 pt-1 pb-1.5 font-mono text-xs tracking-wide text-muted-foreground uppercase">
+            <MenuGroupLabel>
               {episodeName} · {maps.length} {maps.length === 1 ? "map" : "maps"}
             </MenuGroupLabel>
             {maps.map((entry) => (

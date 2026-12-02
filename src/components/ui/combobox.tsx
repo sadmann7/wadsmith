@@ -13,7 +13,7 @@ function ComboboxInput({
   return (
     <ComboboxPrimitive.ComboboxInput
       className={cn(
-        "min-h-[30px] w-full min-w-0 rounded-[3px] border border-input bg-input/30 py-1 pr-7 pl-2.5 shadow-xs transition-[color,background-color,box-shadow] hover:not-disabled:bg-input/50 disabled:opacity-50",
+        "pr-8 transition-colors disabled:opacity-50",
         className,
       )}
       {...props}
@@ -28,7 +28,7 @@ function ComboboxTrigger({
   return (
     <ComboboxPrimitive.ComboboxTrigger
       className={cn(
-        "absolute inset-y-0 right-0 inline-flex w-7 items-center justify-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground",
+        "absolute inset-y-0 right-0 h-auto w-8 border-0 bg-transparent p-0 text-muted-foreground hover:not-disabled:bg-transparent hover:text-foreground",
         className,
       )}
       {...props}
@@ -42,7 +42,7 @@ function ComboboxContent({
 }: React.ComponentProps<typeof ComboboxPrimitive.ComboboxContent>) {
   return (
     <ComboboxPrimitive.ComboboxContent
-      className={cn(popupClass, "min-w-(--anchor-width)", className)}
+      className={cn(popupClass, className)}
       {...props}
     />
   );
@@ -54,7 +54,7 @@ function ComboboxItem({
 }: React.ComponentProps<typeof ComboboxPrimitive.ComboboxItem>) {
   return (
     <ComboboxPrimitive.ComboboxItem
-      className={cn(itemClass, "data-[highlighted]:bg-accent", className)}
+      className={cn(itemClass, className)}
       {...props}
     />
   );
@@ -86,7 +86,7 @@ function ComboboxEmpty({
 
 function ComboboxCheck() {
   return (
-    <ComboboxPrimitive.ComboboxItemIndicator className="ml-auto pl-3 text-primary">
+    <ComboboxPrimitive.ComboboxItemIndicator className="pl-3">
       <Check size={14} aria-hidden="true" />
     </ComboboxPrimitive.ComboboxItemIndicator>
   );

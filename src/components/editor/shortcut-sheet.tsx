@@ -232,7 +232,7 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
             <section key={group.id} aria-labelledby={`shortcuts-${group.id}`}>
               <h3
                 id={`shortcuts-${group.id}`}
-                className="sticky top-0 z-1 m-0 bg-card px-2 pt-4 pb-1.5 font-mono text-xs font-normal tracking-wide text-muted-foreground uppercase"
+                className="sticky top-0 z-1 m-0 bg-card px-2 pt-4 pb-1.5 text-xs font-medium text-muted-foreground"
               >
                 {group.title}
               </h3>

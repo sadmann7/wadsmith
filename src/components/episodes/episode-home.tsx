@@ -21,6 +21,7 @@ import type { CheckContext } from "@/lib/map/validate";
 
 import { AppShell, Crumb, type SidebarProps } from "@/components/app-sidebar";
 import { MapPlan } from "@/components/map-plan";
+import { ThemeSubmenu } from "@/components/theme-menu";
 import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -383,6 +384,7 @@ export function EpisodeHome({
               <MenuItem onSelect={() => episodeFile.current?.click()}>
                 Import episode backup
               </MenuItem>
+              <ThemeSubmenu />
               <MenuSeparator />
               <MenuItem
                 variant="destructive"
@@ -456,6 +458,7 @@ export function EpisodeHome({
           </p>
         ) : null}
         <FileInput
+          className="max-w-none"
           multiple
           accept={importTypes}
           disabled={!nextSlot}
@@ -477,7 +480,7 @@ export function EpisodeHome({
             }
           }}
         >
-          <FileInputDropzone className="group relative flex flex-col gap-5 rounded-[6px] outline-2 outline-offset-4 outline-transparent data-[dragging]:outline-primary data-[dragging]:outline-dashed">
+          <FileInputDropzone className="group relative flex flex-col items-stretch gap-5 rounded-[6px] border-0 p-0 text-left text-foreground outline-2 outline-offset-4 outline-transparent data-[dragging]:border-0 data-[dragging]:bg-transparent data-[dragging]:outline-primary data-[dragging]:outline-dashed">
             {sorted.length > 0 ? (
               <table className="w-full border-separate border-spacing-0 text-left">
                 <thead>

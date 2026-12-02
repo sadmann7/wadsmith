@@ -37,6 +37,7 @@ import type {
 
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
 import { type HostedGame, PlayTogether } from "@/components/play/play-together";
+import { ThemeSubmenu } from "@/components/theme-menu";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -2017,7 +2018,7 @@ export function EditorScreen({
         {gridSizes.map((size) => (
           <MenuRadioItem key={size} value={String(size)} closeOnSelect>
             Grid {size}
-            <MenuItemIndicator className="ml-auto text-primary">
+            <MenuItemIndicator>
               <Check size={14} />
             </MenuItemIndicator>
           </MenuRadioItem>
@@ -2032,7 +2033,7 @@ export function EditorScreen({
         closeOnSelect
       >
         Snap to grid
-        <MenuItemIndicator className="ml-auto text-primary">
+        <MenuItemIndicator>
           <Check size={14} />
         </MenuItemIndicator>
       </MenuCheckboxItem>
@@ -2043,7 +2044,7 @@ export function EditorScreen({
         closeOnSelect
       >
         Join what's dropped on a wall
-        <MenuItemIndicator className="ml-auto text-primary">
+        <MenuItemIndicator>
           <Check size={14} />
         </MenuItemIndicator>
       </MenuCheckboxItem>
@@ -2788,7 +2789,7 @@ export function EditorScreen({
                   closeOnSelect
                 >
                   Follow selection in 3D
-                  <MenuItemIndicator className="ml-auto text-primary">
+                  <MenuItemIndicator>
                     <Check size={14} />
                   </MenuItemIndicator>
                 </MenuCheckboxItem>
@@ -2800,7 +2801,7 @@ export function EditorScreen({
                   closeOnSelect
                 >
                   Show 3D camera on map
-                  <MenuItemIndicator className="ml-auto text-primary">
+                  <MenuItemIndicator>
                     <Check size={14} />
                   </MenuItemIndicator>
                 </MenuCheckboxItem>
@@ -2816,12 +2817,13 @@ export function EditorScreen({
                   closeOnSelect
                 >
                   True perspective in 3D (WebGL)
-                  <MenuItemIndicator className="ml-auto text-primary">
+                  <MenuItemIndicator>
                     <Check size={14} />
                   </MenuItemIndicator>
                 </MenuCheckboxItem>
                 <MenuItem value="speedTest">3D speed test…</MenuItem>
                 <MenuSeparator />
+                <ThemeSubmenu />
                 <MenuItem value="shortcuts" shortcut={shortcutKeys.help}>
                   Keyboard shortcuts
                 </MenuItem>
@@ -3825,7 +3827,7 @@ export function EditorScreen({
                         {Number.isFinite(Number(value))
                           ? shapeLabel("polygon", Number(value))
                           : shapeLabel(value as DrawShape, 0)}
-                        <MenuItemIndicator className="ml-auto text-primary">
+                        <MenuItemIndicator>
                           <Check size={14} />
                         </MenuItemIndicator>
                       </MenuRadioItem>

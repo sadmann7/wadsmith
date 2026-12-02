@@ -20,10 +20,10 @@ function Slider({ label, className, children, ...props }: SliderProps) {
       {children}
       <SliderPrimitive.SliderControl className="flex h-[18px] items-center">
         <SliderPrimitive.SliderTrack className="relative h-1.5 w-full rounded-full bg-muted">
-          <SliderPrimitive.SliderIndicator className="h-full rounded-full bg-primary" />
+          <SliderPrimitive.SliderIndicator className="h-full rounded-full bg-foreground" />
           <SliderPrimitive.SliderThumb
             aria-label={label}
-            className="size-4 rounded-full border border-primary bg-foreground shadow-sm transition-[box-shadow] hover:ring-4 hover:ring-ring/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring data-[dragging]:ring-4 data-[dragging]:ring-ring/50"
+            className="size-4 rounded-full border border-input bg-popover shadow-sm transition-[box-shadow] hover:ring-4 hover:ring-ring/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring data-[dragging]:ring-4 data-[dragging]:ring-ring/50"
           />
         </SliderPrimitive.SliderTrack>
       </SliderPrimitive.SliderControl>

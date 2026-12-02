@@ -138,7 +138,6 @@ function Picker({ label, value, items, onChange }: PickerProps) {
         <SelectLabel>{label}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
-          <span aria-hidden="true">▾</span>
         </SelectTrigger>
       </FieldItem>
       <SelectContent>

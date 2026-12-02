@@ -19,6 +19,18 @@ function MenuContent({
   );
 }
 
+function MenuSubContent({
+  className,
+  ...props
+}: React.ComponentProps<typeof MenuPrimitive.MenuSubContent>) {
+  return (
+    <MenuPrimitive.MenuSubContent
+      className={cn(popupClass, className)}
+      {...props}
+    />
+  );
+}
+
 interface MenuShortcutProps {
   keys: string;
   className?: string;
@@ -28,7 +40,7 @@ function MenuShortcut({ keys, className }: MenuShortcutProps) {
   return (
     <MenuPrimitive.MenuShortcut
       render={<KbdShortcut keys={keys} />}
-      className={cn("ml-auto pl-4", className)}
+      className={cn("pl-4", className)}
     />
   );
 }
@@ -52,9 +64,8 @@ function MenuItem({
       aria-keyshortcuts={ariaKeyshortcuts}
       className={cn(
         itemClass,
-        variant === "destructive"
-          ? "text-destructive data-[highlighted]:bg-destructive/15"
-          : "data-[highlighted]:bg-accent",
+        variant === "destructive" &&
+          "text-destructive data-[highlighted]:bg-destructive/10",
         className,
       )}
       {...props}
@@ -75,7 +86,7 @@ function MenuRadioItem({
 }: React.ComponentProps<typeof MenuPrimitive.MenuRadioItem>) {
   return (
     <MenuPrimitive.MenuRadioItem
-      className={cn(itemClass, "data-[highlighted]:bg-accent", className)}
+      className={cn(itemClass, className)}
       {...props}
     />
   );
@@ -97,13 +108,7 @@ function MenuCheckboxItem({
   return (
     <MenuPrimitive.MenuCheckboxItem
       aria-keyshortcuts={ariaKeyshortcuts}
-      className={cn(
-        itemClass,
-        "data-[highlighted]:bg-accent",
-        shortcut &&
-          "[&>[data-slot=menu-item-indicator]]:order-last [&>[data-slot=menu-item-indicator]]:ml-2",
-        className,
-      )}
+      className={cn(itemClass, className)}
       {...props}
     >
       {(state) => (
@@ -122,7 +127,7 @@ function MenuSeparator({
 }: React.ComponentProps<typeof MenuPrimitive.MenuSeparator>) {
   return (
     <MenuPrimitive.MenuSeparator
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
+      className={className}
       {...props}
     />
   );
@@ -140,6 +145,7 @@ export {
   MenuRadioItem,
   MenuSeparator,
   MenuShortcut,
+  MenuSubContent,
 };
 
 export {
@@ -150,5 +156,7 @@ export {
   MenuGroupLabel,
   MenuItemIndicator,
   MenuRadioGroup,
+  MenuSub,
+  MenuSubTrigger,
   MenuTrigger,
 } from "@ui-sdk/react/menu";

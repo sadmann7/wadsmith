@@ -20,7 +20,6 @@ import {
 import {
   Box,
   Check,
-  ChevronRight,
   ClipboardPaste,
   Compass,
   Copy,
@@ -202,10 +201,8 @@ interface MapContextMenuProps {
 
 type BodyProps = Omit<MapContextMenuProps, "controller" | "onOpenChange">;
 
-const contentClass =
-  "z-30 w-54 rounded-md border border-border bg-popover p-1 shadow-popover outline-none";
-const itemClass =
-  "flex h-7 cursor-default items-center gap-2 rounded-sm px-2 outline-none select-none data-[disabled]:text-muted-foreground/60 data-[highlighted]:bg-accent data-[popup-open]:bg-accent";
+const contentClass = "z-30 w-54";
+const itemClass = "data-[popup-open]:bg-muted";
 const iconClass = "flex w-3.5 shrink-0 justify-center text-muted-foreground";
 
 export function MapContextMenu({
@@ -399,7 +396,7 @@ interface HeadingProps {
 
 function Heading({ children }: HeadingProps) {
   return (
-    <div className="truncate px-2 pt-1 pb-1.5 font-mono text-xs tracking-[0.04em] text-muted-foreground uppercase">
+    <div className="truncate px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
       {children}
     </div>
   );
@@ -420,12 +417,9 @@ function SubMenu({ icon: Icon, label, disabled, children }: SubMenuProps) {
           <Icon size={14} />
         </MenuItemIcon>
         {label}
-        <MenuItemIcon className="ml-auto text-muted-foreground" mirror>
-          <ChevronRight size={14} />
-        </MenuItemIcon>
       </MenuSubTrigger>
       <MenuSubContent
-        className={`${contentClass} max-h-(--available-height) w-max max-w-72 min-w-44 overflow-y-auto`}
+        className={`${contentClass} w-max max-w-72 min-w-44`}
         sideOffset={4}
       >
         {children}
@@ -466,7 +460,7 @@ function Choices({ value, items, onChange }: ChoicesProps) {
             </MenuItemIcon>
           ) : null}
           {item.label}
-          <MenuItemIndicator className="ml-auto text-primary">
+          <MenuItemIndicator>
             <Check size={14} />
           </MenuItemIndicator>
         </MenuRadioItem>
@@ -496,7 +490,7 @@ function Item({
 }: ItemProps) {
   return (
     <MenuItem
-      className={`${itemClass} data-[destructive]:text-destructive data-[destructive]:data-[highlighted]:bg-destructive/15`}
+      className={`${itemClass} data-[destructive]:data-[highlighted]:bg-destructive/10`}
       destructive={destructive}
       aria-keyshortcuts={shortcut ? ariaKeyshortcuts(shortcut) : undefined}
       {...props}
@@ -1132,7 +1126,7 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
           ),
         ).map((group) => (
           <MenuGroup key={group.label}>
-            <MenuGroupLabel className="px-2 pt-2 pb-1 font-mono text-xs tracking-wide text-muted-foreground uppercase">
+            <MenuGroupLabel>
               {group.label}
             </MenuGroupLabel>
             <Choices
@@ -1295,7 +1289,7 @@ function CheckItem({
         <Icon size={14} />
       </MenuItemIcon>
       {children}
-      <MenuItemIndicator className="ml-auto text-primary">
+      <MenuItemIndicator>
         <Check size={14} />
       </MenuItemIndicator>
     </MenuCheckboxItem>

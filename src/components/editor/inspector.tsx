@@ -1339,14 +1339,13 @@ function ChoiceField({
         <SelectLabel>{label}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
-          <span aria-hidden="true">▾</span>
         </SelectTrigger>
       </FieldItem>
       <SelectContent>
         {items.map(choiceItem)}
         {groups.map((group) => (
           <SelectGroup key={group.label}>
-            <SelectGroupLabel className="px-2 pt-2 pb-1 font-mono text-xs tracking-wide text-muted-foreground uppercase">
+            <SelectGroupLabel className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
               {group.label}
             </SelectGroupLabel>
             {group.items.map(choiceItem)}
@@ -1542,9 +1541,7 @@ function TextureCombobox({
               if (event.key === "Enter" && shown.length === 0) setQuery(value);
             }}
           />
-          <ComboboxTrigger aria-label={`Show ${label.toLowerCase()} textures`}>
-            <span aria-hidden="true">▾</span>
-          </ComboboxTrigger>
+          <ComboboxTrigger aria-label={`Show ${label.toLowerCase()} textures`} />
         </div>
       </FieldItem>
       <ComboboxContent>

@@ -5,9 +5,9 @@ import * as React from "react";
 import { cn } from "@/lib/cn";
 
 const backdropClass =
-  "fixed inset-0 z-40 bg-scrim transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0";
+  "z-40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 motion-reduce:transition-none";
 const contentClass =
-  "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] -translate-1/2 flex-col rounded-lg border border-border bg-card shadow-lg outline-none transition-[opacity,scale] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0";
+  "max-w-[calc(100vw-32px)] gap-0 overflow-hidden rounded-[10px] p-0 shadow-dialog transition-[opacity,scale] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 motion-reduce:transition-none";
 const titleClass =
   "block shrink-0 font-sans tracking-normal text-foreground normal-case";
 
