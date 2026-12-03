@@ -1335,6 +1335,7 @@ export function EpisodeScreen() {
       });
       if (!saved) return "This map no longer exists.";
       await settled(saved);
+      if (patch.slot) await refresh(store, saved.episodeId);
       return null;
     } catch (error) {
       return problemOf(error, patch.slot ?? "That slot");
