@@ -10,23 +10,6 @@ let unmount = () => {};
 
 afterEach(() => unmount());
 
-function render() {
-  const mounted = mount(
-    mapEditor,
-    { map: testMap },
-    `<root aria-label="Map"><handle value="v1"></handle></root>`,
-  );
-  unmount = mounted.unmount;
-  const root = document.querySelector<HTMLElement>('[aria-label="Map"]');
-  const handle = document.querySelector<HTMLElement>('[data-map-key="v1"]');
-  if (!root || !handle) throw new Error("The map has no corner.");
-  return { root, handle };
-}
-
-function settle() {
-  return new Promise<void>((resolve) => queueMicrotask(resolve));
-}
-
 it("keeps the focus on the map when a mode hides the focused corner", async () => {
   const { root, handle } = render();
   handle.focus();
@@ -62,3 +45,20 @@ it("leaves the focus alone when the map itself is hidden", async () => {
   await settle();
   expect(document.activeElement).toBe(document.body);
 });
+
+function render() {
+  const mounted = mount(
+    mapEditor,
+    { map: testMap },
+    `<root aria-label="Map"><handle value="v1"></handle></root>`,
+  );
+  unmount = mounted.unmount;
+  const root = document.querySelector<HTMLElement>('[aria-label="Map"]');
+  const handle = document.querySelector<HTMLElement>('[data-map-key="v1"]');
+  if (!root || !handle) throw new Error("The map has no corner.");
+  return { root, handle };
+}
+
+function settle() {
+  return new Promise<void>((resolve) => queueMicrotask(resolve));
+}
