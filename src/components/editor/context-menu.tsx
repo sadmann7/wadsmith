@@ -199,7 +199,7 @@ interface MapContextMenuProps {
 
 type BodyProps = Omit<MapContextMenuProps, "controller" | "onOpenChange">;
 
-const contentClass = "z-30 w-60";
+const contentClass = "z-30 w-max min-w-54 max-w-80";
 const itemClass = "data-[popup-open]:bg-muted";
 const iconClass = "flex w-3.5 shrink-0 justify-center text-muted-foreground";
 
@@ -417,7 +417,7 @@ function SubMenu({ icon: Icon, label, disabled, children }: SubMenuProps) {
         {label}
       </MenuSubTrigger>
       <MenuSubContent
-        className={`${contentClass} w-max max-w-72 min-w-44`}
+        className="z-30 w-max max-w-72 min-w-44"
         sideOffset={4}
       >
         {children}
