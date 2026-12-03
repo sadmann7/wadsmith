@@ -1955,11 +1955,35 @@ export const mapEditor = definePrimitive({
         };
         observer.observe(element);
         watchOverlays();
+        // A mode can hide the focused handle, and a removed one blurs before it
+        // leaves, so the map keeps the keys that follow.
+        const keepFocus = (event: FocusEvent) => {
+          const handle = event.target;
+          if (event.relatedTarget || handle === element) return;
+          queueMicrotask(() => {
+            if (
+              handle instanceof HTMLElement &&
+              handle.isConnected &&
+              handle.checkVisibility()
+            ) {
+              return;
+            }
+            if (
+              (document.activeElement === document.body ||
+                document.activeElement === null) &&
+              element.checkVisibility()
+            ) {
+              element.focus({ preventScroll: true });
+            }
+          });
+        };
+        element.addEventListener("focusout", keepFocus);
         return () => {
           stopCamera?.();
           stopView();
           watchOverlays = undefined;
           observer.disconnect();
+          element.removeEventListener("focusout", keepFocus);
         };
       },
       lookHere() {
