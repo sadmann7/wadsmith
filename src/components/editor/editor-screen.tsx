@@ -2000,6 +2000,7 @@ export function EditorScreen({
 
   const showMapCheck = () => {
     clearSelection();
+    if (tool === "thing") setTool("select");
     setSectionOpen("map check", true);
     requestAnimationFrame(() => {
       const trigger = mapCheck.current?.querySelector("button");
