@@ -2724,7 +2724,7 @@ export const mapEditor = definePrimitive({
       attrs: (state) => ({
         type: "button",
         "data-map-control": "",
-        disabled: lookTarget(state) ? undefined : "",
+        "aria-disabled": lookTarget(state) ? undefined : "true",
       }),
       press: ({ api }) => api.lookHere(),
     }),

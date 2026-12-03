@@ -16,7 +16,7 @@ const variants = {
   segmented:
     "hover:text-foreground aria-pressed:bg-input/30 aria-pressed:text-foreground aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-input aria-pressed:ring-inset",
   ghost:
-    "rounded-[6px] hover:not-disabled:bg-accent hover:not-disabled:text-foreground focus-visible:outline-1 focus-visible:outline-offset-1 aria-pressed:bg-primary/14 aria-pressed:text-primary data-checked:bg-primary/14 data-checked:text-primary hover:aria-pressed:bg-primary/18 hover:data-checked:bg-primary/18 disabled:opacity-35",
+    "rounded-[6px] hover:not-disabled:not-aria-disabled:bg-accent hover:not-disabled:not-aria-disabled:text-foreground focus-visible:outline-1 focus-visible:outline-offset-1 aria-pressed:bg-primary/14 aria-pressed:text-primary data-checked:bg-primary/14 data-checked:text-primary hover:aria-pressed:bg-primary/18 hover:data-checked:bg-primary/18 disabled:opacity-35 aria-disabled:opacity-35 data-[disabled]:opacity-35",
 };
 
 const sizes = {

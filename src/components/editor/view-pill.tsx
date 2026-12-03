@@ -1,3 +1,4 @@
+import { ariaKeyshortcuts } from "@ui-sdk/core";
 import * as TogglePrimitive from "@ui-sdk/react/toggle";
 import * as ToolbarPrimitive from "@ui-sdk/react/toolbar";
 import { Grid3x3, Magnet } from "lucide-react";
@@ -55,6 +56,10 @@ export function ViewPill({
                   className: "font-mono text-xs",
                 })}
                 aria-label={`Grid ${gridSize}`}
+                aria-keyshortcuts={shortcutList([
+                  keys.gridSmaller,
+                  keys.gridLarger,
+                ])}
               />
             }
           >
@@ -98,6 +103,7 @@ export function ViewPill({
                   size: "lg",
                   className: "font-mono text-xs",
                 })}
+                aria-keyshortcuts={shortcutList([keys.zoomOut, keys.zoomIn])}
               />
             }
           >
@@ -113,6 +119,13 @@ export function ViewPill({
       </Menu>
     </ToolbarPrimitive.Toolbar>
   );
+}
+
+function shortcutList(keys: (string | undefined)[]) {
+  const list = keys
+    .filter((key): key is string => Boolean(key))
+    .map((key) => ariaKeyshortcuts(key));
+  return list.length > 0 ? list.join(" ") : undefined;
 }
 
 interface PillKeysProps {
