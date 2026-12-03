@@ -154,6 +154,9 @@ describe("color contrast", () => {
       ["input", "card"],
       ["map-wall", "map-sector"],
       ["map-wall", "map-bg"],
+      ["canvas-focus", "map-bg"],
+      ["canvas-focus", "map-sector"],
+      ["canvas-focus", "map-grid"],
       ["map-portal", "map-sector"],
       ["map-select", "map-sector"],
       ["map-select", "map-bg"],
@@ -170,6 +173,14 @@ describe("color contrast", () => {
     ]),
   )("draws %s on %s at 3:1 in %s", (front, back, scheme) => {
     expect(contrast(front, back, scheme)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("rings the 3D view, which stays dark, at 3:1", () => {
+    expect(contrast("canvas-focus", "void", "dark")).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the canvas focus ring apart from the selection", () => {
+    expect(values.get("canvas-focus")).not.toMatch(/primary|ring|map-select/);
   });
 });
 
