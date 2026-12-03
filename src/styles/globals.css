@@ -485,19 +485,26 @@
     position: relative;
     width: 100%;
     height: 100%;
-    outline: 1px solid transparent;
-    outline-offset: -1px;
   }
 
-  .views[data-layout="split"] .pane:focus-within {
-    outline-color: var(--color-input);
+  /* The map and the 3D view cover the pane, so its cue is drawn above them. */
+  .pane::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+
+  .views[data-layout="split"] .pane:focus-within::after {
+    box-shadow: inset 0 0 0 1px var(--color-input);
   }
 
   :root[data-input-mode="keyboard"]
     .views[data-layout="split"]
-    .pane:has(:focus-visible) {
-    outline: 2px solid var(--color-canvas-focus);
-    outline-offset: -2px;
+    .pane:has(:focus-visible)::after {
+    box-shadow: inset 0 0 0 2px var(--color-canvas-focus);
   }
 
   :is(.map, .scene):focus-visible {

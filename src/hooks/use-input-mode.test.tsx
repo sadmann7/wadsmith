@@ -9,11 +9,6 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let root: Root;
 
-function Probe() {
-  useInputMode();
-  return null;
-}
-
 beforeEach(() => {
   root = createRoot(document.createElement("div"));
   React.act(() => root.render(<Probe />));
@@ -23,27 +18,21 @@ afterEach(() => {
   React.act(() => root.unmount());
 });
 
-function mode() {
-  return document.documentElement.dataset.inputMode;
-}
-
-function press(key: string, init: KeyboardEventInit = {}) {
-  window.dispatchEvent(
-    new KeyboardEvent("keydown", { key, bubbles: true, ...init }),
-  );
-}
-
-function click() {
-  window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-}
-
 it("starts without a mode", () => {
   expect(mode()).toBeUndefined();
 });
 
 it("stays on the pointer when a shortcut follows a click on the map", () => {
   click();
-  for (const key of ["Shift", "ArrowRight", "Escape", "q", "t", "F2", "Enter"]) {
+  for (const key of [
+    "Shift",
+    "ArrowRight",
+    "Escape",
+    "q",
+    "t",
+    "F2",
+    "Enter",
+  ]) {
     press(key);
     expect(mode()).toBe("pointer");
   }
@@ -90,3 +79,22 @@ it("clears the mode when the editor closes", () => {
   root = createRoot(document.createElement("div"));
   React.act(() => root.render(<Probe />));
 });
+
+function Probe() {
+  useInputMode();
+  return null;
+}
+
+function mode() {
+  return document.documentElement.dataset.inputMode;
+}
+
+function press(key: string, init: KeyboardEventInit = {}) {
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, ...init }),
+  );
+}
+
+function click() {
+  window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+}
