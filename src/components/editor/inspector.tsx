@@ -51,7 +51,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Toggle, ToggleGroup } from "@/components/ui/toggle";
 import { stepWay } from "@/lib/editor/step-way";
-import { appearsOn, skillLabels } from "@/lib/map/balance";
+import { thingIcons } from "@/lib/editor/thing-icons";
+import { allSkills, appearsOn, skillLabels } from "@/lib/map/balance";
 import {
   altDamageLabels,
   damageLabels,
@@ -147,6 +148,7 @@ interface Choice {
   value: string;
   label: string;
   short?: string;
+  icon?: React.ReactNode;
 }
 
 interface SectorInspectorProps {
@@ -291,7 +293,7 @@ export function SectorInspector({
           />
         ) : null}
       </InspectorSection>
-      <AdvancedSection>
+      <AdvancedSection detail="Special, tag">
         {boom ? (
           <BoomSectorAdvanced
             special={special}
@@ -354,6 +356,9 @@ export function RoomsInspector({
   };
   const texture = (key: "floorTexture" | "ceilingTexture" | "wallTexture") =>
     rooms.every((room) => room[key] === first[key]) ? first[key] : mixed;
+  const textures = (key: "floorTexture" | "ceilingTexture" | "wallTexture") => [
+    ...new Set(rooms.map((room) => room[key])),
+  ];
   const context = `${rooms.length} rooms`;
   const flats = { kind: "flat" as const, use: flatUse(map), context };
   const light = shared("light");
@@ -408,6 +413,7 @@ export function RoomsInspector({
           assets={assets}
           label="Floor"
           value={texture("floorTexture")}
+          mixed={textures("floorTexture")}
           options={floorTextures}
           browse={flats}
           light={light ?? first.light}
@@ -418,6 +424,7 @@ export function RoomsInspector({
           assets={assets}
           label="Ceiling"
           value={texture("ceilingTexture")}
+          mixed={textures("ceilingTexture")}
           options={ceilingTextures}
           browse={flats}
           light={light ?? first.light}
@@ -428,6 +435,7 @@ export function RoomsInspector({
           assets={assets}
           label="Walls"
           value={texture("wallTexture")}
+          mixed={textures("wallTexture")}
           options={wallTextures}
           browse={{ kind: "wall", use: wallUse(map), context }}
           light={light ?? first.light}
@@ -438,6 +446,7 @@ export function RoomsInspector({
         <NumberSetting
           label="Light level"
           value={light}
+          mixedLabel={mixedRange(rooms.map((room) => room.light))}
           step={8}
           min={0}
           max={255}
@@ -508,7 +517,7 @@ export function RoomsInspector({
           </>
         ) : null}
       </InspectorSection>
-      <AdvancedSection>
+      <AdvancedSection detail="Tag">
         <TagSetting
           value={tag}
           free={freeTag(map)}
@@ -891,7 +900,7 @@ export function LineInspector({
           </>
         )}
       </InspectorSection>
-      <AdvancedSection>
+      <AdvancedSection detail="Offsets, flags">
         <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
           <NumberSetting
             label="Offset X"
@@ -1146,7 +1155,7 @@ export function LinesInspector({
           />
         ) : null}
       </InspectorSection>
-      <AdvancedSection>
+      <AdvancedSection detail="Offsets, flags">
         <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
           <NumberSetting
             label="Offset X"
@@ -1295,6 +1304,12 @@ export function SwitchInspector({
   );
 }
 
+function mixedRange(values: number[]) {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  return low === high ? mixed : `${mixed} · ${low} to ${high}`;
+}
+
 function agreed<T>(values: T[]) {
   return values.every((value) => value === values[0]) ? values[0] : null;
 }
@@ -1304,6 +1319,8 @@ interface ChoiceFieldProps {
   value: string;
   items: Choice[];
   groups?: { label: string; items: Choice[] }[];
+  // Shown before the chosen value.
+  icon?: React.ReactNode;
   onChange: (value: string) => void;
 }
 
@@ -1319,6 +1336,7 @@ function ChoiceField({
   value,
   items,
   groups = [],
+  icon,
   onChange,
 }: ChoiceFieldProps) {
   const returnFocus = React.useContext(MapFocusContext);
@@ -1338,7 +1356,14 @@ function ChoiceField({
       <FieldItem>
         <SelectLabel>{label}</SelectLabel>
         <SelectTrigger>
-          <SelectValue />
+          {icon ? (
+            <span className="mr-auto flex min-w-0 items-center gap-2">
+              {icon}
+              <SelectValue />
+            </span>
+          ) : (
+            <SelectValue />
+          )}
         </SelectTrigger>
       </FieldItem>
       <SelectContent>
@@ -1359,6 +1384,7 @@ function ChoiceField({
 function choiceItem(item: Choice) {
   return (
     <SelectItem key={item.value} value={item.value}>
+      {item.icon}
       {item.short ?? item.label}
       <SelectCheck />
     </SelectItem>
@@ -1389,8 +1415,12 @@ interface TextureFieldProps {
   light: number;
   whole?: boolean;
   browse?: { kind: TextureKind; use: TextureUse; context: string };
+  // Every texture in use where the selection doesn't agree on one.
+  mixed?: readonly string[];
   onChange: (value: string) => void;
 }
+
+const mixedSwatchLimit = 3;
 
 function TextureField({
   label,
@@ -1401,12 +1431,32 @@ function TextureField({
   light,
   whole,
   browse,
+  mixed: mixedTextures = [],
   onChange,
 }: TextureFieldProps) {
   const [browsing, setBrowsing] = React.useState(false);
   const browseButton = React.useRef<HTMLButtonElement>(null);
-  const items = options.includes(value) ? options : [value, ...options];
-  const swatch = (
+  const isMixed = value === mixed && mixedTextures.length > 1;
+  const items =
+    isMixed || options.includes(value) ? options : [value, ...options];
+  const swatch = isMixed ? (
+    <span
+      className="flex size-12 overflow-hidden rounded-[3px]"
+      title={mixedTextures.join(", ")}
+    >
+      {mixedTextures.slice(0, mixedSwatchLimit).map((name) => (
+        <TextureSwatch
+          key={name}
+          name={name}
+          picture={picture(name)}
+          assets={assets}
+          light={light}
+          whole={whole}
+          className="h-full min-w-0 flex-1 object-cover [image-rendering:pixelated]"
+        />
+      ))}
+    </span>
+  ) : (
     <TextureSwatch
       name={value}
       picture={picture(value)}
@@ -1433,7 +1483,10 @@ function TextureField({
       )}
       <TextureCombobox
         label={label}
-        value={value}
+        value={isMixed ? "" : value}
+        placeholder={
+          isMixed ? `Mixed · ${mixedTextures.length} textures` : undefined
+        }
         common={items}
         all={
           browse?.kind === "flat"
@@ -1453,7 +1506,7 @@ function TextureField({
           kind={browse.kind}
           title={`Choose ${label.toLowerCase()} texture`}
           context={browse.context}
-          value={value}
+          value={isMixed ? "" : value}
           common={options}
           use={browse.use}
           picture={picture}
@@ -1473,6 +1526,7 @@ function TextureField({
 interface TextureComboboxProps {
   label: string;
   value: string;
+  placeholder?: string;
   common: readonly string[];
   all: readonly string[];
   picture: SceneAssets["texture"];
@@ -1487,6 +1541,7 @@ const textureMatches = 60;
 function TextureCombobox({
   label,
   value,
+  placeholder,
   common,
   all,
   picture,
@@ -1527,7 +1582,8 @@ function TextureCombobox({
         <div className="relative">
           <ComboboxInput
             spellCheck={false}
-            className="font-mono uppercase"
+            placeholder={placeholder}
+            className="font-mono uppercase placeholder:font-sans placeholder:normal-case"
             onFocus={(event) => event.currentTarget.select()}
             onBlur={(event) => {
               const next = event.relatedTarget;
@@ -1580,6 +1636,8 @@ interface NumberSettingProps {
   // A step from an empty field, which moves each room from where it is.
   onShift?: (delta: number) => void;
   format?: Intl.NumberFormatOptions;
+  // What an empty field says, in place of plain Mixed.
+  mixedLabel?: string;
 }
 
 function NumberSetting({
@@ -1591,6 +1649,7 @@ function NumberSetting({
   onChange,
   onShift,
   format,
+  mixedLabel = mixed,
 }: NumberSettingProps) {
   return (
     <FieldItem>
@@ -1598,7 +1657,7 @@ function NumberSetting({
       <NumberField
         label={label}
         value={value}
-        placeholder={value === null ? mixed : undefined}
+        placeholder={value === null ? mixedLabel : undefined}
         step={step}
         min={min}
         max={max}
@@ -1916,8 +1975,6 @@ function BoomLineFields({
   );
 }
 
-const allSkills: ThingSkill[] = ["easy", "medium", "hard"];
-
 const coordinateLimit = 32000;
 
 const thingFlags: {
@@ -1997,11 +2054,13 @@ function ThingFields({
           <ChoiceField
             label="Type"
             value={sameKind ? first.kind : mixed}
+            icon={sameKind ? <ThingIcon kind={first.kind} /> : undefined}
             items={[
               ...(sameKind ? [] : [{ value: mixed, label: mixed }]),
               ...kinds.map((kind) => ({
                 value: kind,
                 label: thingCatalog[kind].label,
+                icon: <ThingIcon kind={kind} />,
               })),
             ]}
             onChange={(kind) => {
@@ -2080,7 +2139,7 @@ function ThingFields({
         </InspectorSection>
       ) : null}
       {placed.length > 0 ? (
-        <AdvancedSection>
+        <AdvancedSection detail="Flags">
           {thingFlags
             .filter(({ enemies: only }) => !only || enemies.length > 0)
             .filter(
@@ -2110,6 +2169,23 @@ function ThingFields({
         </AdvancedSection>
       ) : null}
     </>
+  );
+}
+
+interface ThingIconProps {
+  kind: ThingKind;
+}
+
+function ThingIcon({ kind }: ThingIconProps) {
+  const { icon: Icon, color } = thingIcons[kind];
+  return (
+    <Icon
+      size={14}
+      strokeWidth={2.25}
+      aria-hidden="true"
+      className="shrink-0"
+      style={{ color }}
+    />
   );
 }
 

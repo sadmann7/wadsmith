@@ -64,6 +64,8 @@ const ammoDamage: Partial<Record<ThingKind, number>> = {
   backpack: 950,
 };
 
+export const allSkills: ThingSkill[] = ["easy", "medium", "hard"];
+
 export const skillLabels: Record<ThingSkill, string> = {
   easy: "Easy",
   medium: "Medium",

@@ -141,7 +141,7 @@ export function customThingWarnings(
         severity: "warning",
         message: `${defined.name} needs MBF21`,
         detail:
-          "Its patch gives it MBF21 actions, which the game skips below MBF21. Set Compatibility to MBF21 in Map settings.",
+          "Its patch gives it MBF21 actions, which the game skips below MBF21. Set Compatibility to MBF21 in the map's panel.",
         target: thing.id,
       });
     }

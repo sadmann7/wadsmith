@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { testMap } from "@/lib/map/test-map";
 
@@ -11,28 +11,39 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let root: Root | null = null;
 
+beforeEach(() => {
+  localStorage.clear();
+});
+
 afterEach(() => {
   React.act(() => root?.unmount());
   root = null;
   document.body.innerHTML = "";
 });
 
-it("starts the map check closed and opens it from the problem count", async () => {
+it("opens a closed map check from the problem count and focuses it", async () => {
   await render();
-  const check = document.querySelector<HTMLDetailsElement>(
-    'details[aria-label="Map check"]',
-  );
-  expect(check?.open).toBe(false);
-  expect(check?.querySelector("summary")?.textContent).toMatch(
-    /\d+ (error|warning)/,
-  );
+  const trigger = checkTrigger();
+  expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+  expect(trigger?.textContent).toMatch(/\d+ (error|warning)/);
+  React.act(() => trigger?.click());
+  expect(checkTrigger()?.getAttribute("aria-expanded")).toBe("false");
   const count = document.querySelector<HTMLButtonElement>(
     'button[aria-label^="Map check: "]',
   );
-  React.act(() => count?.click());
-  expect(check?.open).toBe(true);
-  expect(document.activeElement).toBe(check);
+  await React.act(async () => {
+    count?.click();
+    await new Promise(requestAnimationFrame);
+  });
+  expect(checkTrigger()?.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(checkTrigger());
 });
+
+function checkTrigger() {
+  return document.querySelector<HTMLButtonElement>(
+    '[data-section="map check"] h2 button',
+  );
+}
 
 async function render() {
   const host = document.createElement("div");
@@ -55,7 +66,7 @@ async function render() {
         navigation={null}
         onNewMap={() => {}}
         onMapSettings={() => {}}
-        onParChange={() => {}}
+        onSettingsChange={async () => null}
         playing={false}
         onPlayingChange={() => {}}
         episode={{

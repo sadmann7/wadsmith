@@ -113,7 +113,7 @@ export const templates: { value: MapTemplate; label: string; map: GameMap }[] =
 
 // Each game has only as many slots as its maps or episodes hold.
 export function freeSlots(
-  maps: EpisodeMap[],
+  maps: readonly Pick<EpisodeMap, "slot">[],
   keep?: string,
   game: GameInfo = defaultGame,
 ) {
