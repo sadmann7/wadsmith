@@ -1,3 +1,4 @@
+import * as ToolbarPrimitive from "@ui-sdk/react/toolbar";
 import {
   Bot,
   Focus,
@@ -14,7 +15,14 @@ import type { PlaytestRun, RunMark } from "@/lib/map/playtest";
 import type { SoundReach } from "@/lib/map/sound";
 import type { GameMap, LineSettings, Point, ThingKind } from "@/lib/map/types";
 
-import { buttonVariants } from "@/components/ui/button";
+import { KbdText } from "@/components/ui/kbd";
+import { toggleVariants } from "@/components/ui/toggle";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipShortcut,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   clearLabels,
   estimateLabelWidth,
@@ -102,6 +110,8 @@ interface MapCanvasProps extends React.ComponentProps<typeof MapEditor> {
   // The things the added DEHACKED patches number, to name custom things by.
   customThings?: CustomThings;
   cameraLook?: "shown" | "faint" | "hidden";
+  findCameraKeys?: string;
+  fitMapKeys?: string;
   onFindCamera?: () => void;
 }
 
@@ -116,6 +126,8 @@ export const MapCanvas = React.memo(function MapCanvas({
   agentAt = null,
   gridSize = 64,
   cameraLook = "shown",
+  findCameraKeys,
+  fitMapKeys,
   onFindCamera,
   onViewChange,
   ...props
@@ -519,33 +531,61 @@ export const MapCanvas = React.memo(function MapCanvas({
           <span className="map-camera-arrow" aria-hidden="true" />
         </MapCamera>
       </MapWorld>
-      <div className="map-actions">
-        <MapLookHere
-          className={buttonVariants({ variant: "outline", size: "icon" })}
-          aria-label="Look here"
-          title="Look here"
-        >
+      <ToolbarPrimitive.Toolbar
+        aria-label="Map view"
+        className="map-actions"
+        data-map-control
+      >
+        <MapAction label="Look here" render={<MapLookHere />}>
           <Focus size={16} aria-hidden="true" />
-        </MapLookHere>
-        <MapFindCamera
-          onClick={onFindCamera}
-          className={buttonVariants({ variant: "outline", size: "icon" })}
-          aria-label="Find camera"
-          title="Find camera"
+        </MapAction>
+        <MapAction
+          label="Find camera"
+          keys={findCameraKeys}
+          render={<MapFindCamera onClick={onFindCamera} />}
         >
           <LocateFixed size={16} aria-hidden="true" />
-        </MapFindCamera>
-        <MapFit
-          className={buttonVariants({ variant: "outline", size: "icon" })}
-          aria-label="Fit map"
-          title="Fit map"
-        >
+        </MapAction>
+        <MapAction label="Fit map" keys={fitMapKeys} render={<MapFit />}>
           <Maximize size={16} aria-hidden="true" />
-        </MapFit>
-      </div>
+        </MapAction>
+      </ToolbarPrimitive.Toolbar>
     </MapEditor>
   );
 });
+
+interface MapActionProps {
+  label: string;
+  keys?: string;
+  render: React.ReactElement;
+  children: React.ReactNode;
+}
+
+function MapAction({ label, keys, render, children }: MapActionProps) {
+  return (
+    <Tooltip type="label" shortcut={keys || undefined}>
+      <TooltipTrigger
+        render={
+          <ToolbarPrimitive.ToolbarButton
+            render={render}
+            aria-label={label}
+            className={toggleVariants({ variant: "ghost", size: "icon-sm" })}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {label}
+        {keys ? (
+          <TooltipShortcut>
+            <KbdText keys={keys} />
+          </TooltipShortcut>
+        ) : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 function wallsOf(map: GameMap) {
   return [...wallOwners(map)].map(([key, owners]) => {

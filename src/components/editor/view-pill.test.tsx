@@ -70,14 +70,13 @@ function render() {
     root?.render(
       <ViewPill
         gridSize={32}
-        gridTitle="Grid size and snapping"
         gridMenu={
           <MenuContent>
             <MenuItem value="16">16</MenuItem>
           </MenuContent>
         }
         isSnapping={false}
-        snapTitle="Snap to grid"
+        keys={{ gridSmaller: "[", gridLarger: "]", snap: "g" }}
         zoomMenu={
           <MenuContent>
             <MenuItem value="fit">Fit</MenuItem>

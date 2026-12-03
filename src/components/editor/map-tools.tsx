@@ -14,6 +14,7 @@ import * as React from "react";
 import type { EditorShortcut } from "@/lib/editor/shortcuts";
 
 import { KbdText } from "@/components/ui/kbd";
+import { toggleVariants } from "@/components/ui/toggle";
 import {
   Tooltip,
   TooltipContent,
@@ -77,12 +78,16 @@ export function MapTools({
             {mode === "draw" ? (
               <span className="map-tools-divider" aria-hidden="true" />
             ) : null}
-            <Tooltip shortcut={keys[shortcut] || undefined}>
+            <Tooltip type="label" shortcut={keys[shortcut] || undefined}>
               <TooltipTrigger
                 render={
                   <SegmentedControlPrimitive.SegmentedControlItem
                     value={mode}
                     aria-label={modeNames[mode]}
+                    className={toggleVariants({
+                      variant: "ghost",
+                      size: "icon-lg",
+                    })}
                     disabled={
                       isDrawDisabled && (mode === "draw" || mode === "line")
                     }
@@ -106,10 +111,14 @@ export function MapTools({
       {onLibraryToggle ? (
         <>
           <span className="map-tools-divider" aria-hidden="true" />
-          <Tooltip>
+          <Tooltip type="label">
             <TooltipTrigger
               render={
                 <TogglePrimitive.Toggle
+                  className={toggleVariants({
+                    variant: "ghost",
+                    size: "icon-lg",
+                  })}
                   aria-label="Place things"
                   pressed={isLibraryOpen}
                   onPressedChange={onLibraryToggle}
