@@ -51,7 +51,12 @@ export function InspectorSection({
               className="text-muted-foreground transition-transform duration-150 group-data-closed/collapsible:-rotate-90 motion-reduce:transition-none"
             />
             {title}
-            {detail ? <span>{detail}</span> : null}
+            {detail ? (
+              <>
+                <span className="sr-only">, </span>
+                <span>{detail}</span>
+              </>
+            ) : null}
           </CollapsibleTrigger>
         </h2>
         {actions}
