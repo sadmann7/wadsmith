@@ -40,6 +40,7 @@
     oklch(0.206 0.089 286.6)
   );
   --color-ring: var(--color-primary);
+  --color-canvas-focus: var(--color-muted-foreground);
   --color-brand: oklch(0.702 0.196 40.7);
   --color-brand-shade: oklch(0.55 0.165 38);
   --color-destructive: light-dark(
@@ -194,6 +195,7 @@
     oklch(0.206 0.089 286.6)
   );
   --color-ring: var(--color-primary);
+  --color-canvas-focus: var(--color-muted-foreground);
   --color-brand: oklch(0.702 0.196 40.7);
   --color-brand-shade: oklch(0.55 0.165 38);
   --color-destructive: light-dark(
@@ -483,12 +485,30 @@
     position: relative;
     width: 100%;
     height: 100%;
-    outline: 2px solid transparent;
-    outline-offset: -2px;
+    outline: 1px solid transparent;
+    outline-offset: -1px;
   }
 
   .views[data-layout="split"] .pane:focus-within {
-    outline-color: var(--color-primary);
+    outline-color: var(--color-input);
+  }
+
+  :root[data-input-mode="keyboard"]
+    .views[data-layout="split"]
+    .pane:has(:focus-visible) {
+    outline: 2px solid var(--color-canvas-focus);
+    outline-offset: -2px;
+  }
+
+  :is(.map, .scene):focus-visible {
+    outline: none;
+  }
+
+  :root[data-input-mode="keyboard"]
+    .views:not([data-layout="split"])
+    :is(.map, .scene):focus-visible {
+    outline: 2px solid var(--color-canvas-focus);
+    outline-offset: -2px;
   }
 
   .map-pane {
@@ -500,7 +520,6 @@
   .map {
     width: 100%;
     height: 100%;
-    outline-offset: -2px;
   }
 
   .map[data-tool="draw"],
@@ -772,7 +791,6 @@
   }
 
   .scene {
-    outline-offset: -2px;
     color: var(--color-foreground);
     cursor: default;
   }

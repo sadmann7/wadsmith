@@ -64,6 +64,7 @@ import {
 } from "@/components/ui/segmented-control";
 import { Toggle } from "@/components/ui/toggle";
 import { useEditorKeys } from "@/hooks/use-editor-keys";
+import { useInputMode } from "@/hooks/use-input-mode";
 import { useIwad } from "@/hooks/use-iwad";
 import { useMapChecks } from "@/hooks/use-map-checks";
 import { usePlusKey } from "@/hooks/use-plus-key";
@@ -431,6 +432,7 @@ export function EditorScreen({
   onPlayingChange,
   episode,
 }: AppProps) {
+  useInputMode();
   const [map, setMap] = React.useState(initialMap);
   // The map as last shown, which a remote edit lands on before the next
   // render.
