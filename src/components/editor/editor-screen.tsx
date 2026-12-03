@@ -51,7 +51,6 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
-import { Menubar, MenubarTrigger } from "@/components/ui/menubar";
 import {
   Resizable,
   ResizableHandle,
@@ -2638,9 +2637,9 @@ export function EditorScreen({
             onEpisodeHome={onOpenEpisodes}
           />
           <span className="separator" aria-hidden="true" />
-          <Menubar aria-label="Menu">
+          <div className="flex items-center gap-0.5">
             <Menu onAction={(action) => runFileAction(action)}>
-              <MenubarTrigger>File</MenubarTrigger>
+              <TopMenuTrigger>File</TopMenuTrigger>
               <MenuContent>
                 <MenuItem value="episodes">Episode home</MenuItem>
                 <MenuItem value="new">New map…</MenuItem>
@@ -2660,7 +2659,7 @@ export function EditorScreen({
               </MenuContent>
             </Menu>
             <Menu onAction={(action) => runEditAction(action)}>
-              <MenubarTrigger>Edit</MenubarTrigger>
+              <TopMenuTrigger>Edit</TopMenuTrigger>
               <MenuContent>
                 <MenuItem
                   value="undo"
@@ -2731,7 +2730,7 @@ export function EditorScreen({
               </MenuContent>
             </Menu>
             <Menu onAction={(action) => runViewAction(action)}>
-              <MenubarTrigger>View</MenubarTrigger>
+              <TopMenuTrigger>View</TopMenuTrigger>
               <MenuContent>
                 <MenuRadioGroup
                   value={visibleLayout}
@@ -2799,7 +2798,7 @@ export function EditorScreen({
               </MenuContent>
             </Menu>
             <Menu onAction={(action) => runMapAction(action)}>
-              <MenubarTrigger>Map</MenubarTrigger>
+              <TopMenuTrigger>Map</TopMenuTrigger>
               <MenuContent>
                 <MenuItem value="check" disabled={checks.length === 0}>
                   Check map
@@ -2823,7 +2822,7 @@ export function EditorScreen({
                 </MenuItem>
               </MenuContent>
             </Menu>
-          </Menubar>
+          </div>
           <span data-agent-hidden role="status">
             {agentState.status === "idle" ? null : (
               <span className="flex h-7 items-center gap-2 rounded-[3px] border border-input bg-card pr-2.5 pl-2 text-sm">
@@ -4389,4 +4388,22 @@ function downloadFile(name: string, data: BlobPart, type: string) {
 
 function countOf(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+interface TopMenuTriggerProps {
+  children: React.ReactNode;
+}
+
+function TopMenuTrigger({ children }: TopMenuTriggerProps) {
+  return (
+    <MenuTrigger
+      className={buttonVariants({
+        variant: "ghost",
+        className:
+          "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+      })}
+    >
+      <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
+    </MenuTrigger>
+  );
 }
