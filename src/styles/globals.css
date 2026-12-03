@@ -450,7 +450,7 @@
   }
 
   .views[data-layout="map"] .map-actions {
-    right: 148px;
+    right: 155px;
   }
 
   .views-group {
@@ -747,17 +747,6 @@
 
   .map-port[data-connect="candidate"] {
     box-shadow: 0 0 0 2px var(--color-map-wire);
-  }
-
-  .map-actions {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    justify-content: flex-end;
-    max-width: calc(100% - 150px);
   }
 
   .map-camera {
@@ -1060,6 +1049,28 @@
     box-shadow: var(--shadow-popover);
   }
 
+  .map-actions,
+  .view-switch {
+    position: absolute;
+    z-index: 5;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    padding: 3px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-popover);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .view-switch [data-slot="segmented-control-indicator"] {
+    border: 0;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  }
+
   .map-tools {
     left: 50%;
     translate: -50% 0;
@@ -1138,48 +1149,6 @@
     right: 12px;
   }
 
-  .map-tools button,
-  .view-pill-button {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    justify-content: center;
-    min-width: 36px;
-    height: 36px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: var(--color-muted-foreground);
-    font: 11px var(--font-mono);
-  }
-
-  .map-tools button {
-    padding: 0;
-  }
-
-  .map-tools button:disabled {
-    opacity: 0.3;
-  }
-
-  .map-tools button:hover:not(:disabled),
-  .view-pill-button:hover {
-    background: var(--color-accent);
-    color: var(--color-foreground);
-  }
-
-  .map-tools button:is([aria-checked="true"], [aria-pressed="true"]),
-  .map-tools button:is([aria-checked="true"], [aria-pressed="true"]):hover,
-  .view-pill-button[aria-pressed="true"],
-  .view-pill-button[aria-pressed="true"]:hover {
-    background: color-mix(
-      in oklab,
-      var(--color-primary) 14%,
-      var(--color-popover)
-    );
-    color: var(--color-primary);
-  }
-
   .map-tools-divider {
     flex-shrink: 0;
     width: 1px;
@@ -1194,13 +1163,6 @@
 
   .map-pane {
     container-type: inline-size;
-  }
-
-  .map-actions {
-    top: 12px;
-    right: 12px;
-    gap: 2px;
-    max-width: none;
   }
 
   .map-grid-line {

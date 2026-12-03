@@ -62,7 +62,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
-import { Toggle } from "@/components/ui/toggle";
+import { Toggle, toggleVariants } from "@/components/ui/toggle";
 import { useEditorKeys } from "@/hooks/use-editor-keys";
 import { useInputMode } from "@/hooks/use-input-mode";
 import { useIwad } from "@/hooks/use-iwad";
@@ -2989,7 +2989,7 @@ export function EditorScreen({
             <SegmentedControl
               aria-label="Main view"
               data-agent-hidden
-              className="absolute top-3 right-3 z-5"
+              className="view-switch"
               value={visibleLayout}
               onValueChange={(next, details) => {
                 changeLayout(next as ViewLayout);
@@ -2998,11 +2998,19 @@ export function EditorScreen({
                 }
               }}
             >
-              <SegmentedControlItem value="map">Map</SegmentedControlItem>
-              <SegmentedControlItem value="split" disabled={narrow}>
+              <SegmentedControlItem value="map" className={viewSwitchItem}>
+                Map
+              </SegmentedControlItem>
+              <SegmentedControlItem
+                value="split"
+                disabled={narrow}
+                className={viewSwitchItem}
+              >
                 Split
               </SegmentedControlItem>
-              <SegmentedControlItem value="scene">3D</SegmentedControlItem>
+              <SegmentedControlItem value="scene" className={viewSwitchItem}>
+                3D
+              </SegmentedControlItem>
             </SegmentedControl>
             <Resizable
               className="views-group"
@@ -3069,6 +3077,8 @@ export function EditorScreen({
                       onMapSelect={handleCanvasMapSelect}
                       onDraftMapChange={handleCanvasDraftMapChange}
                       camera={camera}
+                      findCameraKeys={shortcutKeys.findCamera}
+                      fitMapKeys={shortcutKeys.fitMap}
                       onFindCamera={handleCanvasFindCamera}
                       cameraLook={
                         !showCamera ? "hidden" : isFollowing ? "faint" : "shown"
@@ -3207,11 +3217,9 @@ export function EditorScreen({
                   {isMapWide ? (
                     <ViewPill
                       gridSize={gridSetting.size}
-                      gridTitle={gridTitle}
                       gridMenu={gridMenu}
                       isSnapping={gridSetting.snap}
-                      snapKeys={ariaKeys(shortcutKeys.snap)}
-                      snapTitle={`Snap to grid${keyHint(shortcutKeys.snap)}`}
+                      keys={shortcutKeys}
                       zoomMenu={zoomMenu}
                       zoomRef={showZoom}
                       onSnapChange={(snap) =>
@@ -4302,6 +4310,13 @@ function sceneLabel(keys: Record<EditorShortcut, string>) {
   ].filter(Boolean);
   return `3D view. Click a surface to select it, and drag a wall or press the arrows to move its texture. ${clauses.join(", ")}.`;
 }
+
+const viewSwitchItem = toggleVariants({
+  variant: "ghost",
+  size: "sm",
+  className:
+    "font-medium data-checked:bg-transparent hover:data-checked:bg-transparent",
+});
 
 function zoomText(zoom: number) {
   return `${Math.round(zoom * 100)}%`;
