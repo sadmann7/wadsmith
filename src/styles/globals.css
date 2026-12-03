@@ -11,53 +11,62 @@
   --text-base: 15px;
   --text-base--line-height: 22px;
   --color-background: light-dark(
-    oklch(0.976 0.003 264.5),
-    oklch(0.207 0.012 254.1)
+    oklch(0.97 0.004 271.4),
+    oklch(0.202 0.012 277.8)
   );
   --color-foreground: light-dark(
-    oklch(0.198 0.014 253.2),
-    oklch(0.944 0.008 253.9)
+    oklch(0.211 0.014 278.7),
+    oklch(0.947 0.008 278.6)
   );
-  --color-card: light-dark(oklch(1 0 0), oklch(0.237 0.014 253.1));
-  --color-popover: light-dark(oklch(1 0 0), oklch(0.257 0.016 252.4));
-  --color-muted: light-dark(oklch(0.954 0.005 247.9), oklch(0.31 0.017 251.9));
+  --color-card: light-dark(oklch(1 0 0), oklch(0.224 0.014 278.8));
+  --color-popover: light-dark(oklch(1 0 0), oklch(0.251 0.017 280.1));
+  --color-muted: light-dark(oklch(0.949 0.007 268.5), oklch(0.284 0.02 276.9));
   --color-muted-foreground: light-dark(
-    oklch(0.485 0.024 255),
-    oklch(0.718 0.022 255)
+    oklch(0.478 0.028 274.9),
+    oklch(0.725 0.023 277.3)
   );
-  --color-accent: light-dark(oklch(0.929 0.01 252.8), oklch(0.318 0.019 254.8));
-  --color-border: light-dark(oklch(0.911 0.01 252.8), oklch(0.314 0.019 254.8));
-  --color-input: light-dark(oklch(0.647 0.024 256.8), oklch(0.542 0.025 256.8));
-  --color-primary: light-dark(oklch(0.538 0.163 40.2), oklch(0.716 0.186 42.9));
-  --color-primary-foreground: light-dark(oklch(1 0 0), oklch(0.17 0.032 53.6));
+  --color-accent: light-dark(
+    oklch(0.925 0.011 269.5),
+    oklch(0.312 0.022 277.6)
+  );
+  --color-border: light-dark(oklch(0.898 0.013 271.3), oklch(0.3 0.02 277));
+  --color-input: light-dark(oklch(0.615 0.028 273.3), oklch(0.556 0.031 276.4));
+  --color-primary: light-dark(
+    oklch(0.491 0.226 287.5),
+    oklch(0.713 0.166 293.7)
+  );
+  --color-primary-foreground: light-dark(
+    oklch(1 0 0),
+    oklch(0.206 0.089 286.6)
+  );
   --color-ring: var(--color-primary);
   --color-brand: oklch(0.702 0.196 40.7);
   --color-brand-shade: oklch(0.55 0.165 38);
   --color-destructive: light-dark(
-    oklch(0.53 0.191 29.3),
-    oklch(0.709 0.183 27.7)
+    oklch(0.536 0.192 29.5),
+    oklch(0.715 0.178 28)
   );
-  --color-warning: light-dark(oklch(0.52 0.111 72.9), oklch(0.834 0.141 85.4));
+  --color-warning: light-dark(oklch(0.528 0.116 68), oklch(0.828 0.141 85.4));
   --color-success: light-dark(
-    oklch(0.51 0.134 148.1),
-    oklch(0.795 0.165 141.3)
+    oklch(0.511 0.13 149.2),
+    oklch(0.788 0.154 147.2)
   );
-  --color-info: light-dark(oklch(0.5 0.139 254.6), oklch(0.754 0.131 250.8));
+  --color-info: light-dark(oklch(0.505 0.146 254.8), oklch(0.75 0.133 252));
   --color-void: oklch(0 0 0);
-  --color-scrim: light-dark(oklch(0.198 0.014 253.2 / 40%), oklch(0 0 0 / 65%));
-  --color-map-bg: light-dark(oklch(0.941 0.007 247.9), oklch(0.176 0.01 255.6));
+  --color-scrim: light-dark(oklch(0.211 0.014 278.7 / 40%), oklch(0 0 0 / 65%));
+  --color-map-bg: light-dark(oklch(0.931 0.008 271.3), oklch(0.174 0.01 276.4));
   --color-map-grid: light-dark(
-    oklch(0.901 0.012 252.1),
-    oklch(0.228 0.014 253.1)
+    oklch(0.895 0.011 269.5),
+    oklch(0.219 0.014 272.7)
   );
-  --color-map-sector: light-dark(oklch(1 0 0), oklch(0.253 0.016 252.4));
+  --color-map-sector: light-dark(oklch(1 0 0), oklch(0.245 0.017 275.2));
   --color-map-sector-door: light-dark(
     oklch(0.928 0.047 87),
     oklch(0.321 0.029 84.3)
   );
   --color-map-sector-raised: light-dark(
-    oklch(0.954 0.005 258.3),
-    oklch(0.294 0.018 251.9)
+    oklch(0.949 0.007 268.5),
+    oklch(0.284 0.02 276.9)
   );
   --color-map-sector-lift: light-dark(
     oklch(0.927 0.022 254.4),
@@ -76,18 +85,19 @@
     oklch(0.281 0.031 160.6)
   );
   --color-map-sector-secret: light-dark(
-    oklch(0.928 0.026 308.2),
-    oklch(0.271 0.031 304.4)
+    oklch(0.928 0.026 350),
+    oklch(0.271 0.031 350)
   );
-  --color-map-wall: light-dark(
-    oklch(0.249 0.02 254.9),
-    oklch(0.892 0.012 252.1)
-  );
+  --color-map-wall: light-dark(oklch(0.233 0.02 276), oklch(0.902 0.014 277));
   --color-map-portal: light-dark(
-    oklch(0.622 0.025 254.5),
-    oklch(0.575 0.025 254.5)
+    oklch(0.635 0.026 272.6),
+    oklch(0.559 0.03 276)
   );
   --color-map-select: var(--color-primary);
+  --color-map-select-fill: light-dark(
+    oklch(0.942 0.029 298.9),
+    oklch(0.284 0.045 288.7)
+  );
   --color-map-door: var(--color-warning);
   --color-map-wire: var(--color-warning);
   --color-map-switch: var(--color-success);
@@ -104,13 +114,13 @@
   --color-key-yellow: var(--color-warning);
   --color-key-red: var(--color-destructive);
   --shadow-popover:
-    0 1px 2px light-dark(oklch(0.198 0.014 253.2 / 6%), oklch(0 0 0 / 40%)),
+    0 1px 2px light-dark(oklch(0.211 0.014 278.7 / 6%), oklch(0 0 0 / 40%)),
     0 8px 24px -8px
-      light-dark(oklch(0.198 0.014 253.2 / 18%), oklch(0 0 0 / 60%));
+      light-dark(oklch(0.211 0.014 278.7 / 18%), oklch(0 0 0 / 60%));
   --shadow-dialog:
-    0 1px 2px light-dark(oklch(0.198 0.014 253.2 / 6%), oklch(0 0 0 / 40%)),
+    0 1px 2px light-dark(oklch(0.211 0.014 278.7 / 6%), oklch(0 0 0 / 40%)),
     0 24px 48px -12px
-      light-dark(oklch(0.198 0.014 253.2 / 28%), oklch(0 0 0 / 70%));
+      light-dark(oklch(0.211 0.014 278.7 / 28%), oklch(0 0 0 / 70%));
 }
 
 @theme inline {
@@ -155,53 +165,62 @@
 .scene {
   color-scheme: dark;
   --color-background: light-dark(
-    oklch(0.976 0.003 264.5),
-    oklch(0.207 0.012 254.1)
+    oklch(0.97 0.004 271.4),
+    oklch(0.202 0.012 277.8)
   );
   --color-foreground: light-dark(
-    oklch(0.198 0.014 253.2),
-    oklch(0.944 0.008 253.9)
+    oklch(0.211 0.014 278.7),
+    oklch(0.947 0.008 278.6)
   );
-  --color-card: light-dark(oklch(1 0 0), oklch(0.237 0.014 253.1));
-  --color-popover: light-dark(oklch(1 0 0), oklch(0.257 0.016 252.4));
-  --color-muted: light-dark(oklch(0.954 0.005 247.9), oklch(0.31 0.017 251.9));
+  --color-card: light-dark(oklch(1 0 0), oklch(0.224 0.014 278.8));
+  --color-popover: light-dark(oklch(1 0 0), oklch(0.251 0.017 280.1));
+  --color-muted: light-dark(oklch(0.949 0.007 268.5), oklch(0.284 0.02 276.9));
   --color-muted-foreground: light-dark(
-    oklch(0.485 0.024 255),
-    oklch(0.718 0.022 255)
+    oklch(0.478 0.028 274.9),
+    oklch(0.725 0.023 277.3)
   );
-  --color-accent: light-dark(oklch(0.929 0.01 252.8), oklch(0.318 0.019 254.8));
-  --color-border: light-dark(oklch(0.911 0.01 252.8), oklch(0.314 0.019 254.8));
-  --color-input: light-dark(oklch(0.647 0.024 256.8), oklch(0.542 0.025 256.8));
-  --color-primary: light-dark(oklch(0.538 0.163 40.2), oklch(0.716 0.186 42.9));
-  --color-primary-foreground: light-dark(oklch(1 0 0), oklch(0.17 0.032 53.6));
+  --color-accent: light-dark(
+    oklch(0.925 0.011 269.5),
+    oklch(0.312 0.022 277.6)
+  );
+  --color-border: light-dark(oklch(0.898 0.013 271.3), oklch(0.3 0.02 277));
+  --color-input: light-dark(oklch(0.615 0.028 273.3), oklch(0.556 0.031 276.4));
+  --color-primary: light-dark(
+    oklch(0.491 0.226 287.5),
+    oklch(0.713 0.166 293.7)
+  );
+  --color-primary-foreground: light-dark(
+    oklch(1 0 0),
+    oklch(0.206 0.089 286.6)
+  );
   --color-ring: var(--color-primary);
   --color-brand: oklch(0.702 0.196 40.7);
   --color-brand-shade: oklch(0.55 0.165 38);
   --color-destructive: light-dark(
-    oklch(0.53 0.191 29.3),
-    oklch(0.709 0.183 27.7)
+    oklch(0.536 0.192 29.5),
+    oklch(0.715 0.178 28)
   );
-  --color-warning: light-dark(oklch(0.52 0.111 72.9), oklch(0.834 0.141 85.4));
+  --color-warning: light-dark(oklch(0.528 0.116 68), oklch(0.828 0.141 85.4));
   --color-success: light-dark(
-    oklch(0.51 0.134 148.1),
-    oklch(0.795 0.165 141.3)
+    oklch(0.511 0.13 149.2),
+    oklch(0.788 0.154 147.2)
   );
-  --color-info: light-dark(oklch(0.5 0.139 254.6), oklch(0.754 0.131 250.8));
+  --color-info: light-dark(oklch(0.505 0.146 254.8), oklch(0.75 0.133 252));
   --color-void: oklch(0 0 0);
-  --color-scrim: light-dark(oklch(0.198 0.014 253.2 / 40%), oklch(0 0 0 / 65%));
-  --color-map-bg: light-dark(oklch(0.941 0.007 247.9), oklch(0.176 0.01 255.6));
+  --color-scrim: light-dark(oklch(0.211 0.014 278.7 / 40%), oklch(0 0 0 / 65%));
+  --color-map-bg: light-dark(oklch(0.931 0.008 271.3), oklch(0.174 0.01 276.4));
   --color-map-grid: light-dark(
-    oklch(0.901 0.012 252.1),
-    oklch(0.228 0.014 253.1)
+    oklch(0.895 0.011 269.5),
+    oklch(0.219 0.014 272.7)
   );
-  --color-map-sector: light-dark(oklch(1 0 0), oklch(0.253 0.016 252.4));
+  --color-map-sector: light-dark(oklch(1 0 0), oklch(0.245 0.017 275.2));
   --color-map-sector-door: light-dark(
     oklch(0.928 0.047 87),
     oklch(0.321 0.029 84.3)
   );
   --color-map-sector-raised: light-dark(
-    oklch(0.954 0.005 258.3),
-    oklch(0.294 0.018 251.9)
+    oklch(0.949 0.007 268.5),
+    oklch(0.284 0.02 276.9)
   );
   --color-map-sector-lift: light-dark(
     oklch(0.927 0.022 254.4),
@@ -220,18 +239,19 @@
     oklch(0.281 0.031 160.6)
   );
   --color-map-sector-secret: light-dark(
-    oklch(0.928 0.026 308.2),
-    oklch(0.271 0.031 304.4)
+    oklch(0.928 0.026 350),
+    oklch(0.271 0.031 350)
   );
-  --color-map-wall: light-dark(
-    oklch(0.249 0.02 254.9),
-    oklch(0.892 0.012 252.1)
-  );
+  --color-map-wall: light-dark(oklch(0.233 0.02 276), oklch(0.902 0.014 277));
   --color-map-portal: light-dark(
-    oklch(0.622 0.025 254.5),
-    oklch(0.575 0.025 254.5)
+    oklch(0.635 0.026 272.6),
+    oklch(0.559 0.03 276)
   );
   --color-map-select: var(--color-primary);
+  --color-map-select-fill: light-dark(
+    oklch(0.942 0.029 298.9),
+    oklch(0.284 0.045 288.7)
+  );
   --color-map-door: var(--color-warning);
   --color-map-wire: var(--color-warning);
   --color-map-switch: var(--color-success);
@@ -248,13 +268,13 @@
   --color-key-yellow: var(--color-warning);
   --color-key-red: var(--color-destructive);
   --shadow-popover:
-    0 1px 2px light-dark(oklch(0.198 0.014 253.2 / 6%), oklch(0 0 0 / 40%)),
+    0 1px 2px light-dark(oklch(0.211 0.014 278.7 / 6%), oklch(0 0 0 / 40%)),
     0 8px 24px -8px
-      light-dark(oklch(0.198 0.014 253.2 / 18%), oklch(0 0 0 / 60%));
+      light-dark(oklch(0.211 0.014 278.7 / 18%), oklch(0 0 0 / 60%));
   --shadow-dialog:
-    0 1px 2px light-dark(oklch(0.198 0.014 253.2 / 6%), oklch(0 0 0 / 40%)),
+    0 1px 2px light-dark(oklch(0.211 0.014 278.7 / 6%), oklch(0 0 0 / 40%)),
     0 24px 48px -12px
-      light-dark(oklch(0.198 0.014 253.2 / 28%), oklch(0 0 0 / 70%));
+      light-dark(oklch(0.211 0.014 278.7 / 28%), oklch(0 0 0 / 70%));
   --ui-background: var(--color-popover);
   --ui-foreground: var(--color-foreground);
   --ui-primary: var(--color-foreground);
@@ -1193,18 +1213,14 @@
   }
 
   .map-sector[data-selected] {
-    fill: color-mix(
-      in oklab,
-      var(--color-map-select) 16%,
-      var(--color-map-sector)
-    );
+    fill: var(--color-map-select-fill);
   }
 
   .map-sector[data-active] {
     fill: color-mix(
       in oklab,
-      var(--color-map-select) 26%,
-      var(--color-map-sector)
+      var(--color-map-select) 6%,
+      var(--color-map-select-fill)
     );
   }
 

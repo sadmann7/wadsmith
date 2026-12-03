@@ -125,6 +125,9 @@ describe("color contrast", () => {
       ["success", "card"],
       ["info", "card"],
       ["foreground", "map-sector"],
+      ["foreground", "map-select-fill"],
+      ["muted-foreground", "map-sector"],
+      ["muted-foreground", "map-select-fill"],
     ]),
   )("reads %s on %s at 4.5:1 in %s", (text, surface, scheme) => {
     expect(contrast(text, surface, scheme)).toBeGreaterThanOrEqual(4.5);
@@ -158,6 +161,12 @@ describe("color contrast", () => {
       ["thing-start", "map-sector"],
       ["thing-item", "map-sector"],
       ["thing-health", "map-sector"],
+      ["map-wall", "map-select-fill"],
+      ["map-select", "map-select-fill"],
+      ["thing-enemy", "map-select-fill"],
+      ["thing-start", "map-select-fill"],
+      ["thing-item", "map-select-fill"],
+      ["thing-health", "map-select-fill"],
     ]),
   )("draws %s on %s at 3:1 in %s", (front, back, scheme) => {
     expect(contrast(front, back, scheme)).toBeGreaterThanOrEqual(3);
