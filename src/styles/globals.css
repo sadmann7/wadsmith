@@ -1,6 +1,7 @@
 @layer ui-sdk;
 
 @import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
 
 @theme static {
   --text-xs: 11px;
@@ -9,37 +10,94 @@
   --text-sm--line-height: 18px;
   --text-base: 15px;
   --text-base--line-height: 22px;
-  --color-background: oklch(0.147 0.004 49.25);
-  --color-foreground: oklch(0.97 0.001 106.424);
-  --color-card: oklch(0.216 0.006 56.043);
-  --color-popover: var(--color-card);
-  --color-muted: oklch(0.268 0.007 34.298);
-  --color-muted-foreground: oklch(0.709 0.01 56.259);
-  --color-accent: oklch(0.31 0.009 60);
-  --color-border: oklch(1 0 0 / 10%);
-  --color-input: oklch(1 0 0 / 15%);
-  --color-primary: oklch(0.702 0.196 40.7);
-  --color-primary-foreground: oklch(0.161 0.024 47.1);
-  --color-primary-shade: oklch(0.55 0.165 38);
-  --color-ring: oklch(0.553 0.013 58.071);
-  --color-destructive: oklch(0.68 0.19 26.8);
-  --color-warning: oklch(0.844 0.151 87.9);
-  --color-success: oklch(0.821 0.188 126.1);
-  --color-info: oklch(0.743 0.109 236.9);
+  --color-background: light-dark(
+    oklch(0.97 0.004 271.4),
+    oklch(0.202 0.012 277.8)
+  );
+  --color-foreground: light-dark(
+    oklch(0.211 0.014 278.7),
+    oklch(0.947 0.008 278.6)
+  );
+  --color-card: light-dark(oklch(1 0 0), oklch(0.224 0.014 278.8));
+  --color-popover: light-dark(oklch(1 0 0), oklch(0.251 0.017 280.1));
+  --color-muted: light-dark(oklch(0.949 0.007 268.5), oklch(0.284 0.02 276.9));
+  --color-muted-foreground: light-dark(
+    oklch(0.478 0.028 274.9),
+    oklch(0.725 0.023 277.3)
+  );
+  --color-accent: light-dark(
+    oklch(0.925 0.011 269.5),
+    oklch(0.312 0.022 277.6)
+  );
+  --color-border: light-dark(oklch(0.898 0.013 271.3), oklch(0.3 0.02 277));
+  --color-input: light-dark(oklch(0.615 0.028 273.3), oklch(0.556 0.031 276.4));
+  --color-primary: light-dark(
+    oklch(0.491 0.226 287.5),
+    oklch(0.713 0.166 293.7)
+  );
+  --color-primary-foreground: light-dark(
+    oklch(1 0 0),
+    oklch(0.206 0.089 286.6)
+  );
+  --color-ring: var(--color-primary);
+  --color-brand: oklch(0.702 0.196 40.7);
+  --color-brand-shade: oklch(0.55 0.165 38);
+  --color-destructive: light-dark(
+    oklch(0.536 0.192 29.5),
+    oklch(0.715 0.178 28)
+  );
+  --color-warning: light-dark(oklch(0.528 0.116 68), oklch(0.828 0.141 85.4));
+  --color-success: light-dark(
+    oklch(0.511 0.13 149.2),
+    oklch(0.788 0.154 147.2)
+  );
+  --color-info: light-dark(oklch(0.505 0.146 254.8), oklch(0.75 0.133 252));
   --color-void: oklch(0 0 0);
-  --color-scrim: oklch(0 0 0 / 65%);
-  --color-map-bg: oklch(0.169 0.004 84.6);
-  --color-map-grid: oklch(0.219 0.007 78.2);
-  --color-map-sector: oklch(0.275 0.008 75.2);
-  --color-map-sector-door: oklch(0.399 0.068 81.1);
-  --color-map-sector-raised: oklch(0.33 0.014 70);
-  --color-map-sector-lift: oklch(0.34 0.045 240);
-  --color-map-sector-lava: oklch(0.33 0.09 35);
-  --color-map-sector-acid: oklch(0.34 0.08 130);
-  --color-map-sector-exit: oklch(0.28 0.04 150);
-  --color-map-sector-secret: oklch(0.27 0.03 300);
-  --color-map-wall: oklch(0.811 0.023 80.7);
-  --color-map-portal: oklch(0.614 0.021 75.2);
+  --color-scrim: light-dark(oklch(0.211 0.014 278.7 / 40%), oklch(0 0 0 / 65%));
+  --color-map-bg: light-dark(oklch(0.931 0.008 271.3), oklch(0.174 0.01 276.4));
+  --color-map-grid: light-dark(
+    oklch(0.895 0.011 269.5),
+    oklch(0.219 0.014 272.7)
+  );
+  --color-map-sector: light-dark(oklch(1 0 0), oklch(0.245 0.017 275.2));
+  --color-map-sector-door: light-dark(
+    oklch(0.928 0.047 87),
+    oklch(0.321 0.029 84.3)
+  );
+  --color-map-sector-raised: light-dark(
+    oklch(0.949 0.007 268.5),
+    oklch(0.284 0.02 276.9)
+  );
+  --color-map-sector-lift: light-dark(
+    oklch(0.927 0.022 254.4),
+    oklch(0.28 0.035 252.4)
+  );
+  --color-map-sector-lava: light-dark(
+    oklch(0.916 0.033 44.4),
+    oklch(0.281 0.039 34.7)
+  );
+  --color-map-sector-acid: light-dark(
+    oklch(0.938 0.038 130.4),
+    oklch(0.301 0.04 138.1)
+  );
+  --color-map-sector-exit: light-dark(
+    oklch(0.934 0.032 155.4),
+    oklch(0.281 0.031 160.6)
+  );
+  --color-map-sector-secret: light-dark(
+    oklch(0.928 0.026 350),
+    oklch(0.271 0.031 350)
+  );
+  --color-map-wall: light-dark(oklch(0.233 0.02 276), oklch(0.902 0.014 277));
+  --color-map-portal: light-dark(
+    oklch(0.635 0.026 272.6),
+    oklch(0.559 0.03 276)
+  );
+  --color-map-select: var(--color-primary);
+  --color-map-select-fill: light-dark(
+    oklch(0.942 0.029 298.9),
+    oklch(0.284 0.045 288.7)
+  );
   --color-map-door: var(--color-warning);
   --color-map-wire: var(--color-warning);
   --color-map-switch: var(--color-success);
@@ -55,7 +113,14 @@
   --color-key-blue: var(--color-info);
   --color-key-yellow: var(--color-warning);
   --color-key-red: var(--color-destructive);
-  --shadow-popover: 0 12px 32px oklch(0 0 0 / 45%);
+  --shadow-popover:
+    0 1px 2px light-dark(oklch(0.211 0.014 278.7 / 6%), oklch(0 0 0 / 40%)),
+    0 8px 24px -8px
+      light-dark(oklch(0.211 0.014 278.7 / 18%), oklch(0 0 0 / 60%));
+  --shadow-dialog:
+    0 1px 2px light-dark(oklch(0.211 0.014 278.7 / 6%), oklch(0 0 0 / 40%)),
+    0 24px 48px -12px
+      light-dark(oklch(0.211 0.014 278.7 / 28%), oklch(0 0 0 / 70%));
 }
 
 @theme inline {
@@ -64,8 +129,176 @@
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   font: 14px/1.35 var(--font-sans);
+  --ui-background: var(--color-popover);
+  --ui-foreground: var(--color-foreground);
+  --ui-primary: var(--color-foreground);
+  --ui-primary-foreground: var(--color-popover);
+  --ui-muted: var(--color-muted);
+  --ui-muted-foreground: var(--color-muted-foreground);
+  --ui-border: var(--color-border);
+  --ui-input: var(--color-input);
+  --ui-destructive: var(--color-destructive);
+  --ui-ring: color-mix(in oklab, var(--color-ring) 35%, transparent);
+  --ui-ring-border: var(--color-input);
+  --ui-overlay: var(--color-scrim);
+  --ui-shadow: var(--shadow-popover);
+  --ui-radius: 4px;
+  --ui-font-size: 13px;
+  --ui-line-height: 1.4;
+  --ui-font-sans: var(--font-sans);
+  --ui-font-mono: var(--font-mono);
+}
+
+:root[data-color-scheme="light"] {
+  color-scheme: light;
+}
+
+:root[data-color-scheme="dark"] {
+  color-scheme: dark;
+}
+
+/* Lightning CSS resolves light-dark() where a token is declared, so a part
+   that stays dark in every theme declares the tokens again. */
+.game-stage,
+.scene {
+  color-scheme: dark;
+  --color-background: light-dark(
+    oklch(0.97 0.004 271.4),
+    oklch(0.202 0.012 277.8)
+  );
+  --color-foreground: light-dark(
+    oklch(0.211 0.014 278.7),
+    oklch(0.947 0.008 278.6)
+  );
+  --color-card: light-dark(oklch(1 0 0), oklch(0.224 0.014 278.8));
+  --color-popover: light-dark(oklch(1 0 0), oklch(0.251 0.017 280.1));
+  --color-muted: light-dark(oklch(0.949 0.007 268.5), oklch(0.284 0.02 276.9));
+  --color-muted-foreground: light-dark(
+    oklch(0.478 0.028 274.9),
+    oklch(0.725 0.023 277.3)
+  );
+  --color-accent: light-dark(
+    oklch(0.925 0.011 269.5),
+    oklch(0.312 0.022 277.6)
+  );
+  --color-border: light-dark(oklch(0.898 0.013 271.3), oklch(0.3 0.02 277));
+  --color-input: light-dark(oklch(0.615 0.028 273.3), oklch(0.556 0.031 276.4));
+  --color-primary: light-dark(
+    oklch(0.491 0.226 287.5),
+    oklch(0.713 0.166 293.7)
+  );
+  --color-primary-foreground: light-dark(
+    oklch(1 0 0),
+    oklch(0.206 0.089 286.6)
+  );
+  --color-ring: var(--color-primary);
+  --color-brand: oklch(0.702 0.196 40.7);
+  --color-brand-shade: oklch(0.55 0.165 38);
+  --color-destructive: light-dark(
+    oklch(0.536 0.192 29.5),
+    oklch(0.715 0.178 28)
+  );
+  --color-warning: light-dark(oklch(0.528 0.116 68), oklch(0.828 0.141 85.4));
+  --color-success: light-dark(
+    oklch(0.511 0.13 149.2),
+    oklch(0.788 0.154 147.2)
+  );
+  --color-info: light-dark(oklch(0.505 0.146 254.8), oklch(0.75 0.133 252));
+  --color-void: oklch(0 0 0);
+  --color-scrim: light-dark(oklch(0.211 0.014 278.7 / 40%), oklch(0 0 0 / 65%));
+  --color-map-bg: light-dark(oklch(0.931 0.008 271.3), oklch(0.174 0.01 276.4));
+  --color-map-grid: light-dark(
+    oklch(0.895 0.011 269.5),
+    oklch(0.219 0.014 272.7)
+  );
+  --color-map-sector: light-dark(oklch(1 0 0), oklch(0.245 0.017 275.2));
+  --color-map-sector-door: light-dark(
+    oklch(0.928 0.047 87),
+    oklch(0.321 0.029 84.3)
+  );
+  --color-map-sector-raised: light-dark(
+    oklch(0.949 0.007 268.5),
+    oklch(0.284 0.02 276.9)
+  );
+  --color-map-sector-lift: light-dark(
+    oklch(0.927 0.022 254.4),
+    oklch(0.28 0.035 252.4)
+  );
+  --color-map-sector-lava: light-dark(
+    oklch(0.916 0.033 44.4),
+    oklch(0.281 0.039 34.7)
+  );
+  --color-map-sector-acid: light-dark(
+    oklch(0.938 0.038 130.4),
+    oklch(0.301 0.04 138.1)
+  );
+  --color-map-sector-exit: light-dark(
+    oklch(0.934 0.032 155.4),
+    oklch(0.281 0.031 160.6)
+  );
+  --color-map-sector-secret: light-dark(
+    oklch(0.928 0.026 350),
+    oklch(0.271 0.031 350)
+  );
+  --color-map-wall: light-dark(oklch(0.233 0.02 276), oklch(0.902 0.014 277));
+  --color-map-portal: light-dark(
+    oklch(0.635 0.026 272.6),
+    oklch(0.559 0.03 276)
+  );
+  --color-map-select: var(--color-primary);
+  --color-map-select-fill: light-dark(
+    oklch(0.942 0.029 298.9),
+    oklch(0.284 0.045 288.7)
+  );
+  --color-map-door: var(--color-warning);
+  --color-map-wire: var(--color-warning);
+  --color-map-switch: var(--color-success);
+  --color-map-walk: var(--color-info);
+  --color-map-shoot: var(--color-destructive);
+  --color-map-camera: var(--color-warning);
+  --color-map-note: var(--color-warning);
+  --color-thing-start: var(--color-warning);
+  --color-thing-enemy: var(--color-destructive);
+  --color-thing-item: var(--color-success);
+  --color-thing-health: var(--color-info);
+  --color-thing-decor: var(--color-muted-foreground);
+  --color-key-blue: var(--color-info);
+  --color-key-yellow: var(--color-warning);
+  --color-key-red: var(--color-destructive);
+  --shadow-popover:
+    0 1px 2px light-dark(oklch(0.211 0.014 278.7 / 6%), oklch(0 0 0 / 40%)),
+    0 8px 24px -8px
+      light-dark(oklch(0.211 0.014 278.7 / 18%), oklch(0 0 0 / 60%));
+  --shadow-dialog:
+    0 1px 2px light-dark(oklch(0.211 0.014 278.7 / 6%), oklch(0 0 0 / 40%)),
+    0 24px 48px -12px
+      light-dark(oklch(0.211 0.014 278.7 / 28%), oklch(0 0 0 / 70%));
+  --ui-background: var(--color-popover);
+  --ui-foreground: var(--color-foreground);
+  --ui-primary: var(--color-foreground);
+  --ui-primary-foreground: var(--color-popover);
+  --ui-muted: var(--color-muted);
+  --ui-muted-foreground: var(--color-muted-foreground);
+  --ui-border: var(--color-border);
+  --ui-input: var(--color-input);
+  --ui-destructive: var(--color-destructive);
+  --ui-ring: color-mix(in oklab, var(--color-ring) 35%, transparent);
+  --ui-ring-border: var(--color-input);
+  --ui-overlay: var(--color-scrim);
+  --ui-shadow: var(--shadow-popover);
+  --ui-font-sans: var(--font-sans);
+  --ui-font-mono: var(--font-mono);
+}
+
+/* Below UI SDK's layer, so parts with a radius of their own keep it. */
+@layer base {
+  a,
+  button,
+  summary {
+    border-radius: var(--ui-radius);
+  }
 }
 
 @layer components {
@@ -99,9 +332,62 @@
     font: inherit;
   }
 
+  /* A set colour at rest keeps transition-colors from fading the ring in from the text colour. */
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--color-ring);
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-ring);
-    outline-offset: 1px;
+    outline-offset: 0;
+  }
+
+  :is(
+    [data-slot$="-content"],
+    [data-slot="menu-item"],
+    [data-slot="menu-checkbox-item"],
+    [data-slot="menu-radio-item"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="autocomplete-item"],
+    [data-slot="command-item"],
+    [data-slot="listbox-item"],
+    [data-slot="menu-content"] [data-slot="menu-trigger"]
+  ):focus-visible {
+    outline: none;
+  }
+
+  :is([data-slot="input-group"], [data-slot="number-input-group"]):has(
+    :focus-visible
+  ) {
+    outline: 2px solid var(--color-ring);
+  }
+
+  :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]) {
+    padding-inline: calc(var(--ui-spacing) * 2)
+      calc(var(--ui-spacing) * 4 + 1rem);
+  }
+
+  [data-slot="menu-item-indicator"] {
+    inset-inline: auto calc(var(--ui-spacing) * 2);
+  }
+
+  /* Shortcuts line up with check rows in a menu that has any. */
+  [data-slot="menu-content"]:has(
+      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]),
+      > [role="group"]
+        > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+    )
+    > :is([data-slot="menu-item"], [role="group"] > [data-slot="menu-item"]) {
+    padding-inline-end: calc(var(--ui-spacing) * 4 + 1rem);
+  }
+
+  /* UI SDK sizes every icon in a part to 1rem; lucide icons keep their size prop. */
+  [data-slot] > svg.lucide {
+    width: auto;
+    height: auto;
   }
 
   .app {
@@ -117,7 +403,7 @@
     min-width: 0;
     padding: 8px 12px;
     border-bottom: 1px solid var(--color-border);
-    background: var(--color-card);
+    background: var(--color-background);
   }
 
   .topbar h1 {
@@ -167,11 +453,15 @@
 
   .views-group {
     display: flex;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
   }
 
   .view-panel {
     min-width: 0;
     min-height: 0;
+    padding: 0;
     overflow: hidden;
   }
 
@@ -469,7 +759,7 @@
     padding: 10px;
     overflow-y: auto;
     border-left: 1px solid var(--color-border);
-    background: var(--color-card);
+    background: var(--color-background);
   }
 
   .screen {
@@ -483,6 +773,7 @@
 
   .scene {
     outline-offset: -2px;
+    color: var(--color-foreground);
     cursor: default;
   }
 
@@ -541,7 +832,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 6px 8px;
-    background: var(--color-card);
+    background: var(--color-background);
   }
 
   .scene-status {
@@ -587,6 +878,7 @@
   }
 
   .swatch-image {
+    display: block;
     width: 48px;
     height: 48px;
     border-radius: 3px;
@@ -718,6 +1010,8 @@
     gap: 8px;
     overflow: hidden;
     min-width: 0;
+    margin: -4px;
+    padding: 4px;
     white-space: nowrap;
   }
 
@@ -735,9 +1029,9 @@
     gap: 2px;
     align-items: center;
     padding: 3px;
-    border: 1px solid var(--color-input);
-    border-radius: 8px;
-    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-popover);
     box-shadow: var(--shadow-popover);
   }
 
@@ -750,6 +1044,9 @@
     display: flex;
     gap: 2px;
     align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
   }
 
   .thing-panel {
@@ -826,7 +1123,7 @@
     height: 36px;
     padding: 0 8px;
     border: 0;
-    border-radius: 3px;
+    border-radius: 6px;
     background: none;
     color: var(--color-muted-foreground);
     font: 11px var(--font-mono);
@@ -846,16 +1143,16 @@
     color: var(--color-foreground);
   }
 
-  .map-tools button[aria-checked="true"],
-  .map-tools button[aria-pressed="true"],
-  .view-pill-button[aria-pressed="true"] {
-    background: var(--color-muted);
-    box-shadow: inset 0 0 0 1px var(--color-input);
+  .map-tools button:is([aria-checked="true"], [aria-pressed="true"]),
+  .map-tools button:is([aria-checked="true"], [aria-pressed="true"]):hover,
+  .view-pill-button[aria-pressed="true"],
+  .view-pill-button[aria-pressed="true"]:hover {
+    background: color-mix(
+      in oklab,
+      var(--color-primary) 14%,
+      var(--color-popover)
+    );
     color: var(--color-primary);
-  }
-
-  .view-pill-button[aria-pressed="true"] {
-    color: var(--color-foreground);
   }
 
   .map-tools-divider {
@@ -863,7 +1160,7 @@
     width: 1px;
     height: 20px;
     margin: 0 4px;
-    background: var(--color-input);
+    background: var(--color-border);
   }
 
   .map {
@@ -900,7 +1197,11 @@
 
   .map-sector[data-hover],
   :where(.map[data-tool="select"]) .map-sector[data-grab] {
-    fill: color-mix(in oklab, var(--color-primary) 9%, var(--color-map-sector));
+    fill: color-mix(
+      in oklab,
+      var(--color-map-select) 8%,
+      var(--color-map-sector)
+    );
   }
 
   .map[data-mode="lines"] .map-sector[data-hover] {
@@ -912,11 +1213,15 @@
   }
 
   .map-sector[data-selected] {
-    fill: color-mix(in oklab, var(--color-primary) 14%, transparent);
+    fill: var(--color-map-select-fill);
   }
 
   .map-sector[data-active] {
-    fill: color-mix(in oklab, var(--color-primary) 24%, transparent);
+    fill: color-mix(
+      in oklab,
+      var(--color-map-select) 6%,
+      var(--color-map-select-fill)
+    );
   }
 
   .map-sector[data-door] {
@@ -1020,7 +1325,7 @@
   }
 
   .map-wall[data-selected] {
-    stroke: var(--color-primary);
+    stroke: var(--color-map-select);
     stroke-dasharray: none;
     stroke-width: 3;
   }
@@ -1082,14 +1387,14 @@
 
   .map-thing {
     border: 1.5px solid var(--thing-color);
-    background: var(--color-map-bg);
+    background: var(--color-map-sector);
     color: var(--thing-color);
   }
 
   .map-thing[data-selected] {
     box-shadow:
-      0 0 0 2px var(--color-map-bg),
-      0 0 0 3.5px var(--thing-color);
+      0 0 0 2px var(--color-map-sector),
+      0 0 0 3.5px var(--color-map-select);
   }
 
   .map[data-mode="lines"] .map-vertex,
@@ -1110,7 +1415,7 @@
     justify-items: center;
     padding: 0 4px;
     border-radius: 3px;
-    background: color-mix(in oklab, var(--color-map-bg) 72%, transparent);
+    background: color-mix(in oklab, var(--color-map-sector) 72%, transparent);
     transform: translate(-50%, -50%) scale(calc(1 / var(--canvas-zoom, 1)));
     pointer-events: none;
     white-space: nowrap;
@@ -1194,6 +1499,7 @@
   }
 
   .map-camera:focus-visible {
+    border-radius: 50%;
     background: none;
   }
 
@@ -1348,6 +1654,9 @@
   }
 
   .inspector-section > summary {
+    margin-inline: -4px;
+    padding-inline: 4px;
+    border-radius: var(--ui-radius);
     list-style: none;
     cursor: default;
   }
@@ -1357,8 +1666,12 @@
   }
 
   .inspector-section > summary h2::before {
-    content: "▾" / "";
-    width: 10px;
+    align-self: center;
+    width: 12px;
+    height: 12px;
+    background: var(--color-muted-foreground);
+    content: "";
+    mask: var(--ui-icon-chevron) center / contain no-repeat;
     transition: transform 120ms;
   }
 
@@ -1369,16 +1682,14 @@
   .inspector-section h2 {
     display: flex;
     gap: 6px;
-    color: var(--color-muted-foreground);
-    font: 400 11px var(--font-mono);
-    letter-spacing: 1px;
-    text-transform: uppercase;
+    color: var(--color-foreground);
+    font: 600 13px var(--font-sans);
   }
 
   .inspector-section h2 span {
     margin-left: auto;
-    letter-spacing: 0;
-    text-transform: none;
+    color: var(--color-muted-foreground);
+    font: 400 11px var(--font-mono);
   }
 
   .map-check {
@@ -1416,7 +1727,7 @@
     min-width: 0;
     padding: 0 12px;
     border-top: 1px solid var(--color-border);
-    background: var(--color-card);
+    background: var(--color-background);
     color: var(--color-muted-foreground);
     font: 11px var(--font-mono);
     white-space: pre;
@@ -1426,6 +1737,7 @@
     display: flex;
     flex-shrink: 0;
     gap: 18px;
+    align-items: center;
   }
 
   .status-hint {

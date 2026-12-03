@@ -132,9 +132,11 @@ export function BuildDialog({
             </FieldItem>
           </div>
           <section aria-label="Build checks" className="grid gap-2">
-            <h3 className="m-0 flex justify-between font-mono text-xs font-normal text-muted-foreground">
-              <span>MAP CHECK</span>
-              <span>{summary}</span>
+            <h3 className="m-0 flex items-baseline justify-between text-sm font-semibold text-foreground">
+              <span>Map check</span>
+              <span className="font-mono text-xs font-normal text-muted-foreground">
+                {summary}
+              </span>
             </h3>
             <ul className="m-0 grid list-none gap-2 p-0">
               {checks.map((check) => {

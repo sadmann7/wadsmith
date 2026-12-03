@@ -21,6 +21,7 @@ import type { CheckContext } from "@/lib/map/validate";
 
 import { AppShell, Crumb, type SidebarProps } from "@/components/app-sidebar";
 import { MapPlan } from "@/components/map-plan";
+import { ThemeSubmenu } from "@/components/theme-menu";
 import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -126,7 +127,7 @@ const MapRow = React.memo(function MapRow({
           value={entry.id}
           aria-label={`Move ${name}`}
           aria-describedby={hint}
-          className="flex h-8 w-full cursor-grab touch-none items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-muted-foreground/60 group-hover:text-muted-foreground group-data-drag-preview:cursor-grabbing group-data-moving:text-primary focus-visible:-outline-offset-2"
+          className="flex h-8 w-full cursor-grab touch-none items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-muted-foreground/60 group-hover:text-muted-foreground group-data-drag-preview:cursor-grabbing group-data-moving:text-primary"
         >
           <GripVertical size={14} aria-hidden="true" />
         </MapOrderHandle>
@@ -142,7 +143,7 @@ const MapRow = React.memo(function MapRow({
         <button
           type="button"
           disabled={entry.broken}
-          className="block max-w-full truncate border-0 bg-transparent p-0 text-left text-[17px] font-semibold text-foreground"
+          className="-mx-1 block max-w-full truncate border-0 bg-transparent px-1 py-0 text-left text-[17px] font-semibold text-foreground"
           onClick={onOpen}
         >
           {name}
@@ -383,6 +384,7 @@ export function EpisodeHome({
               <MenuItem onSelect={() => episodeFile.current?.click()}>
                 Import episode backup
               </MenuItem>
+              <ThemeSubmenu />
               <MenuSeparator />
               <MenuItem
                 variant="destructive"
@@ -456,6 +458,7 @@ export function EpisodeHome({
           </p>
         ) : null}
         <FileInput
+          className="max-w-none"
           multiple
           accept={importTypes}
           disabled={!nextSlot}
@@ -477,28 +480,28 @@ export function EpisodeHome({
             }
           }}
         >
-          <FileInputDropzone className="group relative flex flex-col gap-5 rounded-[6px] outline-2 outline-offset-4 outline-transparent data-[dragging]:outline-primary data-[dragging]:outline-dashed">
+          <FileInputDropzone className="group relative flex flex-col items-stretch gap-5 rounded-[6px] border-0 p-0 text-left text-foreground outline-2 outline-offset-4 outline-transparent data-[dragging]:border-0 data-[dragging]:bg-transparent data-[dragging]:outline-primary data-[dragging]:outline-dashed">
             {sorted.length > 0 ? (
               <table className="w-full border-separate border-spacing-0 text-left">
                 <thead>
-                  <tr className="h-8 font-mono text-xs tracking-wide text-muted-foreground [&>th]:border-b [&>th]:border-border [&>th]:font-normal">
+                  <tr className="h-8 text-xs text-muted-foreground [&>th]:border-b [&>th]:border-border [&>th]:font-normal">
                     <th className="w-6">
                       <span className="sr-only">Order</span>
                     </th>
-                    <th className="w-16">SLOT</th>
+                    <th className="w-16">Slot</th>
                     <th className="w-36 max-[900px]:hidden">
                       <span className="sr-only">Preview</span>
                     </th>
-                    <th className="pl-6 max-[900px]:pl-0">MAP</th>
+                    <th className="pl-6 max-[900px]:pl-0">Map</th>
                     <th className="w-20 text-right max-[700px]:hidden">
-                      SECTORS
+                      Sectors
                     </th>
                     <th className="w-20 text-right max-[700px]:hidden">
-                      THINGS
+                      Things
                     </th>
-                    <th className="w-16 text-right max-[480px]:hidden">PAR</th>
-                    <th className="w-32 pl-4">STATUS</th>
-                    <th className="w-24 max-[900px]:hidden">EDITED</th>
+                    <th className="w-16 text-right max-[480px]:hidden">Par</th>
+                    <th className="w-32 pl-4">Status</th>
+                    <th className="w-24 max-[900px]:hidden">Edited</th>
                     <th className="w-10">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -548,13 +551,13 @@ export function EpisodeHome({
                 <>
                   <button
                     type="button"
-                    className="flex min-h-[24px] items-center gap-2 border-0 bg-transparent p-0 text-sm font-semibold text-primary hover:underline"
+                    className="-mx-1 flex min-h-[24px] items-center gap-2 border-0 bg-transparent px-1 py-0 text-sm font-semibold text-primary hover:underline"
                     onClick={() => setCreatingMap(true)}
                   >
                     <Plus size={14} aria-hidden="true" />
                     Add a map in {nextSlot}
                   </button>
-                  <FileInputTrigger className="min-h-[24px] border-0 bg-transparent p-0 text-sm text-muted-foreground hover:text-foreground hover:underline">
+                  <FileInputTrigger className="min-h-[24px] border-0 bg-transparent px-1 py-0 text-sm text-muted-foreground hover:text-foreground hover:underline">
                     or import a map file or WAD
                   </FileInputTrigger>
                 </>

@@ -237,7 +237,7 @@ export function TexturePicker({
                       key={name}
                       value={name}
                       aria-label={name}
-                      className="group relative grid min-w-0 gap-1 border-0 bg-transparent p-0 text-left font-mono text-xs text-muted-foreground outline-none aria-selected:text-foreground"
+                      className="group relative grid min-w-0 gap-1 border-0 bg-transparent p-0 text-left font-mono text-xs text-muted-foreground aria-selected:text-foreground"
                     >
                       <TextureSwatch
                         name={name}
@@ -245,7 +245,7 @@ export function TexturePicker({
                         assets={assets}
                         light={light}
                         whole={kind === "wall"}
-                        className="aspect-square w-full outline-2 -outline-offset-2 outline-transparent [image-rendering:pixelated] group-focus-visible:outline-foreground group-aria-selected:outline-primary"
+                        className="aspect-square w-full outline-2 -outline-offset-2 outline-transparent [image-rendering:pixelated] group-aria-selected:outline-primary"
                       />
                       {name === value ? (
                         <span className="absolute top-1.5 left-1.5 bg-background px-1.5 py-0.5 text-foreground">

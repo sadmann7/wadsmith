@@ -57,7 +57,7 @@ export function MapSwitcher({
     <nav aria-label="Breadcrumb" className="map-title min-w-0 gap-2">
       <button
         type="button"
-        className="min-w-0 truncate border-0 bg-transparent p-0 text-sm text-muted-foreground hover:text-foreground max-lg:hidden"
+        className="-mx-1 min-w-0 truncate rounded-[3px] border-0 bg-transparent px-1 py-0 text-sm text-muted-foreground hover:text-foreground max-lg:hidden"
         onClick={onEpisodeHome}
       >
         {episodeName}
@@ -94,7 +94,7 @@ export function MapSwitcher({
         </MenuTrigger>
         <MenuContent className="min-w-[300px]" align="center">
           <MenuGroup>
-            <MenuGroupLabel className="px-2 pt-1 pb-1.5 font-mono text-xs tracking-wide text-muted-foreground uppercase">
+            <MenuGroupLabel>
               {episodeName} · {maps.length} {maps.length === 1 ? "map" : "maps"}
             </MenuGroupLabel>
             {maps.map((entry) => (

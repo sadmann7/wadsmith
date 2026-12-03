@@ -22,7 +22,7 @@ function DrawerContent({
   return (
     <DrawerPrimitive.DrawerContent
       className={cn(
-        "h-full border-border bg-background text-foreground shadow-lg data-[side=left]:border-r data-[side=right]:border-l",
+        "h-full max-h-none gap-0 border-0 border-border bg-background p-0 text-foreground shadow-popover data-[side=left]:border-r data-[side=right]:border-l",
         className,
       )}
       {...props}

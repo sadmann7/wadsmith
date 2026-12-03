@@ -11,7 +11,7 @@ function Checkbox({
   return (
     <CheckboxPrimitive.Checkbox
       className={cn(
-        "peer flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input bg-input/30 p-0 text-primary-foreground shadow-xs transition-colors disabled:opacity-50 aria-invalid:border-destructive data-[checked]:border-primary data-[checked]:bg-primary",
+        "peer transition-colors aria-invalid:border-destructive",
         className,
       )}
       {...props}

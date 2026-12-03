@@ -12,7 +12,7 @@ function TooltipContent({
     <TooltipPrimitive.TooltipContent
       sideOffset={sideOffset}
       className={cn(
-        "z-50 flex items-center gap-2 rounded-[6px] border border-input bg-popover px-2 py-1 text-sm font-medium text-foreground shadow-popover has-[kbd]:pr-1",
+        "z-50 flex items-center gap-2 text-xs font-medium has-[kbd]:pr-1",
         className,
       )}
       {...props}
@@ -28,7 +28,7 @@ function TooltipShortcut({
     <TooltipPrimitive.TooltipShortcut
       render={<kbd />}
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-[3px] bg-muted px-1 font-sans text-xs font-medium text-muted-foreground empty:hidden",
+        "inline-flex h-[18px] min-w-[18px] items-center justify-center px-1 font-sans text-xs opacity-75 empty:hidden",
         className,
       )}
       {...props}

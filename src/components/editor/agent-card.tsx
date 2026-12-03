@@ -164,7 +164,7 @@ function AgentQuestionCard({
       className="absolute bottom-(--map-inset-bottom,64px) left-(--map-inset-left,12px) z-5 grid w-[min(520px,calc(100%-var(--map-inset-left,12px)-12px))] rounded-[6px] border border-input bg-popover text-foreground shadow-popover"
     >
       <div className="grid gap-2 px-5 pt-5 pb-4">
-        <p className="flex items-center gap-1.5 font-mono text-xs tracking-wide text-muted-foreground uppercase">
+        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Bot size={12} aria-hidden="true" />
           The agent wants to
         </p>
