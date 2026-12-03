@@ -11,6 +11,7 @@ import { useShortcut } from "@ui-sdk/react/shortcuts";
 import {
   Bot,
   Check,
+  ChevronLeft,
   CircleCheck,
   CircleX,
   Ellipsis,
@@ -18,7 +19,6 @@ import {
   Play,
   Redo2,
   ScanEye,
-  StickyNote,
   TriangleAlert,
   Undo2,
   Users,
@@ -29,6 +29,7 @@ import type { LivePeer } from "@/lib/episodes/live";
 import type { FindKind } from "@/lib/map/similar";
 import type {
   GameMap,
+  MapNote,
   Point,
   Sector,
   ThingCategory,
@@ -82,6 +83,8 @@ import {
 import { createEditHistory } from "@/lib/editor/edit-history";
 import { endsFieldEdit, mapKeys, notTyping } from "@/lib/editor/field-keys";
 import { keysIn } from "@/lib/editor/keymap";
+import { setSectionOpen } from "@/lib/editor/sections";
+import type { ProblemScope } from "@/lib/editor/selection-problems";
 import {
   parseLayout,
   type SavedLayout,
@@ -108,6 +111,7 @@ import { type EditorShortcut, editorShortcuts } from "@/lib/editor/shortcuts";
 import { defaultGame, defaultSky, engineSlot } from "@/lib/engine/game";
 import { texturesOf } from "@/lib/engine/iwad";
 import { buildForPlay } from "@/lib/episodes/build-checks";
+import { freeSlots, withComplevel } from "@/lib/episodes/episode-data";
 import {
   floorTextures,
   getIsPlayerStart,
@@ -180,7 +184,6 @@ import {
   updateWallSides,
 } from "@/lib/map/many-lines";
 import {
-  formatTics,
   keepRun,
   type PlaytestRun,
   type SavedPlaytest,
@@ -260,6 +263,13 @@ import { type EpisodeEntry, type MapHealth, MapSwitcher } from "./map-switcher";
 import { type MapMode, MapTools, modeNames } from "./map-tools";
 import { NewMapPanel } from "./new-map-panel";
 import { PlayerDock } from "./player-dock";
+import { MapCheckSection, SelectionProblems } from "./map-check";
+import {
+  MapHeader,
+  type MapSettings,
+  MapSettingsSection,
+  SkillBalanceSection,
+} from "./map-home";
 import { PlaytestPanel } from "./playtest-panel";
 import { PrefabsDialog } from "./prefabs-dialog";
 import {
@@ -310,6 +320,7 @@ const shapeHints: Record<Exclude<DrawShape, "outline">, string> = {
 };
 
 const noLinks: MapLink[] = [];
+const noNotes: MapNote[] = [];
 const zoomPresets = [0.5, 1, 2];
 
 // The same ranges the inspector's fields keep a single room within.
@@ -354,6 +365,7 @@ interface AppProps {
   music?: string;
   sky?: string;
   intertext?: string;
+  description?: string;
   saveStatus: "saving" | "saved" | "failed" | "session";
   onSave: (map: GameMap, options?: { remote?: boolean }) => void;
   watchExternal: (listener: (map: GameMap) => void) => () => void;
@@ -372,7 +384,8 @@ interface AppProps {
   onRename?: (name: string) => void;
   onShare?: () => void;
   onPublish?: () => void;
-  onParChange: (par: number) => void;
+  // Saves the map's slot, par, sky, music and texts, or says why it can't.
+  onSettingsChange: (patch: Partial<MapSettings>) => Promise<string | null>;
   playing: boolean;
   onPlayingChange: (playing: boolean, coop: boolean) => void;
   episode: {
@@ -413,6 +426,7 @@ export function EditorScreen({
   music,
   sky,
   intertext,
+  description = "",
   saveStatus,
   onSave,
   watchExternal,
@@ -427,7 +441,7 @@ export function EditorScreen({
   onRename,
   onShare,
   onPublish,
-  onParChange,
+  onSettingsChange,
   playing,
   onPlayingChange,
   episode,
@@ -580,8 +594,7 @@ export function EditorScreen({
   const zoomStatus = React.useRef<HTMLSpanElement>(null);
   const [mapPane, setMapPane] = React.useState<HTMLElement | null>(null);
   const [isMapWide, setIsMapWide] = React.useState(false);
-  const mapCheck = React.useRef<HTMLDetailsElement>(null);
-  const [isMapCheckOpen, setIsMapCheckOpen] = React.useState(false);
+  const mapCheck = React.useRef<HTMLDivElement>(null);
   const splitSizes = React.useRef(initialLayout.sizes);
   const hoveredPane = React.useRef<SinglePane | null>(null);
   const focusedPane = React.useRef<SinglePane>("map");
@@ -677,6 +690,13 @@ export function EditorScreen({
       })),
     [checkedMap, checks],
   );
+  const checkRows = shownChecks.map((check) => ({
+    ...check,
+    canShow: Boolean(
+      (check.issue.target && targetForIssue(map, check.issue.target)) ||
+      check.issue.view,
+    ),
+  }));
   const issues = checks.filter((issue) => issue.severity === "error");
   const canPlay = checkedMap === map && issues.length === 0;
   const tooBig = saveStatus === "failed" ? storageProblem(map) : null;
@@ -760,6 +780,13 @@ export function EditorScreen({
   };
   const undo = () => restore(history.undo(mapRef.current));
   const redo = () => restore(history.redo(mapRef.current));
+
+  const clearSelection = () => {
+    setSurface(null);
+    setActiveSector(null);
+    setSelection([]);
+    setScenePicked([]);
+  };
 
   const selectedThingIds = selection
     .filter((key) => key.startsWith(thingKeyPrefix))
@@ -1068,12 +1095,7 @@ export function EditorScreen({
   };
   useShortcut(
     shortcutKeys.clearSelection,
-    () => {
-      setSurface(null);
-      setActiveSector(null);
-      setSelection([]);
-      setScenePicked([]);
-    },
+    clearSelection,
     shortcut("clearSelection", modeKeys),
   );
   useShortcut(
@@ -1979,9 +2001,18 @@ export function EditorScreen({
   const lineCount = wallOwners(map).size;
 
   const showMapCheck = () => {
-    setIsMapCheckOpen(true);
-    mapCheck.current?.scrollIntoView({ block: "nearest" });
-    mapCheck.current?.focus();
+    clearSelection();
+    setSectionOpen("map check", true);
+    requestAnimationFrame(() => {
+      const trigger = mapCheck.current?.querySelector("button");
+      trigger?.scrollIntoView({ block: "nearest" });
+      trigger?.focus();
+    });
+  };
+
+  const selectRoom = (id: string) => {
+    chooseMode("sectors");
+    selectTarget({ kind: "room", sector: id, point: null });
   };
 
   const updateViewStatus = (status: MapViewStatus) => {
@@ -2229,6 +2260,47 @@ export function EditorScreen({
         }
       : undefined,
   });
+
+  const hasSelection =
+    Boolean(selectedSwitch || thing || line) ||
+    selectedThings.length > 0 ||
+    selectedWalls.length > 1 ||
+    selectedRooms.length > 1 ||
+    pickedSurfaces.length > 1 ||
+    Boolean(surfaceInfo && !surfaceInfo.thing) ||
+    Boolean(sector && !placingThings);
+  const isHome = !hasSelection && tool !== "thing";
+  const hasCheckError = issues.length > 0;
+  const mapCheckSection = (
+    <MapCheckSection
+      checks={checkRows}
+      summary={isChecking && checks.length === 0 ? "Checking" : checkSummary}
+      isChecking={isChecking}
+      canFix={checkedMap === map}
+      sectionRef={mapCheck}
+      onFix={(fixed) => commit(fixed)}
+      onShow={showIssue}
+    />
+  );
+  const problemScope: ProblemScope | null = selectedSwitch
+    ? { kind: "targets", ids: [selectedSwitch.id] }
+    : selectedThings.length > 0
+      ? { kind: "targets", ids: selectedThings.map((item) => item.id) }
+      : line
+        ? { kind: "targets", ids: [line.wall] }
+        : selectedWalls.length > 1
+          ? { kind: "targets", ids: selectedWalls }
+          : selectedRooms.length > 1
+            ? { kind: "rooms", ids: selectedRooms.map((room) => room.id) }
+            : sector && !placingThings && !surfaceInfo
+              ? { kind: "rooms", ids: [sector.id] }
+              : null;
+  const partOf =
+    line && !selectedSwitch
+      ? { label: "Part of", room: line.sector }
+      : thing && selectedThings.length === 1 && thingRoom
+        ? { label: "In", room: thingRoom }
+        : null;
 
   const play = () => {
     if (canPlay) {
@@ -3313,481 +3385,481 @@ export function EditorScreen({
             }}
           >
             <MapFocusContext value={returnFocus}>
-              {checks.length === 0 ? null : (
-                <details
-                  ref={mapCheck}
-                  className="inspector-section map-check"
-                  aria-label="Map check"
-                  tabIndex={-1}
-                  open={isMapCheckOpen}
-                  onToggle={(event) =>
-                    setIsMapCheckOpen(event.currentTarget.open)
-                  }
-                >
-                  <summary>
-                    <h2>
-                      Map check
-                      <span>{checkSummary}</span>
-                    </h2>
-                  </summary>
-                  <ul>
-                    {shownChecks.map(({ issue, fixed }) => {
-                      const { title, detail } = issueText(issue);
-                      const target = issue.target
-                        ? targetForIssue(map, issue.target)
-                        : null;
-                      const Icon =
-                        issue.severity === "error" ? CircleX : TriangleAlert;
-                      return (
-                        <li key={issue.id} className="check-issue">
-                          <Icon
-                            size={14}
-                            className={
-                              issue.severity === "error"
-                                ? "text-destructive"
-                                : "text-warning"
-                            }
-                            aria-hidden="true"
-                          />
-                          <span className="sr-only">
-                            {issue.severity === "error"
-                              ? "Error: "
-                              : "Warning: "}
-                          </span>
-                          <div className="min-w-0">
-                            <div>{title}</div>
-                            {detail ? (
-                              <div className="font-mono text-xs wrap-break-word text-muted-foreground">
-                                {detail}
-                              </div>
-                            ) : null}
-                          </div>
-                          {fixed ? (
-                            <button
-                              type="button"
-                              className="border-0 bg-transparent p-0 text-primary"
-                              aria-label={`${issue.fixLabel ?? "Fix"}: ${title}`}
-                              disabled={checkedMap !== map}
-                              onClick={() => commit(fixed)}
-                            >
-                              {issue.fixLabel ?? "Fix"}
-                            </button>
-                          ) : target || issue.view ? (
-                            <button
-                              type="button"
-                              className="border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
-                              aria-label={`Show: ${title}`}
-                              onClick={() => showIssue(issue)}
-                            >
-                              Show
-                            </button>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </details>
-              )}
-              <header className="selection-header">
-                <div className="min-w-0 flex-1">
-                  {roomSelected && sector ? (
-                    <Input
-                      aria-label="Room name"
-                      variant="ghost"
-                      className="-mx-1.5 -mt-0.5 text-[18px] font-semibold"
-                      maxLength={80}
-                      value={sector.name}
-                      onValueChange={(name) =>
+              {isHome ? (
+                <>
+                  {hasCheckError ? mapCheckSection : null}
+                  <MapHeader
+                    name={mapName}
+                    map={map}
+                    onRename={onMapSettings}
+                    onShare={onShare}
+                    onPublish={onPublish}
+                  />
+                  {onlineNotice ? (
+                    <p className="agent-log" role="status">
+                      {onlineNotice}
+                    </p>
+                  ) : null}
+                  {notice ? (
+                    <p className="agent-log" role="status">
+                      {notice}
+                    </p>
+                  ) : null}
+                  {fileError ? (
+                    <section className="inspector-section issues" role="alert">
+                      <h2>Map problem</h2>
+                      <p>{fileError}</p>
+                    </section>
+                  ) : null}
+
+                  {hasCheckError ? null : mapCheckSection}
+                  <NewMapPanel
+                    map={map}
+                    corners={draftCorners}
+                    drawing={tool === "draw"}
+                  />
+                  <MapSettingsSection
+                    settings={{ slot, par, sky, music, description, intertext }}
+                    slots={freeSlots(
+                      episode.maps.filter(
+                        (entry) => entry.id !== episode.currentId,
+                      ),
+                      slot,
+                      iwadGame,
+                    )}
+                    game={iwadGame}
+                    complevel={map.complevel ?? "vanilla"}
+                    onChange={onSettingsChange}
+                    onComplevelChange={(level) =>
+                      commit(withComplevel(map, level))
+                    }
+                  />
+                  <SkillBalanceSection map={map} custom={customThings} />
+                  <PlaytestPanel
+                    saved={playtest}
+                    notes={map.notes ?? noNotes}
+                    shown={showTrail}
+                    par={par}
+                    onShownChange={setShowTrail}
+                    onParChange={(next) => void onSettingsChange({ par: next })}
+                    onClear={() => {
+                      setPlaytest(null);
+                      void clearPlaytest(mapId).catch(() => undefined);
+                    }}
+                    onShowNote={(note) =>
+                      showTarget({ kind: "empty", point: note })
+                    }
+                    onDeleteNote={(note) => commit(removeNote(map, note.id))}
+                  />
+                </>
+              ) : (
+                <>
+                  <div className="panel-top-row">
+                    <button
+                      type="button"
+                      className="panel-back"
+                      aria-label={`Back to ${mapName}`}
+                      onClick={() => {
+                        clearSelection();
+                        if (tool === "thing") setTool("select");
+                        returnFocus();
+                      }}
+                    >
+                      <ChevronLeft size={14} aria-hidden="true" />
+                      <span className="truncate">{mapName}</span>
+                    </button>
+                    {checks.length > 0 ? (
+                      <button
+                        type="button"
+                        className="check-pill"
+                        data-error={issues.length > 0 ? "" : undefined}
+                        aria-label={`Map check: ${checkSummary}`}
+                        onClick={showMapCheck}
+                      >
+                        {issues.length > 0 ? (
+                          <CircleX size={12} aria-hidden="true" />
+                        ) : (
+                          <TriangleAlert size={12} aria-hidden="true" />
+                        )}
+                        {checkSummary}
+                      </button>
+                    ) : null}
+                  </div>
+                  <header className="selection-header">
+                    <div className="min-w-0 flex-1">
+                      {roomSelected && sector ? (
+                        <Input
+                          aria-label="Room name"
+                          variant="ghost"
+                          className="-mx-1.5 -mt-0.5 text-[18px] font-semibold"
+                          maxLength={80}
+                          value={sector.name}
+                          onValueChange={(name) =>
+                            commit(
+                              updateSector(map, sector.id, { name }),
+                              `sector:${sector.id}`,
+                            )
+                          }
+                        />
+                      ) : (
+                        <h2>{selectionTitle}</h2>
+                      )}
+                      <p>{selectionMeta}</p>
+                      {selectedRooms.length > 1 ? (
+                        <ul
+                          aria-label="Selected rooms"
+                          className="m-0 mt-2 flex list-none flex-wrap gap-1.5 p-0"
+                        >
+                          {selectedRooms.map((room) => (
+                            <li key={room.id}>
+                              <button
+                                type="button"
+                                className="room-chip"
+                                aria-label={`Select only ${room.name}`}
+                                onClick={() => selectRoom(room.id)}
+                              >
+                                {room.name}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <SelectionProblems
+                        map={map}
+                        scope={problemScope}
+                        issues={checks}
+                        checks={checkRows}
+                        canFix={checkedMap === map}
+                        onFix={(fixed) => commit(fixed)}
+                        onShow={showIssue}
+                      />
+                    </div>
+                    {sector ? (
+                      <Menu onAction={(action) => runQuickBuild(action)}>
+                        <MenuTrigger
+                          className={buttonVariants({
+                            variant: "ghost",
+                            size: "icon",
+                            className: "shrink-0",
+                          })}
+                          aria-label={`Quick build around ${sector.name}`}
+                          title="Quick build"
+                        >
+                          <Ellipsis size={16} aria-hidden="true" />
+                        </MenuTrigger>
+                        <MenuContent align="end">
+                          {roomSides.map((side) => (
+                            <MenuItem key={side} value={side}>
+                              Add a room to the {side}
+                            </MenuItem>
+                          ))}
+                          <MenuSeparator />
+                          <MenuItem value="imp">Add an imp</MenuItem>
+                          <MenuItem value="door">Make a door</MenuItem>
+                        </MenuContent>
+                      </Menu>
+                    ) : null}
+                  </header>
+                  {onlineNotice ? (
+                    <p className="agent-log" role="status">
+                      {onlineNotice}
+                    </p>
+                  ) : null}
+                  {notice ? (
+                    <p className="agent-log" role="status">
+                      {notice}
+                    </p>
+                  ) : null}
+                  {fileError ? (
+                    <section className="inspector-section issues" role="alert">
+                      <h2>Map problem</h2>
+                      <p>{fileError}</p>
+                    </section>
+                  ) : null}
+
+                  {pickedSurfaces.length > 1 ? (
+                    <GradientPanel
+                      key={pickedKeys.join()}
+                      count={pickedSurfaces.length}
+                      heights={gradientEnds(map, pickedKeys, "height")}
+                      lights={gradientEnds(map, pickedKeys, "light")}
+                      onApply={(what, from, to) => {
+                        const next = gradient(map, pickedKeys, what, from, to);
+                        if (next !== map) commit(next);
+                      }}
+                    />
+                  ) : null}
+
+                  {surface && surfaceInfo && !surfaceInfo.thing && !selectedWall ? (
+                    <section
+                      className="inspector-section"
+                      aria-label="Selected surface"
+                    >
+                      <h2>Surface</h2>
+                      <SurfacePanel
+                        key={surface}
+                        info={surfaceInfo}
+                        assets={assets}
+                        onPaint={(texture, wholeRoom) =>
+                          commit(paintSurface(map, surface, texture, wholeRoom))
+                        }
+                      />
+                    </section>
+                  ) : null}
+
+                  {selectedWalls.length > 1 ? (
+                    <LinesInspector
+                      map={map}
+                      walls={selectedWalls}
+                      assets={assets}
+                      onPaint={(texture) =>
+                        commit(paintWalls(map, selectedWalls, texture))
+                      }
+                      onOffset={(key, value, shift) =>
                         commit(
-                          updateSector(map, sector.id, { name }),
+                          updateWallSides(map, selectedWalls, (side) => ({
+                            [key]:
+                              (shift ? (side[key] ?? 0) + value : value) ||
+                              undefined,
+                          })),
+                          `lines:${selectedWalls.join()}`,
+                        )
+                      }
+                      onFlag={(flag, on) =>
+                        commit(
+                          updateWalls(map, selectedWalls, {
+                            [flag]: on || undefined,
+                          }),
+                        )
+                      }
+                      onAction={(kind) =>
+                        commit(setWallsAction(map, selectedWalls, kind))
+                      }
+                      onTag={(tag) =>
+                        commit(
+                          setWallsTag(map, selectedWalls, tag),
+                          `lines:${selectedWalls.join()}`,
+                        )
+                      }
+                      onTargetChange={(target) =>
+                        commit(setLinesTarget(map, selectedWalls, target))
+                      }
+                      onFrontChange={(front) =>
+                        commit(updateWalls(map, selectedWalls, { front }))
+                      }
+                    />
+                  ) : line && selectedWall ? (
+                    <LineInspector
+                      key={`${line.wall}:${line.sector.id}`}
+                      map={map}
+                      wall={line.wall}
+                      sector={line.sector.id}
+                      assets={assets}
+                      onAddSwitch={
+                        freeWall
+                          ? () => {
+                              const a = map.vertices[freeWall.from];
+                              const b = map.vertices[freeWall.to];
+                              const added = addSwitch(
+                                map,
+                                freeWall,
+                                { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+                                null,
+                                grid,
+                              );
+                              commit(added.map);
+                              setSurface(null);
+                              setSelection([`${switchKeyPrefix}${added.id}`]);
+                            }
+                          : undefined
+                      }
+                      onSelectSide={(side) =>
+                        selectSurface(surfaceKey({ ...selectedWall, sector: side }))
+                      }
+                      onPaint={(part, texture, wholeRoom) =>
+                        commit(
+                          paintSurface(
+                            map,
+                            surfaceKey({ ...selectedWall, part }),
+                            texture,
+                            wholeRoom,
+                          ),
+                        )
+                      }
+                      onLineChange={(patch) => {
+                        const next = updateLine(map, line.wall, patch);
+                        commit(
+                          getIsTeleport(line.settings.action?.kind)
+                            ? next
+                            : landTeleport(next, line.wall),
+                          `line:${line.wall}`,
+                        );
+                      }}
+                      onSideChange={(patch) =>
+                        commit(
+                          updateLineSide(map, line.wall, line.sector.id, patch),
+                          `line:${line.wall}:${line.sector.id}`,
+                        )
+                      }
+                      onTargetChange={(target) =>
+                        commit(setLineTarget(map, line.wall, target))
+                      }
+                      onAlign={
+                        alignedMap === map ? undefined : () => commit(alignedMap)
+                      }
+                    />
+                  ) : !selectedSwitch && thing ? (
+                    <ThingInspector
+                      map={map}
+                      things={selectedThings}
+                      custom={customThings}
+                      grid={grid}
+                      onChange={(patch) =>
+                        commit(
+                          updateThings(
+                            map,
+                            selectedThings.map((item) => item.id),
+                            patch,
+                          ),
+                          `thing:${selectedThings.map((item) => item.id).join()}`,
+                        )
+                      }
+                    />
+                  ) : selectedRooms.length > 1 &&
+                    !selectedSwitch &&
+                    !thing &&
+                    !placingThings ? (
+                    <RoomsInspector
+                      map={map}
+                      rooms={selectedRooms}
+                      assets={assets}
+                      onChange={(patch) =>
+                        commit(
+                          selectedRooms.reduce((next, room) => {
+                            if (patch.wallTexture) {
+                              return setRoomWalls(next, room.id, patch.wallTexture);
+                            }
+                            // A door has no ceiling height of its own.
+                            return updateSector(
+                              next,
+                              room.id,
+                              room.door && "ceiling" in patch ? {} : patch,
+                            );
+                          }, map),
+                          `rooms:${selectedRooms.map((room) => room.id).join()}`,
+                        )
+                      }
+                      onDoor={(change) =>
+                        commit(
+                          selectedRooms.reduce((next, room) => {
+                            if (change === true) {
+                              return room.door
+                                ? next
+                                : setRoomDoor(next, room.id, defaultDoor);
+                            }
+                            if (change === false) {
+                              return setRoomDoor(next, room.id, undefined);
+                            }
+                            if (!room.door) return next;
+                            const opened = setRoomDoor(next, room.id, {
+                              ...room.door,
+                              ...change,
+                            });
+                            return change.texture
+                              ? setDoorTexture(opened, room.id, change.texture)
+                              : opened;
+                          }, map),
+                          `rooms:${selectedRooms.map((room) => room.id).join()}`,
+                        )
+                      }
+                      onShift={(key, delta) => {
+                        const next = shiftRooms(
+                          map,
+                          selectedRooms.map((room) => room.id),
+                          key,
+                          delta,
+                        );
+                        if (next !== map) {
+                          commit(
+                            next,
+                            `rooms:${selectedRooms.map((room) => room.id).join()}`,
+                          );
+                        }
+                      }}
+                    />
+                  ) : sector && !selectedSwitch && !thing && !placingThings ? (
+                    <SectorInspector
+                      key={sector.id}
+                      map={map}
+                      sector={sector}
+                      assets={assets}
+                      onChange={(patch) =>
+                        commit(
+                          "door" in patch
+                            ? patch.door &&
+                              patch.door.texture !== sector.door?.texture
+                              ? setDoorTexture(
+                                  setRoomDoor(map, sector.id, patch.door),
+                                  sector.id,
+                                  patch.door.texture,
+                                )
+                              : setRoomDoor(map, sector.id, patch.door)
+                            : patch.wallTexture
+                              ? setRoomWalls(map, sector.id, patch.wallTexture)
+                              : updateSector(map, sector.id, patch),
                           `sector:${sector.id}`,
                         )
                       }
                     />
                   ) : (
-                    <h2>{selectionTitle}</h2>
-                  )}
-                  <p>{selectionMeta}</p>
-                </div>
-                {sector ? (
-                  <Menu onAction={(action) => runQuickBuild(action)}>
-                    <MenuTrigger
-                      className={buttonVariants({
-                        variant: "ghost",
-                        size: "icon",
-                        className: "shrink-0",
-                      })}
-                      aria-label={`Quick build around ${sector.name}`}
-                      title="Quick build"
-                    >
-                      <Ellipsis size={16} aria-hidden="true" />
-                    </MenuTrigger>
-                    <MenuContent align="end">
-                      {roomSides.map((side) => (
-                        <MenuItem key={side} value={side}>
-                          Add a room to the {side}
-                        </MenuItem>
-                      ))}
-                      <MenuSeparator />
-                      <MenuItem value="imp">Add an imp</MenuItem>
-                      <MenuItem value="door">Make a door</MenuItem>
-                    </MenuContent>
-                  </Menu>
-                ) : null}
-              </header>
-              {onlineNotice ? (
-                <p className="agent-log" role="status">
-                  {onlineNotice}
-                </p>
-              ) : null}
-              {notice ? (
-                <p className="agent-log" role="status">
-                  {notice}
-                </p>
-              ) : null}
-              {fileError ? (
-                <section className="inspector-section issues" role="alert">
-                  <h2>Map problem</h2>
-                  <p>{fileError}</p>
-                </section>
-              ) : null}
-
-              {pickedSurfaces.length > 1 ? (
-                <GradientPanel
-                  key={pickedKeys.join()}
-                  count={pickedSurfaces.length}
-                  heights={gradientEnds(map, pickedKeys, "height")}
-                  lights={gradientEnds(map, pickedKeys, "light")}
-                  onApply={(what, from, to) => {
-                    const next = gradient(map, pickedKeys, what, from, to);
-                    if (next !== map) commit(next);
-                  }}
-                />
-              ) : null}
-
-              {surface && surfaceInfo && !surfaceInfo.thing && !selectedWall ? (
-                <section
-                  className="inspector-section"
-                  aria-label="Selected surface"
-                >
-                  <h2>Surface</h2>
-                  <SurfacePanel
-                    key={surface}
-                    info={surfaceInfo}
-                    assets={assets}
-                    onPaint={(texture, wholeRoom) =>
-                      commit(paintSurface(map, surface, texture, wholeRoom))
-                    }
-                  />
-                </section>
-              ) : null}
-
-              {selectedWalls.length > 1 ? (
-                <LinesInspector
-                  map={map}
-                  walls={selectedWalls}
-                  assets={assets}
-                  onPaint={(texture) =>
-                    commit(paintWalls(map, selectedWalls, texture))
-                  }
-                  onOffset={(key, value, shift) =>
-                    commit(
-                      updateWallSides(map, selectedWalls, (side) => ({
-                        [key]:
-                          (shift ? (side[key] ?? 0) + value : value) ||
-                          undefined,
-                      })),
-                      `lines:${selectedWalls.join()}`,
-                    )
-                  }
-                  onFlag={(flag, on) =>
-                    commit(
-                      updateWalls(map, selectedWalls, {
-                        [flag]: on || undefined,
-                      }),
-                    )
-                  }
-                  onAction={(kind) =>
-                    commit(setWallsAction(map, selectedWalls, kind))
-                  }
-                  onTag={(tag) =>
-                    commit(
-                      setWallsTag(map, selectedWalls, tag),
-                      `lines:${selectedWalls.join()}`,
-                    )
-                  }
-                  onTargetChange={(target) =>
-                    commit(setLinesTarget(map, selectedWalls, target))
-                  }
-                  onFrontChange={(front) =>
-                    commit(updateWalls(map, selectedWalls, { front }))
-                  }
-                />
-              ) : line && selectedWall ? (
-                <LineInspector
-                  key={`${line.wall}:${line.sector.id}`}
-                  map={map}
-                  wall={line.wall}
-                  sector={line.sector.id}
-                  assets={assets}
-                  onAddSwitch={
-                    freeWall
-                      ? () => {
-                          const a = map.vertices[freeWall.from];
-                          const b = map.vertices[freeWall.to];
-                          const added = addSwitch(
-                            map,
-                            freeWall,
-                            { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-                            null,
-                            grid,
-                          );
-                          commit(added.map);
-                          setSurface(null);
-                          setSelection([`${switchKeyPrefix}${added.id}`]);
-                        }
-                      : undefined
-                  }
-                  onSelectSide={(side) =>
-                    selectSurface(surfaceKey({ ...selectedWall, sector: side }))
-                  }
-                  onPaint={(part, texture, wholeRoom) =>
-                    commit(
-                      paintSurface(
-                        map,
-                        surfaceKey({ ...selectedWall, part }),
-                        texture,
-                        wholeRoom,
-                      ),
-                    )
-                  }
-                  onLineChange={(patch) => {
-                    const next = updateLine(map, line.wall, patch);
-                    commit(
-                      getIsTeleport(line.settings.action?.kind)
-                        ? next
-                        : landTeleport(next, line.wall),
-                      `line:${line.wall}`,
-                    );
-                  }}
-                  onSideChange={(patch) =>
-                    commit(
-                      updateLineSide(map, line.wall, line.sector.id, patch),
-                      `line:${line.wall}:${line.sector.id}`,
-                    )
-                  }
-                  onTargetChange={(target) =>
-                    commit(setLineTarget(map, line.wall, target))
-                  }
-                  onAlign={
-                    alignedMap === map ? undefined : () => commit(alignedMap)
-                  }
-                />
-              ) : !selectedSwitch && thing ? (
-                <ThingInspector
-                  map={map}
-                  things={selectedThings}
-                  custom={customThings}
-                  grid={grid}
-                  onChange={(patch) =>
-                    commit(
-                      updateThings(
-                        map,
-                        selectedThings.map((item) => item.id),
-                        patch,
-                      ),
-                      `thing:${selectedThings.map((item) => item.id).join()}`,
-                    )
-                  }
-                />
-              ) : selectedRooms.length > 1 &&
-                !selectedSwitch &&
-                !thing &&
-                !placingThings ? (
-                <RoomsInspector
-                  map={map}
-                  rooms={selectedRooms}
-                  assets={assets}
-                  onChange={(patch) =>
-                    commit(
-                      selectedRooms.reduce((next, room) => {
-                        if (patch.wallTexture) {
-                          return setRoomWalls(next, room.id, patch.wallTexture);
-                        }
-                        // A door has no ceiling height of its own.
-                        return updateSector(
-                          next,
-                          room.id,
-                          room.door && "ceiling" in patch ? {} : patch,
-                        );
-                      }, map),
-                      `rooms:${selectedRooms.map((room) => room.id).join()}`,
-                    )
-                  }
-                  onDoor={(change) =>
-                    commit(
-                      selectedRooms.reduce((next, room) => {
-                        if (change === true) {
-                          return room.door
-                            ? next
-                            : setRoomDoor(next, room.id, defaultDoor);
-                        }
-                        if (change === false) {
-                          return setRoomDoor(next, room.id, undefined);
-                        }
-                        if (!room.door) return next;
-                        const opened = setRoomDoor(next, room.id, {
-                          ...room.door,
-                          ...change,
-                        });
-                        return change.texture
-                          ? setDoorTexture(opened, room.id, change.texture)
-                          : opened;
-                      }, map),
-                      `rooms:${selectedRooms.map((room) => room.id).join()}`,
-                    )
-                  }
-                  onShift={(key, delta) => {
-                    const next = shiftRooms(
-                      map,
-                      selectedRooms.map((room) => room.id),
-                      key,
-                      delta,
-                    );
-                    if (next !== map) {
-                      commit(
-                        next,
-                        `rooms:${selectedRooms.map((room) => room.id).join()}`,
-                      );
-                    }
-                  }}
-                />
-              ) : sector && !selectedSwitch && !thing && !placingThings ? (
-                <SectorInspector
-                  key={sector.id}
-                  map={map}
-                  sector={sector}
-                  assets={assets}
-                  onChange={(patch) =>
-                    commit(
-                      "door" in patch
-                        ? patch.door &&
-                          patch.door.texture !== sector.door?.texture
-                          ? setDoorTexture(
-                              setRoomDoor(map, sector.id, patch.door),
-                              sector.id,
-                              patch.door.texture,
-                            )
-                          : setRoomDoor(map, sector.id, patch.door)
-                        : patch.wallTexture
-                          ? setRoomWalls(map, sector.id, patch.wallTexture)
-                          : updateSector(map, sector.id, patch),
-                      `sector:${sector.id}`,
-                    )
-                  }
-                />
-              ) : (
-                <section className="inspector-section">
-                  <h2>{selectedSwitch ? "Switch" : "Inspector"}</h2>
-                  {selectedSwitch ? (
-                    <SwitchInspector
-                      key={selectedSwitch.id}
-                      item={selectedSwitch}
-                      doors={doors}
-                      assets={assets}
-                      light={
-                        map.sectors.find(
-                          (item) => item.id === selectedSwitch.sector,
-                        )?.light ?? 255
-                      }
-                      onChange={(patch) =>
-                        commit(updateSwitch(map, selectedSwitch.id, patch))
-                      }
-                    />
-                  ) : (
-                    <p className="text-muted-foreground">
-                      {placingThings
-                        ? "Pick a thing from the Things list, then click a floor to place it."
-                        : "Click a room or thing on the map."}
-                    </p>
-                  )}
-                </section>
-              )}
-
-              <NewMapPanel
-                map={map}
-                corners={draftCorners}
-                drawing={tool === "draw"}
-              />
-
-              {playtest ? (
-                <PlaytestPanel
-                  saved={playtest}
-                  shown={showTrail}
-                  par={par}
-                  onShownChange={setShowTrail}
-                  onParChange={onParChange}
-                  onClear={() => {
-                    setPlaytest(null);
-                    void clearPlaytest(mapId).catch(() => undefined);
-                  }}
-                />
-              ) : null}
-
-              {map.notes?.length ? (
-                <section
-                  className="inspector-section"
-                  aria-label="Playtest notes"
-                >
-                  <h2>
-                    Playtest notes
-                    <span>{map.notes.length}</span>
-                  </h2>
-                  <ul className="m-0 grid list-none gap-2 p-0">
-                    {map.notes.map((note) => (
-                      <li
-                        key={note.id}
-                        className="grid grid-cols-[14px_minmax(0,1fr)_auto_auto] gap-2"
-                      >
-                        <StickyNote
-                          size={14}
-                          className="mt-0.5 text-map-note"
-                          aria-hidden="true"
-                        />
-                        <span className="min-w-0 wrap-break-word">
-                          {note.text}
-                          {note.tic === undefined ? null : (
-                            <span
-                              className="ml-1.5 font-mono text-xs text-muted-foreground"
-                              title="How far into the playtest it was left"
-                            >
-                              {formatTics(note.tic)}
-                            </span>
-                          )}
-                        </span>
-                        <button
-                          type="button"
-                          className="self-start border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
-                          aria-label={`Show note: ${note.text}`}
-                          onClick={() =>
-                            showTarget({ kind: "empty", point: note })
+                    <section className="inspector-section">
+                      <h2>{selectedSwitch ? "Switch" : "Inspector"}</h2>
+                      {selectedSwitch ? (
+                        <SwitchInspector
+                          key={selectedSwitch.id}
+                          item={selectedSwitch}
+                          doors={doors}
+                          assets={assets}
+                          light={
+                            map.sectors.find(
+                              (item) => item.id === selectedSwitch.sector,
+                            )?.light ?? 255
                           }
-                        >
-                          Show
-                        </button>
-                        <button
-                          type="button"
-                          className="self-start border-0 bg-transparent p-0 text-muted-foreground hover:text-destructive"
-                          aria-label={`Delete note: ${note.text}`}
-                          onClick={() => commit(removeNote(map, note.id))}
-                        >
-                          Delete
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
+                          onChange={(patch) =>
+                            commit(updateSwitch(map, selectedSwitch.id, patch))
+                          }
+                        />
+                      ) : (
+                        <p className="text-muted-foreground">
+                          {placingThings
+                            ? "Pick a thing from the Things list, then click a floor to place it."
+                            : "Click a room or thing on the map."}
+                        </p>
+                      )}
+                    </section>
+                  )}
+
+                  {partOf ? (
+                    <p className="part-of">
+                      <span className="min-w-0 truncate">
+                        {partOf.label} {partOf.room.name}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Select room ${partOf.room.name}`}
+                        onClick={() => selectRoom(partOf.room.id)}
+                      >
+                        Select room
+                      </button>
+                    </p>
+                  ) : null}
+                  <NewMapPanel
+                    map={map}
+                    corners={draftCorners}
+                    drawing={tool === "draw"}
+                  />
+                </>
+              )}
             </MapFocusContext>
           </aside>
         </main>

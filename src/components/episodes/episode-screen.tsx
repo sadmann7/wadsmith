@@ -3,6 +3,7 @@
 import { diffMaps, getIsEmptyPatch, type MapPatch } from "@rooms/map-patch";
 import * as React from "react";
 
+import type { MapSettings } from "@/components/editor/map-home";
 import type { Level } from "@/components/play/play-panel";
 import type { HostedGame } from "@/components/play/play-together";
 import type { GameFiles, Skill } from "@/lib/engine/runtime";
@@ -189,6 +190,7 @@ interface SessionDetails {
   music?: string;
   sky?: string;
   intertext?: string;
+  description: string;
 }
 type SaveStatus = "saving" | "saved" | "failed";
 type HomeView = "episodes" | "featured";
@@ -1317,13 +1319,26 @@ export function EpisodeScreen() {
     else setMessage(saveFailure);
   };
 
-  const setPar = async (id: string, par: number) => {
-    const saved = await store
-      .updateMap(id, (entry) => ({ ...entry, par, editedAt: Date.now() }))
-      .catch(() => null);
-    if (!saved) return;
-    announce(id);
-    if (sessionRef.current?.id === id) setDetails(detailsOf(saved));
+  // The editor's map panel changes one setting at a time, and an unset sky,
+  // music or text comes off the entry.
+  const updateSettings = async (id: string, patch: Partial<MapSettings>) => {
+    try {
+      const saved = await store.updateMap(id, (entry) => {
+        const next: EpisodeMap = { ...entry, ...patch, editedAt: Date.now() };
+        for (const key of ["music", "sky", "intertext"] as const) {
+          if (key in patch && !patch[key]) delete next[key];
+        }
+        return {
+          ...next,
+          ...(entry.cloud && { cloud: { ...entry.cloud, pending: true } }),
+        };
+      });
+      if (!saved) return "This map no longer exists.";
+      await settled(saved);
+      return null;
+    } catch (error) {
+      return problemOf(error, patch.slot ?? "That slot");
+    }
   };
 
   const adoptIwad = async (file: File) => {
@@ -1717,6 +1732,7 @@ export function EpisodeScreen() {
           music={details.music}
           sky={details.sky}
           intertext={details.intertext}
+          description={details.description}
           saveStatus={store.durable ? saveStatus : "session"}
           onSave={onSave}
           watchExternal={watchExternal}
@@ -1738,7 +1754,7 @@ export function EpisodeScreen() {
           onPublish={
             publishBase ? () => setPublishing({ kind: "map" }) : undefined
           }
-          onParChange={(par) => void setPar(session.id, par)}
+          onSettingsChange={(patch) => updateSettings(session.id, patch)}
           playing={mapPlaying}
           onPlayingChange={(next, hosted) => {
             setMapPlaying(next);
@@ -2237,6 +2253,7 @@ function detailsOf(entry: EpisodeMap): SessionDetails {
     music: entry.music,
     sky: entry.sky,
     intertext: entry.intertext,
+    description: entry.description,
   };
 }
 
