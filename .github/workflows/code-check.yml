@@ -72,7 +72,6 @@ jobs:
     env:
       VERCEL_ORG_ID: team_AHDLC7i2CKyIJ7JNVzB8SA1C
       VERCEL_PROJECT_ID: prj_CALAZ9FWc3YgKfF41CathGDsGluz
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       TARGET: ${{ github.event_name == 'push' && 'production' || 'preview' }}
       PROD_FLAG: ${{ github.event_name == 'push' && '--prod' || '' }}
     steps:
@@ -85,14 +84,20 @@ jobs:
       - name: Leave the raw Freedoom out of the upload
         run: rm public/engine/freedoom2.wad
 
-      # Vercel can't build the engine, so it gets a build made here.
+      - name: Pull project settings
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: pnpm dlx vercel@65.12.1 pull --yes --environment=$TARGET
+
+      # Vercel can't build the engine, so it gets a build made here, without
+      # the token, since the build runs every dependency's scripts.
       - name: Build
-        run: |
-          pnpm dlx vercel@65.12.1 pull --yes --environment=$TARGET
-          pnpm dlx vercel@65.12.1 build $PROD_FLAG
+        run: pnpm dlx vercel@65.12.1 build $PROD_FLAG
 
       - name: Deploy
         id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           pnpm dlx vercel@65.12.1 deploy --prebuilt $PROD_FLAG --archive=tgz | tee deploy.log
           echo "url=$(tail -n 1 deploy.log)" >> "$GITHUB_OUTPUT"
@@ -108,7 +113,6 @@ jobs:
       cancel-in-progress: false
     env:
       CLOUDFLARE_ACCOUNT_ID: 19494c01eaa3d7fbdf43044ca4212a75
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       WRANGLER_SEND_METRICS: false
     steps:
       - name: Checkout repo
@@ -118,6 +122,8 @@ jobs:
       - uses: ./.github/setup
 
       - name: Deploy the room server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if git diff --quiet HEAD^ HEAD -- rooms; then
             echo "rooms/ is unchanged."
