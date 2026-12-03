@@ -1,25 +1,6 @@
 import { ariaKeyshortcuts } from "@ui-sdk/core";
 import {
-  Menu,
-  MenuCheckboxItem,
-  MenuContent,
-  type MenuController,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuItemIcon,
-  MenuItemIndicator,
-  type MenuProps,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-} from "@ui-sdk/react/menu";
-import {
   Box,
-  Check,
   ClipboardPaste,
   Compass,
   Copy,
@@ -57,7 +38,24 @@ import type { Transform } from "@/lib/map/fragment";
 import type { TextureKind } from "@/lib/map/texture-tools";
 import type { GameMap, Point, Thing, ThingKind } from "@/lib/map/types";
 
-import { MenuShortcut } from "@/components/ui/menu";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  type MenuController,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuItemIcon,
+  type MenuProps,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuShortcut,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from "@/components/ui/menu";
 import {
   getCanStand,
   type MapTarget,
@@ -201,7 +199,7 @@ interface MapContextMenuProps {
 
 type BodyProps = Omit<MapContextMenuProps, "controller" | "onOpenChange">;
 
-const contentClass = "z-30 w-54";
+const contentClass = "z-30 w-max min-w-54 max-w-80";
 const itemClass = "data-[popup-open]:bg-muted";
 const iconClass = "flex w-3.5 shrink-0 justify-center text-muted-foreground";
 
@@ -396,7 +394,7 @@ interface HeadingProps {
 
 function Heading({ children }: HeadingProps) {
   return (
-    <div className="truncate px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
+    <div className="truncate ps-[calc(var(--ui-spacing)*2+var(--menu-gutter,0px))] pe-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
       {children}
     </div>
   );
@@ -418,10 +416,7 @@ function SubMenu({ icon: Icon, label, disabled, children }: SubMenuProps) {
         </MenuItemIcon>
         {label}
       </MenuSubTrigger>
-      <MenuSubContent
-        className={`${contentClass} w-max max-w-72 min-w-44`}
-        sideOffset={4}
-      >
+      <MenuSubContent className="z-30 w-max max-w-72 min-w-44" sideOffset={4}>
         {children}
       </MenuSubContent>
     </MenuSub>
@@ -460,9 +455,6 @@ function Choices({ value, items, onChange }: ChoicesProps) {
             </MenuItemIcon>
           ) : null}
           {item.label}
-          <MenuItemIndicator>
-            <Check size={14} />
-          </MenuItemIndicator>
         </MenuRadioItem>
       ))}
     </MenuRadioGroup>
@@ -1287,9 +1279,6 @@ function CheckItem({
         <Icon size={14} />
       </MenuItemIcon>
       {children}
-      <MenuItemIndicator>
-        <Check size={14} />
-      </MenuItemIndicator>
     </MenuCheckboxItem>
   );
 }
