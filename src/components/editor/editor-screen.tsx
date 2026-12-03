@@ -15,6 +15,7 @@ import {
   CircleX,
   Ellipsis,
   Loader,
+  PanelRight,
   Play,
   Redo2,
   ScanEye,
@@ -41,6 +42,7 @@ import { type HostedGame, PlayTogether } from "@/components/play/play-together";
 import { ThemeSubmenu } from "@/components/theme-menu";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KbdText } from "@/components/ui/kbd";
 import {
   createMenuController,
   Menu,
@@ -63,6 +65,12 @@ import {
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
 import { Toggle, toggleVariants } from "@/components/ui/toggle";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipShortcut,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useEditorKeys } from "@/hooks/use-editor-keys";
 import { useInputMode } from "@/hooks/use-input-mode";
 import { useIwad } from "@/hooks/use-iwad";
@@ -105,7 +113,11 @@ import {
 } from "@/lib/editor/playtests";
 import { setSectionOpen } from "@/lib/editor/sections";
 import { selectionHeading } from "@/lib/editor/selection-heading";
-import { type EditorShortcut, editorShortcuts } from "@/lib/editor/shortcuts";
+import {
+  type EditorShortcut,
+  editorShortcuts,
+  shiftedKeys,
+} from "@/lib/editor/shortcuts";
 import { defaultGame, defaultSky, engineSlot } from "@/lib/engine/game";
 import { texturesOf } from "@/lib/engine/iwad";
 import { buildForPlay } from "@/lib/episodes/build-checks";
@@ -355,6 +367,12 @@ const savedRenderer = createLocalStorage("wadsmith:scene-renderer");
 const savedCamera = createLocalStorage("wadsmith:map-camera");
 const noCallouts: { id: string; x: number; y: number; text: string }[] = [];
 
+export interface NavigationDrawer {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  shortcut: string;
+}
+
 interface AppProps {
   initialMap: GameMap;
   mapName: string;
@@ -375,7 +393,7 @@ interface AppProps {
   onlineNotice?: string | null;
   onPointer?: (at: Point | null) => void;
   onOpenEpisodes: () => void;
-  navigation: React.ReactNode;
+  navigation: (drawer: NavigationDrawer) => React.ReactNode;
   onNewMap: () => void;
   onMapSettings: () => void;
   // An agent named the map, which then goes through its settings.
@@ -587,6 +605,10 @@ export function EditorScreen({
   const [isDockCollapsed, setIsDockCollapsed] = React.useState(
     initialLayout.isDockCollapsed,
   );
+  const [isPanelCollapsed, setIsPanelCollapsed] = React.useState(
+    initialLayout.isPanelCollapsed,
+  );
+  const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
   const [editMode, setEditMode] = React.useState<EditMode>("vertices");
   const pointerStatus = React.useRef<HTMLSpanElement>(null);
   const zoomStatus = React.useRef<HTMLSpanElement>(null);
@@ -1232,6 +1254,7 @@ export function EditorScreen({
         sizes: splitSizes.current,
         dock: showDock,
         isDockCollapsed,
+        isPanelCollapsed,
         ...changes,
       }),
     );
@@ -2000,6 +2023,7 @@ export function EditorScreen({
 
   const showMapCheck = () => {
     clearSelection();
+    if (isPanelCollapsed) collapsePanel(false);
     if (tool === "thing") setTool("select");
     setSectionOpen("map check", true);
     requestAnimationFrame(() => {
@@ -2123,6 +2147,29 @@ export function EditorScreen({
     setIsDockCollapsed(next);
     saveView({ isDockCollapsed: next });
   };
+
+  const collapsePanel = (next: boolean) => {
+    if (next && document.activeElement?.closest("#editor-panel")) {
+      returnFocus();
+    }
+    setIsPanelCollapsed(next);
+    saveView({ isPanelCollapsed: next });
+  };
+
+  const togglePanel = () => collapsePanel(!isPanelCollapsed);
+  const toggleSidebar = () => setIsSidebarOpen((open) => !open);
+  useShortcut(shortcutKeys.togglePanel, togglePanel, shortcut("togglePanel"));
+  useShortcut(shiftedKeys(shortcutKeys.togglePanel), togglePanel, {
+    when: shortcut("togglePanel").when,
+  });
+  useShortcut(
+    shortcutKeys.toggleSidebar,
+    toggleSidebar,
+    shortcut("toggleSidebar"),
+  );
+  useShortcut(shiftedKeys(shortcutKeys.toggleSidebar), toggleSidebar, {
+    when: shortcut("toggleSidebar").when,
+  });
 
   const runViewAction = (action: string) => {
     if (action === "shortcuts") setShowShortcuts(true);
@@ -2697,7 +2744,11 @@ export function EditorScreen({
         {/* Only the map takes an agent's steps, so the controls around it stay
             out of what a browser agent sees. */}
         <header className="topbar" data-agent-hidden>
-          {navigation}
+          {navigation({
+            open: isSidebarOpen,
+            onOpenChange: setIsSidebarOpen,
+            shortcut: shortcutKeys.toggleSidebar,
+          })}
           <MapSwitcher
             episodeName={episode.name}
             maps={episode.maps.map((entry) =>
@@ -3005,10 +3056,45 @@ export function EditorScreen({
               <Play size={14} aria-hidden="true" />
               Play
             </Button>
+            {isPanelCollapsed && !isHome ? (
+              <button
+                type="button"
+                className="inspect-hint"
+                onClick={() => collapsePanel(false)}
+              >
+                Inspect
+              </button>
+            ) : null}
+            <Tooltip type="label" shortcut={shortcutKeys.togglePanel}>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-expanded={!isPanelCollapsed}
+                    aria-controls="editor-panel"
+                    onClick={togglePanel}
+                  />
+                }
+              >
+                <PanelRight size={16} aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {isPanelCollapsed ? "Show panel" : "Hide panel"}
+                {shortcutKeys.togglePanel ? (
+                  <TooltipShortcut>
+                    <KbdText keys={shortcutKeys.togglePanel} />
+                  </TooltipShortcut>
+                ) : null}
+              </TooltipContent>
+            </Tooltip>
           </div>
         </header>
 
-        <main className="workspace">
+        <main
+          className="workspace"
+          data-panel={isPanelCollapsed ? "hidden" : undefined}
+        >
           <div className="views" data-layout={visibleLayout}>
             <SegmentedControl
               aria-label="Main view"
@@ -3328,7 +3414,9 @@ export function EditorScreen({
           </div>
 
           <aside
+            id="editor-panel"
             className="side"
+            hidden={isPanelCollapsed}
             data-agent-hidden
             onKeyDownCapture={(event) => {
               if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {

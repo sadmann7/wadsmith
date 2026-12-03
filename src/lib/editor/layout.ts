@@ -5,6 +5,7 @@ export interface SavedLayout {
   sizes: number[];
   dock: boolean;
   isDockCollapsed: boolean;
+  isPanelCollapsed: boolean;
 }
 
 export const defaultLayout: SavedLayout = {
@@ -12,6 +13,7 @@ export const defaultLayout: SavedLayout = {
   sizes: [50, 50],
   dock: true,
   isDockCollapsed: false,
+  isPanelCollapsed: false,
 };
 
 const views: ViewLayout[] = ["map", "split", "scene"];
@@ -24,7 +26,7 @@ export function parseLayout(text: string | null): SavedLayout {
     return defaultLayout;
   }
   if (typeof saved !== "object" || saved === null) return defaultLayout;
-  const { view, sizes, dock, dockCollapsed } = saved;
+  const { view, sizes, dock, dockCollapsed, panelCollapsed } = saved;
   return {
     view: views.includes(view as ViewLayout)
       ? (view as ViewLayout)
@@ -35,10 +37,17 @@ export function parseLayout(text: string | null): SavedLayout {
         : defaultLayout.sizes,
     dock: dock !== false,
     isDockCollapsed: dockCollapsed === true,
+    isPanelCollapsed: panelCollapsed === true,
   };
 }
 
 export function serializeLayout(layout: SavedLayout) {
-  const { view, sizes, dock, isDockCollapsed } = layout;
-  return JSON.stringify({ view, sizes, dock, dockCollapsed: isDockCollapsed });
+  const { view, sizes, dock, isDockCollapsed, isPanelCollapsed } = layout;
+  return JSON.stringify({
+    view,
+    sizes,
+    dock,
+    dockCollapsed: isDockCollapsed,
+    panelCollapsed: isPanelCollapsed,
+  });
 }

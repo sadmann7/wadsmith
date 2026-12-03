@@ -155,6 +155,11 @@ export const editorShortcuts = {
     description: "Play the map from where the 3D view stands",
   },
   help: { keys: "mod+/", description: "Show keyboard shortcuts" },
+  togglePanel: { keys: "mod+\\", description: "Show or hide the side panel" },
+  toggleSidebar: {
+    keys: "mod+shift+\\",
+    description: "Show or hide the sidebar",
+  },
   sceneFly: {
     keys: "g",
     description:
@@ -237,4 +242,27 @@ export function scopeOf(name: EditorShortcut): ShortcutScope {
 
 export function getIsScopeShared(a: ShortcutScope, b: ShortcutScope) {
   return a === b || a === "editor" || b === "editor";
+}
+
+const shiftedSymbols: Readonly<Record<string, string>> = {
+  "\\": "|",
+  "/": "?",
+  ";": ":",
+  "'": '"',
+  ",": "<",
+  ".": ">",
+  "[": "{",
+  "]": "}",
+  "`": "~",
+  "-": "_",
+  "=": "+",
+};
+
+// Shortcuts match the character typed, so Shift with a symbol arrives as the
+// shifted symbol on US layouts, as "|" for Shift+\.
+export function shiftedKeys(keys: string) {
+  const parts = keys.split("+");
+  const key = parts.at(-1) ?? "";
+  if (!parts.includes("shift") || !(key in shiftedSymbols)) return null;
+  return [...parts.slice(0, -1), shiftedSymbols[key]].join("+");
 }

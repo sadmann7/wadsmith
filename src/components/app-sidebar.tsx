@@ -21,6 +21,13 @@ import {
 } from "@/components/ui/drawer";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { KbdText } from "@/components/ui/kbd";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipShortcut,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { type GameInfo, slotCount } from "@/lib/engine/game";
 import {
   type Episode,
@@ -161,13 +168,24 @@ export function AppSidebar({
 
 interface SidebarDrawerProps extends SidebarProps {
   className?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  shortcut?: string;
 }
 
 export function SidebarDrawer({
   className = "",
+  open: openProp,
+  onOpenChange,
+  shortcut,
   ...props
 }: SidebarDrawerProps) {
-  const [open, setOpen] = React.useState(false);
+  const [ownOpen, setOwnOpen] = React.useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const navigate = props.onNavigate
     ? (route: Route) => {
         setOpen(false);
@@ -176,17 +194,29 @@ export function SidebarDrawer({
     : undefined;
   return (
     <Drawer side="left" preventEdgeSwipe open={open} onOpenChange={setOpen}>
-      <DrawerTrigger
-        className={buttonVariants({
-          variant: "ghost",
-          size: "icon",
-          className: `shrink-0 ${className}`,
-        })}
-        aria-label="Show sidebar"
-        title="Show sidebar"
-      >
-        <PanelLeft size={16} aria-hidden="true" />
-      </DrawerTrigger>
+      <Tooltip type="label" shortcut={shortcut}>
+        <TooltipTrigger
+          render={
+            <DrawerTrigger
+              className={buttonVariants({
+                variant: "ghost",
+                size: "icon",
+                className: `shrink-0 ${className}`,
+              })}
+            />
+          }
+        >
+          <PanelLeft size={16} aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          Show sidebar
+          {shortcut ? (
+            <TooltipShortcut>
+              <KbdText keys={shortcut} />
+            </TooltipShortcut>
+          ) : null}
+        </TooltipContent>
+      </Tooltip>
       <DrawerBackdrop />
       <DrawerContent className="w-[248px]">
         <DrawerTitle className="sr-only">Wadsmith</DrawerTitle>

@@ -6,6 +6,7 @@ import {
   editorShortcuts,
   getIsScopeShared,
   scopeOf,
+  shiftedKeys,
 } from "./shortcuts";
 
 describe("editor shortcuts", () => {
@@ -51,4 +52,11 @@ describe("editor shortcuts", () => {
       }
     }
   });
+});
+
+it("matches Shift with a symbol by the symbol it types", () => {
+  expect(shiftedKeys("mod+shift+\\")).toBe("mod+shift+|");
+  expect(shiftedKeys("shift+/")).toBe("shift+?");
+  expect(shiftedKeys("mod+\\")).toBeNull();
+  expect(shiftedKeys("mod+shift+f")).toBeNull();
 });
