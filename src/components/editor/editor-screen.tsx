@@ -10,7 +10,6 @@ import {
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import {
   Bot,
-  Check,
   CircleCheck,
   CircleX,
   Ellipsis,
@@ -47,7 +46,6 @@ import {
   MenuContent,
   MenuContextTrigger,
   MenuItem,
-  MenuItemIndicator,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
@@ -2020,9 +2018,6 @@ export function EditorScreen({
         {gridSizes.map((size) => (
           <MenuRadioItem key={size} value={String(size)} closeOnSelect>
             Grid {size}
-            <MenuItemIndicator>
-              <Check size={14} />
-            </MenuItemIndicator>
           </MenuRadioItem>
         ))}
       </MenuRadioGroup>
@@ -2035,9 +2030,6 @@ export function EditorScreen({
         closeOnSelect
       >
         Snap to grid
-        <MenuItemIndicator>
-          <Check size={14} />
-        </MenuItemIndicator>
       </MenuCheckboxItem>
       <MenuCheckboxItem
         value="merge"
@@ -2046,9 +2038,6 @@ export function EditorScreen({
         closeOnSelect
       >
         Join what's dropped on a wall
-        <MenuItemIndicator>
-          <Check size={14} />
-        </MenuItemIndicator>
       </MenuCheckboxItem>
     </MenuContent>
   );
@@ -2113,7 +2102,7 @@ export function EditorScreen({
       setSound((current) =>
         current ? null : { doorsOpen: false, floorsMoved: false },
       );
-    } else changeLayout(action as ViewLayout);
+    }
   };
 
   const runEditAction = (action: string) => {
@@ -2652,17 +2641,7 @@ export function EditorScreen({
           <span className="separator" aria-hidden="true" />
           <div className="flex items-center gap-0.5">
             <Menu onAction={(action) => runFileAction(action)}>
-              <MenuTrigger
-                className={buttonVariants({
-                  variant: "ghost",
-                  className:
-                    "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
-                })}
-              >
-                <span className="[text-box:trim-both_cap_alphabetic]">
-                  File
-                </span>
-              </MenuTrigger>
+              <TopMenuTrigger>File</TopMenuTrigger>
               <MenuContent>
                 <MenuItem value="episodes">Episode home</MenuItem>
                 <MenuItem value="new">New map…</MenuItem>
@@ -2682,17 +2661,7 @@ export function EditorScreen({
               </MenuContent>
             </Menu>
             <Menu onAction={(action) => runEditAction(action)}>
-              <MenuTrigger
-                className={buttonVariants({
-                  variant: "ghost",
-                  className:
-                    "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
-                })}
-              >
-                <span className="[text-box:trim-both_cap_alphabetic]">
-                  Edit
-                </span>
-              </MenuTrigger>
+              <TopMenuTrigger>Edit</TopMenuTrigger>
               <MenuContent>
                 <MenuItem
                   value="undo"
@@ -2763,23 +2732,22 @@ export function EditorScreen({
               </MenuContent>
             </Menu>
             <Menu onAction={(action) => runViewAction(action)}>
-              <MenuTrigger
-                className={buttonVariants({
-                  variant: "ghost",
-                  className:
-                    "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
-                })}
-              >
-                <span className="[text-box:trim-both_cap_alphabetic]">
-                  View
-                </span>
-              </MenuTrigger>
+              <TopMenuTrigger>View</TopMenuTrigger>
               <MenuContent>
-                <MenuItem value="map">Map</MenuItem>
-                <MenuItem value="split" disabled={narrow}>
-                  Split
-                </MenuItem>
-                <MenuItem value="scene">3D</MenuItem>
+                <MenuRadioGroup
+                  value={visibleLayout}
+                  onValueChange={changeLayout}
+                >
+                  <MenuRadioItem value="map" closeOnSelect>
+                    Map
+                  </MenuRadioItem>
+                  <MenuRadioItem value="split" disabled={narrow} closeOnSelect>
+                    Split
+                  </MenuRadioItem>
+                  <MenuRadioItem value="scene" closeOnSelect>
+                    3D
+                  </MenuRadioItem>
+                </MenuRadioGroup>
                 <MenuSeparator />
                 <MenuItem value="dock">
                   {showDock ? "Hide player view" : "Show player view"}
@@ -2800,9 +2768,6 @@ export function EditorScreen({
                   closeOnSelect
                 >
                   Follow selection in 3D
-                  <MenuItemIndicator>
-                    <Check size={14} />
-                  </MenuItemIndicator>
                 </MenuCheckboxItem>
                 <MenuCheckboxItem
                   value="showCamera"
@@ -2812,9 +2777,6 @@ export function EditorScreen({
                   closeOnSelect
                 >
                   Show 3D camera on map
-                  <MenuItemIndicator>
-                    <Check size={14} />
-                  </MenuItemIndicator>
                 </MenuCheckboxItem>
                 <MenuItem value="sound">
                   {sound ? "Hide sound" : "Show sound"}
@@ -2828,9 +2790,6 @@ export function EditorScreen({
                   closeOnSelect
                 >
                   True perspective in 3D (WebGL)
-                  <MenuItemIndicator>
-                    <Check size={14} />
-                  </MenuItemIndicator>
                 </MenuCheckboxItem>
                 <MenuItem value="speedTest">3D speed test…</MenuItem>
                 <MenuSeparator />
@@ -2841,15 +2800,7 @@ export function EditorScreen({
               </MenuContent>
             </Menu>
             <Menu onAction={(action) => runMapAction(action)}>
-              <MenuTrigger
-                className={buttonVariants({
-                  variant: "ghost",
-                  className:
-                    "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
-                })}
-              >
-                <span className="[text-box:trim-both_cap_alphabetic]">Map</span>
-              </MenuTrigger>
+              <TopMenuTrigger>Map</TopMenuTrigger>
               <MenuContent>
                 <MenuItem value="check" disabled={checks.length === 0}>
                   Check map
@@ -3847,9 +3798,6 @@ export function EditorScreen({
                         {Number.isFinite(Number(value))
                           ? shapeLabel("polygon", Number(value))
                           : shapeLabel(value as DrawShape, 0)}
-                        <MenuItemIndicator>
-                          <Check size={14} />
-                        </MenuItemIndicator>
                       </MenuRadioItem>
                     ))}
                   </MenuRadioGroup>
@@ -4442,4 +4390,22 @@ function downloadFile(name: string, data: BlobPart, type: string) {
 
 function countOf(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+interface TopMenuTriggerProps {
+  children: React.ReactNode;
+}
+
+function TopMenuTrigger({ children }: TopMenuTriggerProps) {
+  return (
+    <MenuTrigger
+      className={buttonVariants({
+        variant: "ghost",
+        className:
+          "h-[24px] min-h-0 px-2 py-0 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+      })}
+    >
+      <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
+    </MenuTrigger>
+  );
 }

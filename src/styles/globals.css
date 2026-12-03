@@ -367,23 +367,20 @@
     outline: 2px solid var(--color-ring);
   }
 
-  :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]) {
-    padding-inline: calc(var(--ui-spacing) * 2)
-      calc(var(--ui-spacing) * 4 + 1rem);
+  /* Every row keeps the check column once a direct row has one; submenus render inside their parent popup. */
+  [data-slot="menu-content"] {
+    --menu-gutter: 0px;
   }
 
-  [data-slot="menu-item-indicator"] {
-    inset-inline: auto calc(var(--ui-spacing) * 2);
-  }
-
-  /* Shortcuts line up with check rows in a menu that has any. */
   [data-slot="menu-content"]:has(
+    > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]),
+    > [role="group"]
       > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]),
+    > [role="group"]
       > [role="group"]
-        > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
-    )
-    > :is([data-slot="menu-item"], [role="group"] > [data-slot="menu-item"]) {
-    padding-inline-end: calc(var(--ui-spacing) * 4 + 1rem);
+      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+  ) {
+    --menu-gutter: calc(var(--ui-spacing) * 2 + 1rem);
   }
 
   /* UI SDK sizes every icon in a part to 1rem; lucide icons keep their size prop. */

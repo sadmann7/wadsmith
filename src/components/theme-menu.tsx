@@ -1,10 +1,8 @@
 "use client";
 
 import { usePreference } from "@ui-sdk/react/preferences";
-import { Check } from "lucide-react";
 
 import {
-  MenuItemIndicator,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSub,
@@ -27,9 +25,6 @@ export function ThemeSubmenu() {
         >
           {themes.map((theme) => (
             <MenuRadioItem key={theme.value} value={theme.value}>
-              <MenuItemIndicator>
-                <Check size={14} aria-hidden="true" />
-              </MenuItemIndicator>
               {theme.label}
             </MenuRadioItem>
           ))}
