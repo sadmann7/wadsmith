@@ -1747,7 +1747,7 @@ export function EpisodeScreen() {
               void closeSession(store);
             })
           }
-          navigation={<SidebarDrawer {...sidebar} />}
+          navigation={(drawer) => <SidebarDrawer {...sidebar} {...drawer} />}
           onNewMap={() => openDialog("new")}
           onMapSettings={() => openDialog("settings")}
           onRename={(name) => void renameMap(session.id, name)}

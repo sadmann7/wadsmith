@@ -63,7 +63,7 @@ async function render() {
         onSave={() => {}}
         watchExternal={() => () => {}}
         onOpenEpisodes={() => {}}
-        navigation={null}
+        navigation={() => null}
         onNewMap={() => {}}
         onMapSettings={() => {}}
         onSettingsChange={async () => null}

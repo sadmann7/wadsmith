@@ -1030,6 +1030,26 @@
     grid-template-columns: minmax(0, 1fr) 328px;
   }
 
+  .workspace[data-panel="hidden"] {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inspect-hint {
+    height: 24px;
+    padding-inline: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-muted-foreground);
+    font: 500 12px var(--font-sans);
+  }
+
+  .inspect-hint:hover {
+    background: var(--color-accent);
+    color: var(--color-foreground);
+  }
+
   .map-tools,
   .view-pill,
   .thing-panel {

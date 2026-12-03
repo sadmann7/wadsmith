@@ -24,7 +24,16 @@ it("keeps layouts saved before the player view could collapse", () => {
     sizes: [40, 60],
     dock: false,
     isDockCollapsed: false,
+    isPanelCollapsed: false,
   });
+});
+
+it("remembers a hidden side panel", () => {
+  const hidden = { ...defaultLayout, isPanelCollapsed: true };
+  expect(parseLayout(serializeLayout(hidden))).toEqual(hidden);
+  expect(
+    parseLayout(JSON.stringify({ view: "map", panelCollapsed: "yes" })),
+  ).toEqual(defaultLayout);
 });
 
 it("falls back to the defaults for broken saves", () => {

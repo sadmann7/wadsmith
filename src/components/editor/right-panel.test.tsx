@@ -7,7 +7,7 @@ import type { GameMap } from "@/lib/map/types";
 
 import { testMap } from "@/lib/map/test-map";
 
-import { EditorScreen } from "./editor-screen";
+import { EditorScreen, type NavigationDrawer } from "./editor-screen";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -142,11 +142,74 @@ it("remembers which sections are closed", async () => {
   );
 });
 
-function panel() {
-  const aside = document.querySelector<HTMLElement>("aside.side");
-  if (!aside) throw new Error("No side panel");
-  return aside;
-}
+it("hides the panel from the top bar and remembers it", async () => {
+  await render();
+  const toggle = panelToggle();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(toggle.getAttribute("aria-controls")).toBe(panel().id);
+  await click(toggle);
+  expect(panel().hidden).toBe(true);
+  expect(panelToggle().getAttribute("aria-expanded")).toBe("false");
+  React.act(() => root?.unmount());
+  document.body.innerHTML = "";
+  await render();
+  expect(panel().hidden).toBe(true);
+  await click(panelToggle());
+  expect(panel().hidden).toBe(false);
+});
+
+it("toggles the panel with Ctrl+\\ and the sidebar with Ctrl+Shift+\\", async () => {
+  const drawers: NavigationDrawer[] = [];
+  await render(testMap, (drawer) => {
+    drawers.push(drawer);
+    return null;
+  });
+  expect(drawers.at(-1)?.shortcut).toBe("mod+shift+\\");
+  await pressWindow("\\", { ctrlKey: true });
+  expect(panel().hidden).toBe(true);
+  await pressWindow("\\", { ctrlKey: true });
+  expect(panel().hidden).toBe(false);
+  await pressWindow("|", { ctrlKey: true, shiftKey: true });
+  expect(drawers.at(-1)?.open).toBe(true);
+  expect(panel().hidden).toBe(false);
+  await pressWindow("|", { ctrlKey: true, shiftKey: true });
+  expect(drawers.at(-1)?.open).toBe(false);
+});
+
+it("hints at a selection while the panel is hidden", async () => {
+  await render();
+  await click(panelToggle());
+  expect(inspectHint()).toBeNull();
+  await press("s");
+  await press("a", { ctrlKey: true });
+  expect(panel().hidden).toBe(true);
+  expect(inspectHint()).not.toBeNull();
+  await press("Escape");
+  expect(inspectHint()).toBeNull();
+  await pick("s");
+  await click(inspectHint());
+  expect(panel().hidden).toBe(false);
+  expect(inspectHint()).toBeNull();
+  expect(
+    panel().querySelector<HTMLInputElement>('input[aria-label="Room name"]'),
+  ).not.toBeNull();
+});
+
+it("reopens the hidden panel on Map check from the top bar", async () => {
+  await render({
+    ...testMap,
+    things: testMap.things.filter((thing) => thing.kind !== "player"),
+  });
+  await click(panelToggle());
+  const badge = document.querySelector<HTMLButtonElement>(
+    'header button[aria-label^="Map check:"]',
+  );
+  await click(badge);
+  expect(panel().hidden).toBe(false);
+  expect(panel().firstElementChild?.getAttribute("data-section")).toBe(
+    "map check",
+  );
+});
 
 function sectionTitles() {
   return [...panel().querySelectorAll("[data-section] h2 button")].map((item) =>
@@ -161,6 +224,18 @@ function sectionTrigger(title: string) {
   return [...panel().querySelectorAll("[data-section] h2 button")].find(
     (item) => item.textContent?.startsWith(title),
   );
+}
+
+function inspectHint() {
+  return document.querySelector<HTMLButtonElement>(".inspect-hint");
+}
+
+async function pressWindow(key: string, init: KeyboardEventInit = {}) {
+  await React.act(async () => {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, ...init }),
+    );
+  });
 }
 
 function button(name: string) {
@@ -191,7 +266,10 @@ async function pick(modeKey: string) {
   await press("ArrowRight", { altKey: true });
 }
 
-async function render(map: GameMap = testMap) {
+async function render(
+  map: GameMap = testMap,
+  navigation: (drawer: NavigationDrawer) => React.ReactNode = () => null,
+) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -206,7 +284,7 @@ async function render(map: GameMap = testMap) {
         onSave={() => {}}
         watchExternal={() => () => {}}
         onOpenEpisodes={() => {}}
-        navigation={null}
+        navigation={navigation}
         onNewMap={() => {}}
         onMapSettings={() => {}}
         onSettingsChange={async () => null}
@@ -222,4 +300,18 @@ async function render(map: GameMap = testMap) {
       />,
     ),
   );
+}
+
+function panelToggle() {
+  const toggle = document.querySelector<HTMLButtonElement>(
+    'header button[aria-controls="editor-panel"]',
+  );
+  if (!toggle) throw new Error("No panel toggle");
+  return toggle;
+}
+
+function panel() {
+  const aside = document.querySelector<HTMLElement>("aside.side");
+  if (!aside) throw new Error("No side panel");
+  return aside;
 }
