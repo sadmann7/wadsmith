@@ -416,10 +416,7 @@ function SubMenu({ icon: Icon, label, disabled, children }: SubMenuProps) {
         </MenuItemIcon>
         {label}
       </MenuSubTrigger>
-      <MenuSubContent
-        className="z-30 w-max max-w-72 min-w-44"
-        sideOffset={4}
-      >
+      <MenuSubContent className="z-30 w-max max-w-72 min-w-44" sideOffset={4}>
         {children}
       </MenuSubContent>
     </MenuSub>
