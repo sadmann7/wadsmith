@@ -136,31 +136,31 @@ export function MapDialog({
                 />
               </Field>
               {entry ? null : (
-              <Select
-                value={slot}
-                items={slots.map((item) => ({
-                  value: item,
-                  label: engineSlot(item, game),
-                }))}
-                onValueChange={(next) => {
-                  if (next) setSlot(next);
-                }}
-              >
-                <FieldItem>
-                  <SelectLabel>Slot</SelectLabel>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                </FieldItem>
-                <SelectContent>
-                  {slots.map((item) => (
-                    <SelectItem key={item} value={item}>
-                      {engineSlot(item, game)}
-                      <SelectCheck />
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <Select
+                  value={slot}
+                  items={slots.map((item) => ({
+                    value: item,
+                    label: engineSlot(item, game),
+                  }))}
+                  onValueChange={(next) => {
+                    if (next) setSlot(next);
+                  }}
+                >
+                  <FieldItem>
+                    <SelectLabel>Slot</SelectLabel>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                  </FieldItem>
+                  <SelectContent>
+                    {slots.map((item) => (
+                      <SelectItem key={item} value={item}>
+                        {engineSlot(item, game)}
+                        <SelectCheck />
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
             </div>
             {entry ? (

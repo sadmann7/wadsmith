@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
+import type { ProblemScope } from "@/lib/editor/selection-problems";
 import type { LivePeer } from "@/lib/episodes/live";
 import type { FindKind } from "@/lib/map/similar";
 import type {
@@ -81,8 +82,6 @@ import {
 import { createEditHistory } from "@/lib/editor/edit-history";
 import { endsFieldEdit, mapKeys, notTyping } from "@/lib/editor/field-keys";
 import { keysIn } from "@/lib/editor/keymap";
-import { setSectionOpen } from "@/lib/editor/sections";
-import type { ProblemScope } from "@/lib/editor/selection-problems";
 import {
   parseLayout,
   type SavedLayout,
@@ -104,6 +103,7 @@ import {
   loadPlaytest,
   savePlaytest,
 } from "@/lib/editor/playtests";
+import { setSectionOpen } from "@/lib/editor/sections";
 import { selectionHeading } from "@/lib/editor/selection-heading";
 import { type EditorShortcut, editorShortcuts } from "@/lib/editor/shortcuts";
 import { defaultGame, defaultSky, engineSlot } from "@/lib/engine/game";
@@ -256,18 +256,18 @@ import {
   ThingInspector,
 } from "./inspector";
 import { MapCanvas } from "./map-canvas";
-import { MapFocusContext } from "./map-focus";
-import { type EpisodeEntry, type MapHealth, MapSwitcher } from "./map-switcher";
-import { type MapMode, MapTools, modeNames } from "./map-tools";
-import { NewMapPanel } from "./new-map-panel";
-import { PlayerDock } from "./player-dock";
 import { MapCheckSection, SelectionProblems } from "./map-check";
+import { MapFocusContext } from "./map-focus";
 import {
   MapHeader,
   type MapSettings,
   MapSettingsSection,
   SkillBalanceSection,
 } from "./map-home";
+import { type EpisodeEntry, type MapHealth, MapSwitcher } from "./map-switcher";
+import { type MapMode, MapTools, modeNames } from "./map-tools";
+import { NewMapPanel } from "./new-map-panel";
+import { PlayerDock } from "./player-dock";
 import { PlaytestPanel } from "./playtest-panel";
 import { PrefabsDialog } from "./prefabs-dialog";
 import {
@@ -3456,34 +3456,6 @@ export function EditorScreen({
                         <h2>{selectionTitle}</h2>
                       )}
                       <p>{selectionMeta}</p>
-                      {selectedRooms.length > 1 ? (
-                        <ul
-                          aria-label="Selected rooms"
-                          className="m-0 mt-2 flex list-none flex-wrap gap-1.5 p-0"
-                        >
-                          {selectedRooms.map((room) => (
-                            <li key={room.id}>
-                              <button
-                                type="button"
-                                className="room-chip"
-                                aria-label={`Select only ${room.name}`}
-                                onClick={() => selectRoom(room.id)}
-                              >
-                                {room.name}
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      <SelectionProblems
-                        map={map}
-                        scope={problemScope}
-                        issues={checks}
-                        checks={checkRows}
-                        canFix={checkedMap === map}
-                        onFix={(fixed) => commit(fixed)}
-                        onShow={showIssue}
-                      />
                     </div>
                     {sector ? (
                       <Menu onAction={(action) => runQuickBuild(action)}>
@@ -3510,6 +3482,34 @@ export function EditorScreen({
                         </MenuContent>
                       </Menu>
                     ) : null}
+                    {selectedRooms.length > 1 ? (
+                      <ul
+                        aria-label="Selected rooms"
+                        className="m-0 flex w-full list-none flex-wrap gap-1.5 p-0"
+                      >
+                        {selectedRooms.map((room) => (
+                          <li key={room.id}>
+                            <button
+                              type="button"
+                              className="room-chip"
+                              aria-label={`Select only ${room.name}`}
+                              onClick={() => selectRoom(room.id)}
+                            >
+                              {room.name}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <SelectionProblems
+                      map={map}
+                      scope={problemScope}
+                      issues={checks}
+                      checks={checkRows}
+                      canFix={checkedMap === map}
+                      onFix={(fixed) => commit(fixed)}
+                      onShow={showIssue}
+                    />
                   </header>
                   {onlineNotice ? (
                     <p className="agent-log" role="status">
@@ -3541,7 +3541,10 @@ export function EditorScreen({
                     />
                   ) : null}
 
-                  {surface && surfaceInfo && !surfaceInfo.thing && !selectedWall ? (
+                  {surface &&
+                  surfaceInfo &&
+                  !surfaceInfo.thing &&
+                  !selectedWall ? (
                     <section
                       className="inspector-section"
                       aria-label="Selected surface"
@@ -3625,7 +3628,9 @@ export function EditorScreen({
                           : undefined
                       }
                       onSelectSide={(side) =>
-                        selectSurface(surfaceKey({ ...selectedWall, sector: side }))
+                        selectSurface(
+                          surfaceKey({ ...selectedWall, sector: side }),
+                        )
                       }
                       onPaint={(part, texture, wholeRoom) =>
                         commit(
@@ -3656,7 +3661,9 @@ export function EditorScreen({
                         commit(setLineTarget(map, line.wall, target))
                       }
                       onAlign={
-                        alignedMap === map ? undefined : () => commit(alignedMap)
+                        alignedMap === map
+                          ? undefined
+                          : () => commit(alignedMap)
                       }
                     />
                   ) : !selectedSwitch && thing ? (
@@ -3688,7 +3695,11 @@ export function EditorScreen({
                         commit(
                           selectedRooms.reduce((next, room) => {
                             if (patch.wallTexture) {
-                              return setRoomWalls(next, room.id, patch.wallTexture);
+                              return setRoomWalls(
+                                next,
+                                room.id,
+                                patch.wallTexture,
+                              );
                             }
                             // A door has no ceiling height of its own.
                             return updateSector(

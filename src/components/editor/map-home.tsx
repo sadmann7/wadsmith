@@ -152,7 +152,7 @@ export function MapSettingsSection({
   }));
   return (
     <InspectorSection title="Map" detail={complevelLabels[complevel]}>
-      <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-2 gap-y-2.5 [&>*]:min-w-0">
         <Select
           value={settings.slot}
           items={slotItems}
@@ -162,7 +162,7 @@ export function MapSettingsSection({
         >
           <FieldItem>
             <SelectLabel>Slot</SelectLabel>
-            <SelectTrigger className="font-mono">
+            <SelectTrigger className="w-full min-w-0 font-mono">
               <SelectValue />
             </SelectTrigger>
           </FieldItem>
@@ -230,8 +230,8 @@ export function MapSettingsSection({
                 <SelectValue />
               </SelectTrigger>
               <p className="m-0 text-xs text-muted-foreground">
-                The engine the map is made for. Raw specials and flags past
-                this level fail the map's checks.
+                The engine the map is made for. Raw specials and flags past this
+                level fail the map's checks.
               </p>
             </FieldItem>
             <SelectContent>
@@ -286,9 +286,9 @@ function ParField({ par, onChange }: ParFieldProps) {
     <Field>
       <FieldLabel>Par time</FieldLabel>
       <Input
-        className="font-mono"
+        className="font-mono placeholder:font-sans"
         aria-invalid={parsed === undefined}
-        placeholder="2:15"
+        placeholder="None"
         value={text}
         onValueChange={setText}
         onBlur={commit}
@@ -391,7 +391,9 @@ function LumpChoice({
     >
       <FieldItem>
         <SelectLabel>{label}</SelectLabel>
-        <SelectTrigger className={value ? "font-mono" : undefined}>
+        <SelectTrigger
+          className={value ? "w-full min-w-0 font-mono" : "w-full min-w-0"}
+        >
           <SelectValue />
         </SelectTrigger>
       </FieldItem>

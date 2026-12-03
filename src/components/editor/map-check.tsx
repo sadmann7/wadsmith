@@ -88,7 +88,7 @@ export function SelectionProblems({
   return (
     <ul
       aria-label="Problems here"
-      className="m-0 mt-2 grid list-none gap-2 rounded-(--ui-radius) bg-muted px-2.5 py-2"
+      className="m-0 grid w-full list-none gap-2 rounded-(--ui-radius) bg-muted px-2.5 py-2"
     >
       {problems.map(({ issue, room }) => (
         <IssueRow

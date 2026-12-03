@@ -7,8 +7,8 @@ const savedSections = createLocalStorage("wadsmith:sections");
 const savedAdvanced = createLocalStorage("wadsmith:advanced");
 const listeners = new Set<() => void>();
 const noSections: SectionStates = {};
-let cached: { text: string | null; states: SectionStates } = {
-  text: null,
+let cached: { text: string | null | undefined; states: SectionStates } = {
+  text: undefined,
   states: noSections,
 };
 
@@ -39,7 +39,7 @@ export function parseSections(
 
 export function getSections() {
   const text = savedSections.get();
-  if (text !== cached.text || cached.states === noSections) {
+  if (text !== cached.text) {
     cached = { text, states: parseSections(text, savedAdvanced.get()) };
   }
   return cached.states;

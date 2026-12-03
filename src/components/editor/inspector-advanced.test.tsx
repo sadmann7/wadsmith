@@ -37,7 +37,9 @@ const nextWall = wallKey(nextEdge.from, nextEdge.to);
 it("keeps a wall's raw fields in a closed Advanced section", () => {
   renderLine("vanilla");
   const advanced = advancedSection();
-  expect(advanced.open).toBe(false);
+  expect(
+    advanced.querySelector("h2 button")?.getAttribute("aria-expanded"),
+  ).toBe("false");
   expect(advanced.textContent).toContain("Offset X");
   expect(advanced.textContent).toContain("Special number");
   expect(advanced.textContent).toContain("Blocks sound");
@@ -214,9 +216,7 @@ function render(element: React.ReactElement) {
 }
 
 function advancedSection() {
-  const found = [...document.querySelectorAll("details")].find(
-    (item) => item.querySelector("summary")?.textContent === "Advanced",
-  );
+  const found = document.querySelector('[data-section="advanced"]');
   if (!found) throw new Error("No Advanced section");
   return found;
 }

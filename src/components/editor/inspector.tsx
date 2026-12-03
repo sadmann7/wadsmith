@@ -1437,7 +1437,8 @@ function TextureField({
   const [browsing, setBrowsing] = React.useState(false);
   const browseButton = React.useRef<HTMLButtonElement>(null);
   const isMixed = value === mixed && mixedTextures.length > 1;
-  const items = isMixed || options.includes(value) ? options : [value, ...options];
+  const items =
+    isMixed || options.includes(value) ? options : [value, ...options];
   const swatch = isMixed ? (
     <span
       className="flex size-12 overflow-hidden rounded-[3px]"
