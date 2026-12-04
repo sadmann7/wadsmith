@@ -979,20 +979,20 @@ describe("agent actions", () => {
   });
 
   it("refuses an edit that would make the map too big to save", () => {
-    const full = crowded(20000);
-    expect(() => runAgentAction(full, "addThing", ["imp", 120, 170])).toThrow(
-      "That would make the map too big to save, so nothing changed. The map would have 20,001 things, more than the 20,000 Wadsmith can keep.",
+    const full = noted(20000);
+    expect(() => runAgentAction(full, "addNote", [120, 170, "Extra"])).toThrow(
+      "That would make the map too big to save, so nothing changed. The map would have 20,001 notes, more than the 20,000 Wadsmith can keep.",
     );
-    const over = crowded(20001);
-    expect(() => runAgentAction(over, "addThing", ["imp", 120, 170])).toThrow(
-      "20,002 things",
+    const over = noted(20001);
+    expect(() => runAgentAction(over, "addNote", [120, 170, "Extra"])).toThrow(
+      "20,002 notes",
     );
     const light = runAgentAction(over, "updateRoom", [
       { room: "Arena", light: 96 },
     ]);
     expect(light.map.sectors[2].light).toBe(96);
     expect(light.todo[0]).toBe(
-      "The map isn't saving. The map has 20,001 things, more than the 20,000 Wadsmith can keep. Remove some so it saves again.",
+      "The map isn't saving. The map has 20,001 notes, more than the 20,000 Wadsmith can keep. Remove some so it saves again.",
     );
     expect(
       runAgentAction(full, "updateRoom", [{ room: "Arena", light: 96 }]).todo,
@@ -1006,7 +1006,7 @@ describe("agent actions", () => {
     };
     expect(check.warnings[0].id).toBe("too-big");
     expect(
-      runAgentAction(over, "removeThing", ["crowd-0"]).map.things,
+      runAgentAction(over, "removeNote", ["note-0"]).map.notes,
     ).toHaveLength(20000);
   });
 
@@ -1065,18 +1065,14 @@ describe.skipIf(!ready)("a map built by agent actions in the engine", () => {
   }, 30_000);
 });
 
-function crowded(total: number): GameMap {
-  const crowd = Array.from(
-    { length: total - testMap.things.length },
-    (_, index) => ({
-      id: `crowd-${index}`,
-      kind: "imp" as const,
-      x: 96 + (index % 100),
-      y: 160,
-      angle: 0,
-    }),
-  );
-  return { ...testMap, things: [...testMap.things, ...crowd] };
+function noted(total: number): GameMap {
+  const notes = Array.from({ length: total }, (_, index) => ({
+    id: `note-${index}`,
+    x: 96,
+    y: 160,
+    text: "Note",
+  }));
+  return { ...testMap, notes };
 }
 
 // A start room, a door and an arena with an imp in it.
