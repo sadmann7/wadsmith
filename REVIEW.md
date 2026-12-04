@@ -4,8 +4,7 @@ Wadsmith turns an edited map into binary data for a 1990s engine that does littl
 
 ## Checks
 
-- `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`.
-- `pnpm setup:engine` before `pnpm test` when `engine/` or `scripts/setup-engine.mjs` changes, or the engine tests are skipped.
+- `pnpm check` and `pnpm test`. The tests fail when `public/engine` wasn't rebuilt after an engine change.
 
 ## What to look for
 
