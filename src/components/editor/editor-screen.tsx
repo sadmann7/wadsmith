@@ -3270,7 +3270,7 @@ export function EditorScreen({
                       id="welcome-card"
                       aria-labelledby="welcome-title"
                       data-agent-hidden
-                      className="absolute bottom-(--map-inset-bottom,64px) left-(--map-inset-left,12px) z-4 grid max-w-[min(380px,calc(100%-var(--map-inset-left,12px)-12px))] gap-3 rounded-[3px] border border-border bg-card p-4 shadow-lg"
+                      className="absolute bottom-(--map-inset-bottom,64px) left-(--map-inset-left,12px) z-4 grid max-w-[min(380px,calc(100%-var(--map-inset-left,12px)-12px))] gap-3 rounded-[3px] border border-border bg-card p-4 shadow-lg @max-[600px]:in-data-thing-panel:hidden"
                     >
                       <h2
                         id="welcome-title"
