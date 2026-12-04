@@ -14,16 +14,16 @@ interface SliderProps extends Omit<
 function Slider({ label, className, children, ...props }: SliderProps) {
   return (
     <SliderPrimitive.Slider
-      className={cn("flex flex-col gap-1.5", className)}
+      className={cn("flex w-full flex-col gap-1.5", className)}
       {...props}
     >
       {children}
-      <SliderPrimitive.SliderControl className="flex h-[18px] items-center">
-        <SliderPrimitive.SliderTrack className="relative h-1.5 w-full rounded-full bg-muted">
-          <SliderPrimitive.SliderIndicator className="h-full rounded-full bg-foreground" />
+      <SliderPrimitive.SliderControl className="relative flex h-[18px] w-full touch-none items-center select-none data-disabled:opacity-50">
+        <SliderPrimitive.SliderTrack className="relative h-1.5 w-full grow rounded-full bg-muted select-none">
+          <SliderPrimitive.SliderIndicator className="h-full rounded-full bg-foreground select-none" />
           <SliderPrimitive.SliderThumb
             aria-label={label}
-            className="size-4 rounded-full border border-input bg-popover shadow-sm transition-[box-shadow] hover:ring-4 hover:ring-ring/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-0 has-[:focus-visible]:outline-ring data-[dragging]:ring-4 data-[dragging]:ring-ring/50"
+            className="block size-4 shrink-0 rounded-full border border-input bg-popover shadow-sm transition-[box-shadow] select-none hover:ring-4 hover:ring-ring/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-0 has-[:focus-visible]:outline-ring data-[dragging]:ring-4 data-[dragging]:ring-ring/50"
           />
         </SliderPrimitive.SliderTrack>
       </SliderPrimitive.SliderControl>

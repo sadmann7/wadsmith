@@ -14,7 +14,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { InputGroup, InputGroupInput } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Toggle, ToggleGroup } from "@/components/ui/toggle";
 import {
   type AddedTextures,
@@ -188,11 +192,9 @@ export function TexturePicker({
           </nav>
           <div className="flex min-h-0 flex-col gap-3 p-4">
             <InputGroup className="h-[34px] shrink-0">
-              <Search
-                size={14}
-                className="text-muted-foreground"
-                aria-hidden="true"
-              />
+              <InputGroupAddon>
+                <Search size={14} aria-hidden="true" />
+              </InputGroupAddon>
               <InputGroupInput
                 ref={searchInput}
                 aria-label="Search textures"
