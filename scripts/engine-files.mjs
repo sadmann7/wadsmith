@@ -3,20 +3,38 @@ import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join, relative } from "node:path";
 
-function sha256(data) {
+// The same files as the CI cache key for the built engine.
+export function engineInputs(root) {
+  const files = [
+    ...readdirSync(join(root, "engine"), { recursive: true })
+      .map((name) => join(root, "engine", String(name)))
+      .filter((path) => statSync(path).isFile()),
+    join(root, "scripts", "setup-engine.mjs"),
+    join(root, "scripts", "engine-files.mjs"),
+  ].toSorted((a, b) => a.localeCompare(b));
+  const hash = createHash("sha256");
+  for (const path of files) {
+    hash.update(relative(root, path)).update("\0").update(readFileSync(path));
+  }
+  return hash.digest("hex");
+}
+
+export function sha256(data) {
   return createHash("sha256").update(data).digest("hex");
 }
 
 // A file only reaches its final name after its checksum passes, so neither a
 // failed download nor a damaged cache entry is ever trusted.
-function ensureVerifiedFile({ path, expectedSha256, download }) {
+export function ensureVerifiedFile({ path, expectedSha256, download }) {
   if (existsSync(path)) {
     if (sha256(readFileSync(path)) === expectedSha256) return;
     rmSync(path);
@@ -35,7 +53,7 @@ function ensureVerifiedFile({ path, expectedSha256, download }) {
   }
 }
 
-function replaceDirectory(staging, target) {
+export function replaceDirectory(staging, target) {
   const previous = `${target}.previous`;
   rmSync(previous, { recursive: true, force: true });
   const hadTarget = existsSync(target);
@@ -49,7 +67,7 @@ function replaceDirectory(staging, target) {
   rmSync(previous, { recursive: true, force: true });
 }
 
-function objectKey({ source, headers, config, compiler, flags }) {
+export function objectKey({ source, headers, config, compiler, flags }) {
   const hash = createHash("sha256");
   for (const part of [source, headers, config, compiler, flags.join("\0")]) {
     hash.update(part).update("\0");
@@ -57,7 +75,7 @@ function objectKey({ source, headers, config, compiler, flags }) {
   return hash.digest("hex");
 }
 
-function licenseComment(text, marker = "") {
+export function licenseComment(text, marker = "") {
   const comments = text.match(/\/\*[\s\S]*?\*\/|(?:^[ \t]*\/\/.*\r?\n)+/gm);
   const notice = comments?.find((comment) => comment.includes(marker));
   if (!notice) throw new Error("The file has no licence comment.");
@@ -71,14 +89,14 @@ const allowedArchives = new Set([
   "libemcc.a",
 ]);
 
-function unlicensedArchives(linkMap) {
+export function unlicensedArchives(linkMap) {
   const found = new Set(linkMap.match(/[\w.+-]+\.a\b/g) ?? []);
   return [...found].filter((name) => !allowedArchives.has(name));
 }
 
 // Git searches parent directories and honours repository variables, so a
 // stray .git or environment setting would otherwise point it at another repo.
-function gitIn(directory, args, options = {}) {
+export function gitIn(directory, args, options = {}) {
   const env = { ...process.env };
   const localNames = execFileSync("git", ["rev-parse", "--local-env-vars"], {
     encoding: "utf8",
@@ -98,7 +116,7 @@ function gitIn(directory, args, options = {}) {
 
 // The checkout is always rebuilt from nothing, so whatever sits at the path,
 // including a symlink to someone's own clone, is removed rather than reused.
-function checkOutPinned({ directory, repository, commit }) {
+export function checkOutPinned({ directory, repository, commit }) {
   rmSync(directory, { recursive: true, force: true });
   mkdirSync(directory, { recursive: true });
   gitIn(directory, ["init", "-q"]);
@@ -107,14 +125,3 @@ function checkOutPinned({ directory, repository, commit }) {
   const head = gitIn(directory, ["rev-parse", "HEAD"]).trim();
   if (head !== commit) throw new Error(`${directory} is not at ${commit}.`);
 }
-
-export {
-  checkOutPinned,
-  gitIn,
-  ensureVerifiedFile,
-  licenseComment,
-  objectKey,
-  replaceDirectory,
-  sha256,
-  unlicensedArchives,
-};
