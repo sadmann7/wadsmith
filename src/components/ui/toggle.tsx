@@ -10,15 +10,15 @@ const groupVariants = {
 
 const variants = {
   default:
-    "hover:bg-muted hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground",
+    "hover:not-aria-pressed:bg-muted hover:not-aria-pressed:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground",
   outline:
-    "border border-input shadow-xs hover:bg-accent hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground",
+    "border border-input shadow-xs hover:not-aria-pressed:bg-accent hover:not-aria-pressed:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground",
   segmented:
-    "hover:text-foreground aria-pressed:bg-input/30 aria-pressed:text-foreground aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-input aria-pressed:ring-inset",
+    "hover:not-aria-pressed:text-foreground aria-pressed:bg-input/30 aria-pressed:text-foreground aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-input aria-pressed:ring-inset",
   ghost:
-    "rounded-[6px] hover:not-disabled:not-aria-disabled:bg-accent hover:not-disabled:not-aria-disabled:text-foreground focus-visible:outline-1 focus-visible:outline-offset-1 aria-pressed:bg-primary/14 aria-pressed:text-primary data-checked:bg-primary/14 data-checked:text-primary hover:aria-pressed:bg-primary/18 hover:data-checked:bg-primary/18 disabled:opacity-35 aria-disabled:opacity-35 data-[disabled]:opacity-35",
+    "rounded-[6px] hover:not-disabled:not-aria-disabled:not-aria-pressed:not-data-checked:bg-accent hover:not-disabled:not-aria-disabled:not-aria-pressed:not-data-checked:text-foreground focus-visible:outline-1 focus-visible:outline-offset-1 aria-pressed:bg-primary/14 aria-pressed:text-primary data-checked:bg-primary/14 data-checked:text-primary hover:aria-pressed:bg-primary/18 hover:data-checked:bg-primary/18 disabled:opacity-35 aria-disabled:opacity-35 data-[disabled]:opacity-35",
   floating:
-    "rounded-[10px] border border-border bg-popover shadow-popover hover:not-aria-disabled:bg-accent hover:not-aria-disabled:text-foreground focus-visible:outline-1 focus-visible:outline-offset-1 data-popup-open:bg-accent data-popup-open:text-foreground aria-pressed:bg-linear-to-b aria-pressed:from-primary/14 aria-pressed:to-primary/14 aria-pressed:text-primary hover:aria-pressed:bg-popover hover:aria-pressed:from-primary/18 hover:aria-pressed:to-primary/18 aria-disabled:[&_svg]:opacity-35",
+    "rounded-[10px] border border-border bg-popover shadow-popover hover:not-aria-disabled:not-aria-pressed:bg-accent hover:not-aria-disabled:not-aria-pressed:text-foreground focus-visible:outline-1 focus-visible:outline-offset-1 data-popup-open:bg-accent data-popup-open:text-foreground aria-pressed:bg-primary-tint aria-pressed:text-primary hover:aria-pressed:bg-primary-tint-hover aria-disabled:[&_svg]:opacity-35",
 };
 
 const sizes = {
