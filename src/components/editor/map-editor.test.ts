@@ -604,6 +604,33 @@ describe("map editor parts", () => {
     }
   });
 
+  it("leave the map alone for keys pressed on a map control", () => {
+    const onMapChange = vi.fn();
+    const instance = mapEditor({
+      id,
+      map: testMap,
+      editMode: "sectors",
+      selection: ["room:sector-2"],
+      onMapChange,
+    });
+    for (const key of ["ArrowRight", "Home", "End", "Delete"]) {
+      instance.api.keydown(press(key, { target: mapControl }));
+    }
+    expect(onMapChange).not.toHaveBeenCalled();
+  });
+
+  it("still clear the selection with Escape pressed on a map control", () => {
+    const onSelectionChange = vi.fn();
+    const instance = mapEditor({
+      id,
+      map: testMap,
+      selection: ["room:sector-2"],
+      onSelectionChange,
+    });
+    instance.api.keydown(press("Escape", { target: mapControl }));
+    expect(onSelectionChange).toHaveBeenCalledWith([], expect.anything());
+  });
+
   it("raise floors, ceilings and light with Page Up, Home and Alt", () => {
     let result = null as GameMap | null;
     const instance = mapEditor({
@@ -1827,6 +1854,11 @@ function pointer(
     ...overrides,
   } as unknown as PointerEvent;
 }
+
+const mapControl = {
+  closest: (selector: string) =>
+    selector === "[data-map-control]" ? {} : null,
+} as unknown as EventTarget;
 
 function press(key: string, keys: Partial<KeyboardEvent> = {}) {
   return {

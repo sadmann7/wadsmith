@@ -325,6 +325,23 @@ const readsNothing = {
 
 type BoxMode = "replace" | "add" | "remove";
 
+// Keys a focused button uses itself, or that would edit the selection.
+const controlKeys = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Insert",
+  "Delete",
+  "Backspace",
+  "Enter",
+  " ",
+]);
+
 export const mapEditor = definePrimitive({
   name: "map-editor",
   options: {
@@ -2274,6 +2291,12 @@ export const mapEditor = definePrimitive({
       keydown(event: KeyboardEvent) {
         if (event.defaultPrevented || openMenuFromKey(event)) return;
         if (pickNearby(event)) return;
+        if (
+          controlKeys.has(event.key) &&
+          (event.target as Element | null)?.closest?.("[data-map-control]")
+        ) {
+          return;
+        }
         holdKey(event);
         // Alt held while a room is dragged copies it, and would otherwise
         // move focus to the browser's menu bar.

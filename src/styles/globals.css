@@ -447,7 +447,23 @@
   }
 
   .views[data-layout="map"] .map-actions {
-    right: 155px;
+    right: 215px;
+  }
+
+  .views[data-layout="map"] .map-zoom {
+    right: 153px;
+  }
+
+  @container (width < 380px) {
+    .views[data-layout="map"] .map-actions {
+      top: 56px;
+      right: 74px;
+    }
+
+    .views[data-layout="map"] .map-zoom {
+      top: 56px;
+      right: 12px;
+    }
   }
 
   .views-group {
@@ -1051,7 +1067,6 @@
   }
 
   .map-tools,
-  .view-pill,
   .thing-panel {
     position: absolute;
     z-index: 4;
@@ -1067,19 +1082,32 @@
   }
 
   .map-actions,
+  .map-zoom,
   .view-switch {
     position: absolute;
     z-index: 5;
     top: 12px;
     right: 12px;
     display: flex;
-    gap: 2px;
     align-items: center;
+  }
+
+  .view-switch {
+    gap: 2px;
     padding: 3px;
     border: 1px solid var(--color-border);
     border-radius: 10px;
     background: var(--color-popover);
     box-shadow: var(--shadow-popover);
+  }
+
+  .map-actions {
+    right: 74px;
+  }
+
+  .map-actions,
+  .grid-controls {
+    gap: 6px;
   }
 
   .view-switch [data-slot="segmented-control-indicator"] {
@@ -1162,8 +1190,12 @@
     }
   }
 
-  .view-pill {
+  .grid-controls {
+    position: absolute;
+    z-index: 4;
     right: 12px;
+    bottom: 12px;
+    display: flex;
   }
 
   .map-tools-divider {
