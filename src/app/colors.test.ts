@@ -103,7 +103,13 @@ const shadcnLines = {
   border: "light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%))",
   input: "light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%))",
 };
-const lineTokens = new Set(["border", "input", "ring", "transparent"]);
+const lineTokens = new Set([
+  "border",
+  "input",
+  "control-border",
+  "ring",
+  "transparent",
+]);
 const stateTokens = new Set([
   "primary",
   "destructive",
@@ -199,6 +205,9 @@ describe("color contrast", () => {
       ["ring", "background"],
       ["ring", "card"],
       ["ring", "muted"],
+      ["control-border", "background"],
+      ["control-border", "card"],
+      ["control-border", "popover"],
       ["map-wall", "map-sector"],
       ["map-wall", "map-bg"],
       ["canvas-focus", "map-bg"],
