@@ -282,7 +282,7 @@ export function PlayTogether({
                 onAddStarts={onAddStarts}
               />
               {hasNoConnection ? (
-                <Alert variant="destructive" role="alert">
+                <Alert variant="destructive">
                   You&apos;re offline. Playing together needs a connection.
                   Connect, then create the room again.
                 </Alert>
@@ -374,7 +374,7 @@ function Lobby({ code, players, max, links, lost, onRemove }: LobbyProps) {
         </p>
       </div>
       {lost ? (
-        <Alert variant="destructive" role="alert">
+        <Alert variant="destructive">
           Lost the connection to the game server. Close this and try again.
         </Alert>
       ) : null}

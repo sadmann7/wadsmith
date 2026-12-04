@@ -3,6 +3,24 @@ import * as React from "react";
 
 import { cn } from "@/lib/cn";
 
+function ResizablePanelGroup({
+  className,
+  ...props
+}: React.ComponentProps<typeof ResizablePrimitive.Resizable>) {
+  return (
+    <ResizablePrimitive.Resizable
+      className={cn("flex h-full w-full data-vertical:flex-col", className)}
+      {...props}
+    />
+  );
+}
+
+function ResizablePanel(
+  props: React.ComponentProps<typeof ResizablePrimitive.ResizablePanel>,
+) {
+  return <ResizablePrimitive.ResizablePanel {...props} />;
+}
+
 function ResizableHandle({
   className,
   ...props
@@ -18,6 +36,4 @@ function ResizableHandle({
   );
 }
 
-export { ResizableHandle };
-
-export { Resizable, ResizablePanel } from "@ui-sdk/react/resizable";
+export { ResizableHandle, ResizablePanel, ResizablePanelGroup };
