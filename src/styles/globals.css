@@ -143,14 +143,17 @@
   --font-mono: var(--font-mono);
 }
 
-/* UI SDK gives button[data-slot] a 0.3s transition-delay for its pending dim, which other transition utilities keep. */
+/* UI SDK gives button[data-slot] a 0.3s transition-delay for its pending dim; filter keeps it and colours drop it. */
 @utility transition-control {
   transition-property:
     color, background-color, border-color, outline-color, text-decoration-color,
-    fill, stroke, box-shadow;
-  transition-duration: var(--duration-control);
+    fill, stroke, box-shadow, filter;
+  transition-duration:
+    var(--duration-control), var(--duration-control), var(--duration-control),
+    var(--duration-control), var(--duration-control), var(--duration-control),
+    var(--duration-control), var(--duration-control), 0s;
   transition-timing-function: ease;
-  transition-delay: 0s;
+  transition-delay: 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0.3s;
 }
 
 :root {

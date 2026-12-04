@@ -44,12 +44,8 @@ describe("control transitions", () => {
   });
 
   it("fades colour, background, border, outline and shadow together", () => {
-    const rule = block("@utility transition-control");
-    const properties = /transition-property:([^;]+);/
-      .exec(rule)?.[1]
-      .split(",")
-      .map((value) => value.trim());
-    expect(properties).toEqual(
+    const timing = controlTiming();
+    expect(timing.map(({ property }) => property)).toEqual(
       expect.arrayContaining([
         "color",
         "background-color",
@@ -58,13 +54,17 @@ describe("control transitions", () => {
         "box-shadow",
       ]),
     );
-    expect(rule).toMatch(/transition-duration:\s*var\(--duration-control\);/);
+    for (const { property, duration } of timing) {
+      if (property !== "filter") {
+        expect(duration).toBe("var(--duration-control)");
+      }
+    }
   });
 
-  it("starts without UI SDK's pending delay", () => {
-    expect(block("@utility transition-control")).toMatch(
-      /transition-delay:\s*0s;/,
-    );
+  it("starts colours without UI SDK's pending delay and keeps it on filter", () => {
+    for (const { property, delay } of controlTiming()) {
+      expect(delay).toBe(property === "filter" ? "0.3s" : "0s");
+    }
   });
 
   it("snaps for reduced motion, keyboard moves and theme switches", () => {
@@ -81,4 +81,19 @@ describe("control transitions", () => {
 function block(selector: string) {
   const start = css.indexOf(selector);
   return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
+}
+
+function controlTiming() {
+  const rule = block("@utility transition-control");
+  const list = (name: string) =>
+    (new RegExp(`${name}:([^;]+);`).exec(rule)?.[1] ?? "")
+      .split(/,(?![^(]*\))/)
+      .map((value) => value.trim());
+  const durations = list("transition-duration");
+  const delays = list("transition-delay");
+  return list("transition-property").map((property, index) => ({
+    property,
+    duration: durations[index],
+    delay: delays[index],
+  }));
 }
