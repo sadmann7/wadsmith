@@ -9,7 +9,7 @@ function ResizablePanelGroup({
 }: React.ComponentProps<typeof ResizablePrimitive.Resizable>) {
   return (
     <ResizablePrimitive.Resizable
-      className={cn("flex h-full w-full data-vertical:flex-col", className)}
+      className={cn("flex h-full w-full data-[orientation=vertical]:flex-col", className)}
       {...props}
     />
   );

@@ -17,7 +17,7 @@ function Alert({ variant = "default", className, ...props }: AlertProps) {
       data-slot="alert"
       role="alert"
       className={cn(
-        "relative w-full rounded-lg border bg-card px-4 py-3 text-left wrap-anywhere",
+        "rounded-lg border bg-card px-4 py-3 wrap-anywhere",
         variants[variant],
         className,
       )}
