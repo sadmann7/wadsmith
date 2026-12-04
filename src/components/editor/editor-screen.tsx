@@ -1277,6 +1277,10 @@ export function EditorScreen({
       if (visibleLayout !== "scene") setTool(mode);
       return;
     }
+    if (mode === "things" && placingThings) {
+      thingPanel.open();
+      return;
+    }
     setEditMode(mode);
     setTool("select");
   };
@@ -2235,7 +2239,6 @@ export function EditorScreen({
   const thingPanel = useThingPanel({
     isPlacing: placingThings,
     getDefaultTab: () => defaultThingTab(map, thingPicked),
-    onPlace: () => chooseMode("things"),
     onClose: () => returnFocus(),
   });
   const showLibrary = thingPanel.isShown;
@@ -3325,9 +3328,7 @@ export function EditorScreen({
                     <MapTools
                       value={mapMode}
                       keys={shortcutKeys}
-                      isLibraryOpen={showLibrary}
                       onValueChange={chooseMode}
-                      onLibraryToggle={thingPanel.toggle}
                     />
                   )}
                   {isMapWide ? (
@@ -3380,9 +3381,7 @@ export function EditorScreen({
                         value={mapMode}
                         isDrawDisabled
                         keys={shortcutKeys}
-                        isLibraryOpen={showLibrary}
                         onValueChange={chooseMode}
-                        onLibraryToggle={thingPanel.toggle}
                       />
                     ) : null}
                   </div>

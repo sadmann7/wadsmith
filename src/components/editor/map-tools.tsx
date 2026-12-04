@@ -1,11 +1,9 @@
 import * as SegmentedControlPrimitive from "@ui-sdk/react/segmented-control";
-import * as TogglePrimitive from "@ui-sdk/react/toggle";
 import {
   CircleDot,
   PenLine,
   Pentagon,
   Route,
-  Shapes,
   Slash,
   Waypoints,
 } from "lucide-react";
@@ -51,19 +49,15 @@ const modes: {
 interface MapToolsProps {
   value: MapMode;
   isDrawDisabled?: boolean;
-  isLibraryOpen?: boolean;
   keys: Record<EditorShortcut, string>;
   onValueChange: (mode: MapMode) => void;
-  onLibraryToggle?: () => void;
 }
 
 export function MapTools({
   value,
   isDrawDisabled = false,
-  isLibraryOpen = false,
   keys,
   onValueChange,
-  onLibraryToggle,
 }: MapToolsProps) {
   return (
     <div className="map-tools" data-agent-hidden data-map-control>
@@ -91,6 +85,9 @@ export function MapTools({
                     disabled={
                       isDrawDisabled && (mode === "draw" || mode === "line")
                     }
+                    onClick={
+                      mode === value ? () => onValueChange(mode) : undefined
+                    }
                   />
                 }
               >
@@ -108,29 +105,6 @@ export function MapTools({
           </React.Fragment>
         ))}
       </SegmentedControlPrimitive.SegmentedControl>
-      {onLibraryToggle ? (
-        <>
-          <span className="map-tools-divider" aria-hidden="true" />
-          <Tooltip type="label">
-            <TooltipTrigger
-              render={
-                <TogglePrimitive.Toggle
-                  className={toggleVariants({
-                    variant: "ghost",
-                    size: "icon-lg",
-                  })}
-                  aria-label="Place things"
-                  pressed={isLibraryOpen}
-                  onPressedChange={onLibraryToggle}
-                />
-              }
-            >
-              <Shapes size={18} aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipContent>Place things</TooltipContent>
-          </Tooltip>
-        </>
-      ) : null}
     </div>
   );
 }

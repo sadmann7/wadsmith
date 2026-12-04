@@ -5,14 +5,12 @@ import type { ThingTab } from "@/components/editor/thing-library";
 interface UseThingPanelOptions {
   isPlacing: boolean;
   getDefaultTab: () => ThingTab;
-  onPlace: () => void;
   onClose: () => void;
 }
 
 export function useThingPanel({
   isPlacing,
   getDefaultTab,
-  onPlace,
   onClose,
 }: UseThingPanelOptions) {
   const [isOpen, setIsOpen] = React.useState(true);
@@ -36,12 +34,7 @@ export function useThingPanel({
     onClose();
   };
 
-  const toggle = () => {
-    if (isShown) {
-      close();
-      return;
-    }
-    if (!isPlacing) onPlace();
+  const open = () => {
     setIsOpen(true);
     requestAnimationFrame(() => searchRef.current?.focus());
   };
@@ -54,6 +47,6 @@ export function useThingPanel({
     setQuery,
     setTab,
     close,
-    toggle,
+    open,
   };
 }
