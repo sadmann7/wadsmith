@@ -173,8 +173,8 @@
   --duration-control: 120ms;
 }
 
-/* A keyboard move lands in the frame of the key press. */
-:root[data-input-mode="keyboard"] {
+/* Keyboard moves and theme switches land in one frame, like the surfaces around them. */
+:root:is([data-input-mode="keyboard"], [data-theme-changing]) {
   --duration-control: 0s;
 }
 

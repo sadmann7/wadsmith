@@ -72,13 +72,13 @@ describe("control transitions", () => {
     );
   });
 
-  it("snaps for reduced motion and keyboard moves", () => {
+  it("snaps for reduced motion, keyboard moves and theme switches", () => {
     const reduced = css.slice(
       css.indexOf("@media (prefers-reduced-motion: reduce)"),
     );
     expect(reduced).toMatch(/^[^}]*--duration-control:\s*0s;/);
-    expect(block(':root[data-input-mode="keyboard"]')).toMatch(
-      /--duration-control:\s*0s;/,
-    );
+    expect(
+      block(':root:is([data-input-mode="keyboard"], [data-theme-changing])'),
+    ).toMatch(/--duration-control:\s*0s;/);
   });
 });

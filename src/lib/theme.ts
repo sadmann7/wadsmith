@@ -17,4 +17,15 @@ export function isTheme(value: string): value is Theme {
 export const colorScheme = createColorScheme({
   global: true,
   storage: createLocalStorage(themeStorageKey),
+  onValueChange: holdControlTransitions,
+  onSystemValueChange: holdControlTransitions,
 });
+
+function holdControlTransitions() {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.dataset.themeChanging = "";
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => delete root.dataset.themeChanging),
+  );
+}
