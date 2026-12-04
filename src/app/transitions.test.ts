@@ -62,8 +62,9 @@ describe("control transitions", () => {
   });
 
   it("starts colours without UI SDK's pending delay and keeps it on filter", () => {
-    for (const { property, delay } of controlTiming()) {
+    for (const { property, delay, pendingDelay } of controlTiming()) {
       expect(delay).toBe(property === "filter" ? "0.3s" : "0s");
+      expect(pendingDelay).toBe(property === "filter" ? "0.15s" : "0s");
     }
   });
 
@@ -85,15 +86,18 @@ function block(selector: string) {
 
 function controlTiming() {
   const rule = block("@utility transition-control");
-  const list = (name: string) =>
-    (new RegExp(`${name}:([^;]+);`).exec(rule)?.[1] ?? "")
+  const pending = rule.slice(rule.indexOf("&[data-pending]"));
+  const list = (text: string, name: string) =>
+    (new RegExp(`${name}:([^;]+);`).exec(text)?.[1] ?? "")
       .split(/,(?![^(]*\))/)
       .map((value) => value.trim());
-  const durations = list("transition-duration");
-  const delays = list("transition-delay");
-  return list("transition-property").map((property, index) => ({
+  const durations = list(rule, "transition-duration");
+  const delays = list(rule, "transition-delay");
+  const pendingDelays = list(pending, "transition-delay");
+  return list(rule, "transition-property").map((property, index) => ({
     property,
     duration: durations[index],
     delay: delays[index],
+    pendingDelay: pendingDelays[index],
   }));
 }

@@ -154,6 +154,10 @@
     var(--duration-control), var(--duration-control), 0s;
   transition-timing-function: ease;
   transition-delay: 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0.3s;
+
+  &[data-pending] {
+    transition-delay: 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0.15s;
+  }
 }
 
 :root {
