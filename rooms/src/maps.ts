@@ -70,7 +70,7 @@ type Write =
   | { ok: false; status: 403 | 404 }
   | { ok: false; status: 409; revision: number; map: string };
 
-class MapCopy extends DurableObject<MapsEnv> {
+export class MapCopy extends DurableObject<MapsEnv> {
   private readonly limits = new WeakMap<WebSocket, ConnectionLimits>();
   // The map as last stored, kept while the object is awake so each edit
   // doesn't read and parse it again.
@@ -681,5 +681,3 @@ function toHex(bytes: Uint8Array) {
     "",
   );
 }
-
-export { MapCopy };

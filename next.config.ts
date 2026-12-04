@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 import { engineVersion } from "./scripts/engine-version.mjs";
 
 const nextConfig: NextConfig = {
+  agentRules: false,
   devIndicators: false,
   reactCompiler: true,
   experimental: {

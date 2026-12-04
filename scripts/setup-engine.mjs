@@ -17,6 +17,7 @@ import { deflateRawSync, gzipSync } from "node:zlib";
 
 import {
   checkOutPinned,
+  engineInputs,
   ensureVerifiedFile,
   gitIn,
   licenseComment,
@@ -491,6 +492,7 @@ function writeEngineInfo() {
           repository: woofRepository,
         },
         freedoom: { version: freedoomVersion },
+        inputs: engineInputs(root),
         licenses: readdirSync(join(staging, "licenses"))
           .filter((name) => name !== "README.txt")
           .toSorted(),

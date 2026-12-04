@@ -11,6 +11,7 @@
     "dev": "next dev",
     "dev:coop": "concurrently -n next,rooms \"next dev\" \"pnpm dev:rooms\"",
     "dev:rooms": "wrangler dev --config rooms/wrangler.jsonc",
+    "engine:diff": "git -C .cache/woof add -AN && git -C .cache/woof diff > engine/woof.patch",
     "format": "oxfmt --write",
     "format:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings .",

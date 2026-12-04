@@ -41,7 +41,7 @@ type Listing = Pick<
   "id" | "kind" | "title" | "author" | "game" | "publishedAt"
 > & { maps: number };
 
-class Gallery extends DurableObject<PublishEnv> {
+export class Gallery extends DurableObject<PublishEnv> {
   constructor(ctx: DurableObjectState, env: PublishEnv) {
     super(ctx, env);
     ctx.storage.sql.exec(`create table if not exists listed (
@@ -353,5 +353,3 @@ async function hash(bytes: Uint8Array) {
     "",
   );
 }
-
-export { Gallery };

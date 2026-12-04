@@ -1,7 +1,6 @@
-import type { GameMap } from "@/lib/map/types";
-
 import { customThingWarnings } from "@/lib/wad/custom-things";
 
+import type { GameMap } from "./types";
 import type { CheckContext } from "./validate";
 
 import { type CheckedIssue, checkMap } from "./checks";

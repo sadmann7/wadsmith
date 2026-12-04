@@ -1,11 +1,13 @@
-import type { MouseMode } from "@/lib/engine/mouse-capture";
-import type { Skill } from "@/lib/engine/runtime";
 import type { GameMap, KeyColor, Point, Thing } from "@/lib/map/types";
 
-import { minimapSpan } from "@/lib/engine/runtime";
 import { keyThings } from "@/lib/map/catalog";
 import { sectorAt, wallOwners } from "@/lib/map/geometry";
 import { actionForSpecial, endsLevel, getIsTeleport } from "@/lib/map/lines";
+
+import type { MouseMode } from "./mouse-capture";
+import type { Skill } from "./runtime";
+
+import { minimapSpan } from "./runtime";
 
 export type MinimapLineKind = "wall" | "step" | "door" | "exit";
 

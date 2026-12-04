@@ -1,8 +1,4 @@
-import {
-  FileInput,
-  FileInputDropzone,
-  FileInputTrigger,
-} from "@ui-sdk/react/file-input";
+import * as FileInputPrimitive from "@ui-sdk/react/file-input";
 import {
   Download,
   Ellipsis,
@@ -452,7 +448,7 @@ export function EpisodeHome({
             slot. Drag a row to change the order.
           </p>
         ) : null}
-        <FileInput
+        <FileInputPrimitive.FileInput
           className="max-w-none"
           multiple
           accept={importTypes}
@@ -475,7 +471,7 @@ export function EpisodeHome({
             }
           }}
         >
-          <FileInputDropzone className="group relative flex flex-col items-stretch gap-5 rounded-[6px] border-0 p-0 text-left text-foreground outline-2 outline-offset-4 outline-transparent data-[dragging]:border-0 data-[dragging]:bg-transparent data-[dragging]:outline-primary data-[dragging]:outline-dashed">
+          <FileInputPrimitive.FileInputDropzone className="group relative flex flex-col items-stretch gap-5 rounded-[6px] border-0 p-0 text-left text-foreground outline-2 outline-offset-4 outline-transparent data-[dragging]:border-0 data-[dragging]:bg-transparent data-[dragging]:outline-primary data-[dragging]:outline-dashed">
             {sorted.length > 0 ? (
               <table className="w-full border-separate border-spacing-0 text-left">
                 <thead>
@@ -552,9 +548,9 @@ export function EpisodeHome({
                     <Plus size={14} aria-hidden="true" />
                     Add a map in {nextSlot}
                   </button>
-                  <FileInputTrigger className="min-h-[24px] border-0 bg-transparent px-1 py-0 text-sm text-muted-foreground hover:text-foreground hover:underline">
+                  <FileInputPrimitive.FileInputTrigger className="min-h-[24px] border-0 bg-transparent px-1 py-0 text-sm text-muted-foreground hover:text-foreground hover:underline">
                     or import a map file or WAD
-                  </FileInputTrigger>
+                  </FileInputPrimitive.FileInputTrigger>
                 </>
               ) : (
                 <p className="m-0 text-sm text-muted-foreground">
@@ -569,8 +565,8 @@ export function EpisodeHome({
               <Upload size={16} />
               Drop a map file, WAD or zip to import it
             </div>
-          </FileInputDropzone>
-        </FileInput>
+          </FileInputPrimitive.FileInputDropzone>
+        </FileInputPrimitive.FileInput>
       </main>
       <input
         ref={episodeFile}

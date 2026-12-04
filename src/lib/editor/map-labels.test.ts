@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Point } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
-import { zoomStep } from "@/lib/editor/zoom";
 import { loopPolygon } from "@/lib/map/geometry";
 import { starterMap } from "@/lib/map/starter-map";
 
@@ -13,6 +12,7 @@ import {
   labelPoint,
   smallLabelScale,
 } from "./map-labels";
+import { zoomStep } from "./zoom";
 
 describe("labelPoint", () => {
   const hall = box(0, 0, 512, 512);

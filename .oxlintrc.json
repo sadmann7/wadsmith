@@ -97,7 +97,11 @@
     "wadsmith/top-down-order": "warn",
     "wadsmith/comment-style": "error",
     "wadsmith/no-low-value-comments": "error",
-    "wadsmith/no-inline-props": "error"
+    "wadsmith/no-inline-props": "error",
+    "wadsmith/export-style": "error",
+    "wadsmith/jsdoc-placement": "error",
+    "wadsmith/namespace-imports": "error",
+    "wadsmith/same-folder-imports": "error"
   },
   "overrides": [
     {

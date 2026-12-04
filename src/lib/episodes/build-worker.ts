@@ -4,12 +4,12 @@ import type { Lump } from "@/lib/wad/compile";
 
 import { buildAndCheck, buildMap } from "./episode-data";
 
-interface BuildCheckRequest {
+export interface BuildCheckRequest {
   id: number;
   map: GameMap;
   vanilla: boolean;
 }
-interface BuildCheckResult {
+export interface BuildCheckResult {
   id: number;
   problem: string | null;
   lumps: Lump[] | null;
@@ -35,5 +35,3 @@ scope.addEventListener(
     );
   },
 );
-
-export type { BuildCheckRequest, BuildCheckResult };

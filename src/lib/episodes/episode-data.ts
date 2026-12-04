@@ -8,7 +8,6 @@ import {
   type GameInfo,
   slotCount as gameSlots,
 } from "@/lib/engine/game";
-import { type CloudLink, parseCloudLink } from "@/lib/episodes/cloud";
 import { checkMap } from "@/lib/map/checks";
 import { addRoomOnSide, type RoomSide } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
@@ -17,6 +16,8 @@ import { blankMap, starterMap } from "@/lib/map/starter-map";
 import { loadSavedMap, MapFileError, parseMap } from "@/lib/map/storage";
 import { compileLumps } from "@/lib/wad/compile";
 import { vanillaWarnings } from "@/lib/wad/vanilla-check";
+
+import { type CloudLink, parseCloudLink } from "./cloud";
 
 export interface Episode {
   id: string;
