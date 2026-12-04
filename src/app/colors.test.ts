@@ -106,7 +106,7 @@ const shadcnLines = {
 const lineTokens = new Set([
   "border",
   "input",
-  "control-border",
+  "line-strong",
   "ring",
   "transparent",
 ]);
@@ -136,6 +136,22 @@ describe("border colors", () => {
         .map(([match]) => `${file}: ${match}`),
     );
     expect(offenders).toEqual([]);
+  });
+
+  it("keeps the faint input line on borders and rings", () => {
+    const inputFills = sources.flatMap(({ file, text }) =>
+      [
+        ...text.matchAll(
+          /(?<![\w-])(?:bg|fill|stroke)-input(?![\w/-])|var\(--color-input\)/g,
+        ),
+      ].map(([match]) => `${file}: ${match}`),
+    );
+    const inputInCss = [
+      ...components.matchAll(/([\w-]+):[^;{}]*var\(--color-input\)/g),
+    ]
+      .map((match) => match[1])
+      .filter((property) => !property.startsWith("border"));
+    expect([...inputFills, ...inputInCss]).toEqual([]);
   });
 
   it("draws borders in the stylesheet with line, state or map tokens", () => {
@@ -205,9 +221,9 @@ describe("color contrast", () => {
       ["ring", "background"],
       ["ring", "card"],
       ["ring", "muted"],
-      ["control-border", "background"],
-      ["control-border", "card"],
-      ["control-border", "popover"],
+      ["line-strong", "background"],
+      ["line-strong", "card"],
+      ["line-strong", "popover"],
       ["map-wall", "map-sector"],
       ["map-wall", "map-bg"],
       ["canvas-focus", "map-bg"],

@@ -31,7 +31,7 @@
   );
   --color-border: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%));
   --color-input: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%));
-  --color-control-border: light-dark(
+  --color-line-strong: light-dark(
     oklch(0.615 0.028 273.3),
     oklch(0.556 0.031 276.4)
   );
@@ -225,7 +225,7 @@
   );
   --color-border: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%));
   --color-input: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%));
-  --color-control-border: light-dark(
+  --color-line-strong: light-dark(
     oklch(0.615 0.028 273.3),
     oklch(0.556 0.031 276.4)
   );
@@ -564,7 +564,7 @@
   }
 
   .views[data-layout="split"] .pane:focus-within::after {
-    box-shadow: inset 0 0 0 1px var(--color-input);
+    box-shadow: inset 0 0 0 1px var(--color-line-strong);
   }
 
   :root[data-input-mode="keyboard"]

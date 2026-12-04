@@ -11,7 +11,7 @@ function Checkbox({
   return (
     <CheckboxPrimitive.Checkbox
       className={cn(
-        "peer relative flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[calc(var(--ui-radius)/2)] border border-control-border bg-popover p-0 text-popover transition-control aria-invalid:border-destructive data-checked:border-foreground data-checked:bg-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        "peer relative flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[calc(var(--ui-radius)/2)] border border-line-strong bg-popover p-0 text-popover transition-control aria-invalid:border-destructive data-checked:border-foreground data-checked:bg-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className,
       )}
       {...props}
