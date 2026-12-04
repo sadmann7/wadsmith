@@ -71,7 +71,7 @@ export function MapTools({
     const group = groupRef.current;
     if (!group?.contains(document.activeElement)) return;
     group
-      .querySelector<HTMLElement>("[role=radio][aria-checked=true]")
+      .querySelector<HTMLElement>(`[aria-label="${modeNames[value]}"]`)
       ?.focus();
   }, [value]);
 
