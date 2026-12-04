@@ -398,6 +398,10 @@
     outline-color: var(--color-ring);
   }
 
+  a {
+    text-decoration-color: var(--color-line-strong);
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 0;
