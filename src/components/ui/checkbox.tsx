@@ -16,7 +16,7 @@ function Checkbox({
       )}
       {...props}
     >
-      <CheckboxPrimitive.CheckboxIndicator className="grid place-content-center text-current transition-none">
+      <CheckboxPrimitive.CheckboxIndicator className="grid place-content-center transition-none">
         <Check size={12} strokeWidth={3} aria-hidden="true" />
       </CheckboxPrimitive.CheckboxIndicator>
     </CheckboxPrimitive.Checkbox>
