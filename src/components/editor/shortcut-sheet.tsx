@@ -163,7 +163,7 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
             >
               <div className="flex items-center gap-1.5">
                 <SelectLabel>Keys</SelectLabel>
-                <SelectTrigger className="min-h-7 border-transparent bg-transparent px-1.5 shadow-none hover:not-disabled:bg-accent [&>svg]:size-3">
+                <SelectTrigger className="min-h-7 border-transparent bg-transparent px-1.5 shadow-none hover:not-disabled:bg-accent [&>svg]:size-[12px]">
                   <SelectValue />
                 </SelectTrigger>
               </div>
