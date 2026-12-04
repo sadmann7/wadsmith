@@ -278,6 +278,7 @@ import {
 } from "./map-home";
 import { type EpisodeEntry, type MapHealth, MapSwitcher } from "./map-switcher";
 import { type MapMode, MapTools, modeNames } from "./map-tools";
+import { GridControls, ZoomControl } from "./map-view-controls";
 import { NewMapPanel } from "./new-map-panel";
 import { PlayerDock } from "./player-dock";
 import { PlaytestPanel } from "./playtest-panel";
@@ -296,7 +297,6 @@ import { SurfacePanel } from "./surface-panel";
 import { TexturePicker } from "./texture-picker";
 import { defaultThingTab, ThingLibrary } from "./thing-library";
 import { TransformDialog } from "./transform-dialog";
-import { ViewPill } from "./view-pill";
 
 const followTitle =
   "Move the 3D view to each room, wall or thing selected on the map";
@@ -3189,6 +3189,14 @@ export function EditorScreen({
                       camera={camera}
                       findCameraKeys={shortcutKeys.findCamera}
                       fitMapKeys={shortcutKeys.fitMap}
+                      zoomControl={
+                        <ZoomControl
+                          keys={shortcutKeys}
+                          zoomMenu={zoomMenu}
+                          zoomRef={showZoom}
+                          onZoomAction={runZoomAction}
+                        />
+                      }
                       onFindCamera={handleCanvasFindCamera}
                       cameraLook={
                         !showCamera ? "hidden" : isFollowing ? "faint" : "shown"
@@ -3207,7 +3215,7 @@ export function EditorScreen({
                         hasAgentCard && "[data-agent-card]",
                         showMapDock && ".player-dock",
                         ".map-tools",
-                        isMapWide && ".view-pill",
+                        isMapWide && ".grid-controls",
                       ]
                         .filter(Boolean)
                         .join(", ")}
@@ -3325,17 +3333,14 @@ export function EditorScreen({
                     />
                   )}
                   {isMapWide ? (
-                    <ViewPill
+                    <GridControls
                       gridSize={gridSetting.size}
                       gridMenu={gridMenu}
                       isSnapping={gridSetting.snap}
                       keys={shortcutKeys}
-                      zoomMenu={zoomMenu}
-                      zoomRef={showZoom}
                       onSnapChange={(snap) =>
                         changeGrid({ ...gridSetting, snap })
                       }
-                      onZoomAction={runZoomAction}
                     />
                   ) : null}
                 </section>
@@ -3988,34 +3993,19 @@ export function EditorScreen({
               X - Y -
             </span>
             {isMapWide ? null : (
-              <>
-                <Menu>
-                  <MenuTrigger
-                    className={buttonVariants({
-                      variant: "text",
-                      className: "min-h-5 px-1 font-mono text-[11px]",
-                    })}
-                    title={gridTitle}
-                  >
-                    Grid {gridSetting.size} · Snap{" "}
-                    {gridSetting.snap ? "on" : "off"}
-                  </MenuTrigger>
-                  {gridMenu}
-                </Menu>
-                <Menu onAction={runZoomAction}>
-                  <MenuTrigger
-                    className={buttonVariants({
-                      variant: "text",
-                      className: "min-h-5 px-1 font-mono text-[11px]",
-                    })}
-                    title="Zoom"
-                  >
-                    Zoom&nbsp;
-                    <span ref={showZoom} />
-                  </MenuTrigger>
-                  {zoomMenu}
-                </Menu>
-              </>
+              <Menu>
+                <MenuTrigger
+                  className={buttonVariants({
+                    variant: "text",
+                    className: "min-h-5 px-1 font-mono text-[11px]",
+                  })}
+                  title={gridTitle}
+                >
+                  Grid {gridSetting.size} · Snap{" "}
+                  {gridSetting.snap ? "on" : "off"}
+                </MenuTrigger>
+                {gridMenu}
+              </Menu>
             )}
             {tooBig ? (
               <span role="alert" className="text-destructive">

@@ -1,4 +1,3 @@
-import * as ToolbarPrimitive from "@ui-sdk/react/toolbar";
 import {
   Bot,
   Focus,
@@ -112,6 +111,7 @@ interface MapCanvasProps extends React.ComponentProps<typeof MapEditor> {
   cameraLook?: "shown" | "faint" | "hidden";
   findCameraKeys?: string;
   fitMapKeys?: string;
+  zoomControl?: React.ReactNode;
   onFindCamera?: () => void;
 }
 
@@ -128,6 +128,7 @@ export const MapCanvas = React.memo(function MapCanvas({
   cameraLook = "shown",
   findCameraKeys,
   fitMapKeys,
+  zoomControl,
   onFindCamera,
   onViewChange,
   ...props
@@ -531,7 +532,8 @@ export const MapCanvas = React.memo(function MapCanvas({
           <span className="map-camera-arrow" aria-hidden="true" />
         </MapCamera>
       </MapWorld>
-      <ToolbarPrimitive.Toolbar
+      <div
+        role="group"
         aria-label="Map view"
         className="map-actions"
         data-map-control
@@ -549,7 +551,8 @@ export const MapCanvas = React.memo(function MapCanvas({
         <MapAction label="Fit map" keys={fitMapKeys} render={<MapFit />}>
           <Maximize size={16} aria-hidden="true" />
         </MapAction>
-      </ToolbarPrimitive.Toolbar>
+        {zoomControl}
+      </div>
     </MapEditor>
   );
 });
@@ -565,13 +568,13 @@ function MapAction({ label, keys, render, children }: MapActionProps) {
   return (
     <Tooltip type="label" shortcut={keys || undefined}>
       <TooltipTrigger
-        render={
-          <ToolbarPrimitive.ToolbarButton
-            render={render}
-            aria-label={label}
-            className={toggleVariants({ variant: "ghost", size: "icon-sm" })}
-          />
-        }
+        render={render}
+        aria-label={label}
+        className={toggleVariants({
+          variant: "floating",
+          size: "float-top",
+          className: "px-0",
+        })}
       >
         {children}
       </TooltipTrigger>

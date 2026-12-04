@@ -1,6 +1,5 @@
 import { ariaKeyshortcuts } from "@ui-sdk/core";
 import * as TogglePrimitive from "@ui-sdk/react/toggle";
-import * as ToolbarPrimitive from "@ui-sdk/react/toolbar";
 import { Grid3x3, Magnet } from "lucide-react";
 import * as React from "react";
 
@@ -16,31 +15,28 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-interface ViewPillProps {
+type ShortcutKeys = Partial<Record<EditorShortcut, string>>;
+
+interface GridControlsProps {
   gridSize: number;
   gridMenu: React.ReactNode;
   isSnapping: boolean;
-  keys: Partial<Record<EditorShortcut, string>>;
-  zoomMenu: React.ReactNode;
-  zoomRef: React.Ref<HTMLSpanElement>;
+  keys: ShortcutKeys;
   onSnapChange: (snap: boolean) => void;
-  onZoomAction: (action: string) => void;
 }
 
-export function ViewPill({
+export function GridControls({
   gridSize,
   gridMenu,
   isSnapping,
   keys,
-  zoomMenu,
-  zoomRef,
   onSnapChange,
-  onZoomAction,
-}: ViewPillProps) {
+}: GridControlsProps) {
   return (
-    <ToolbarPrimitive.Toolbar
-      aria-label="Grid and zoom"
-      className="view-pill"
+    <div
+      role="group"
+      aria-label="Grid"
+      className="grid-controls"
       data-map-control
       data-agent-hidden
     >
@@ -48,11 +44,10 @@ export function ViewPill({
         <Tooltip>
           <TooltipTrigger
             render={
-              <ToolbarPrimitive.ToolbarButton
-                render={<MenuTrigger />}
+              <MenuTrigger
                 className={toggleVariants({
-                  variant: "ghost",
-                  size: "lg",
+                  variant: "floating",
+                  size: "float-bottom",
                   className: "font-mono text-xs",
                 })}
                 aria-label={`Grid ${gridSize}`}
@@ -68,7 +63,7 @@ export function ViewPill({
           </TooltipTrigger>
           <TooltipContent>
             Grid size
-            <PillKeys keys={[keys.gridSmaller, keys.gridLarger]} />
+            <ControlKeys keys={[keys.gridSmaller, keys.gridLarger]} />
           </TooltipContent>
         </Tooltip>
         {gridMenu}
@@ -77,7 +72,11 @@ export function ViewPill({
         <TooltipTrigger
           render={
             <TogglePrimitive.Toggle
-              className={toggleVariants({ variant: "ghost", size: "icon-lg" })}
+              className={toggleVariants({
+                variant: "floating",
+                size: "float-bottom",
+                className: "px-0",
+              })}
               aria-label="Snap to grid"
               pressed={isSnapping}
               onPressedChange={onSnapChange}
@@ -88,36 +87,52 @@ export function ViewPill({
         </TooltipTrigger>
         <TooltipContent>
           Snap to grid
-          <PillKeys keys={[keys.snap]} />
+          <ControlKeys keys={[keys.snap]} />
         </TooltipContent>
       </Tooltip>
-      <ToolbarPrimitive.ToolbarSeparator className="map-tools-divider" />
-      <Menu onAction={onZoomAction}>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <ToolbarPrimitive.ToolbarButton
-                render={<MenuTrigger />}
-                className={toggleVariants({
-                  variant: "ghost",
-                  size: "lg",
-                  className: "font-mono text-xs",
-                })}
-                aria-keyshortcuts={shortcutList([keys.zoomOut, keys.zoomIn])}
-              />
-            }
-          >
-            <span className="sr-only">Zoom </span>
-            <span ref={zoomRef} />
-          </TooltipTrigger>
-          <TooltipContent>
-            Zoom
-            <PillKeys keys={[keys.zoomOut, keys.zoomIn]} />
-          </TooltipContent>
-        </Tooltip>
-        {zoomMenu}
-      </Menu>
-    </ToolbarPrimitive.Toolbar>
+    </div>
+  );
+}
+
+interface ZoomControlProps {
+  keys: ShortcutKeys;
+  zoomMenu: React.ReactNode;
+  zoomRef: React.Ref<HTMLSpanElement>;
+  onZoomAction: (action: string) => void;
+}
+
+export function ZoomControl({
+  keys,
+  zoomMenu,
+  zoomRef,
+  onZoomAction,
+}: ZoomControlProps) {
+  return (
+    <Menu onAction={onZoomAction}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <MenuTrigger
+              className={toggleVariants({
+                variant: "floating",
+                size: "float-top",
+                className: "min-w-[56px] font-mono text-xs",
+              })}
+              data-map-control
+              aria-keyshortcuts={shortcutList([keys.zoomOut, keys.zoomIn])}
+            />
+          }
+        >
+          <span className="sr-only">Zoom </span>
+          <span ref={zoomRef} />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          Zoom
+          <ControlKeys keys={[keys.zoomOut, keys.zoomIn]} />
+        </TooltipContent>
+      </Tooltip>
+      {zoomMenu}
+    </Menu>
   );
 }
 
@@ -128,11 +143,11 @@ function shortcutList(keys: (string | undefined)[]) {
   return list.length > 0 ? list.join(" ") : undefined;
 }
 
-interface PillKeysProps {
+interface ControlKeysProps {
   keys: (string | undefined)[];
 }
 
-function PillKeys({ keys }: PillKeysProps) {
+function ControlKeys({ keys }: ControlKeysProps) {
   return keys.map((key) =>
     key ? (
       <TooltipShortcut key={key}>

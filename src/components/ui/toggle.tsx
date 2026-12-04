@@ -17,6 +17,8 @@ const variants = {
     "hover:text-foreground aria-pressed:bg-input/30 aria-pressed:text-foreground aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-input aria-pressed:ring-inset",
   ghost:
     "rounded-[6px] hover:not-disabled:not-aria-disabled:bg-accent hover:not-disabled:not-aria-disabled:text-foreground focus-visible:outline-1 focus-visible:outline-offset-1 aria-pressed:bg-primary/14 aria-pressed:text-primary data-checked:bg-primary/14 data-checked:text-primary hover:aria-pressed:bg-primary/18 hover:data-checked:bg-primary/18 disabled:opacity-35 aria-disabled:opacity-35 data-[disabled]:opacity-35",
+  floating:
+    "rounded-[10px] border border-border bg-popover shadow-popover hover:not-aria-disabled:bg-accent hover:not-aria-disabled:text-foreground focus-visible:outline-1 focus-visible:outline-offset-1 data-popup-open:bg-accent data-popup-open:text-foreground aria-pressed:bg-linear-to-b aria-pressed:from-primary/14 aria-pressed:to-primary/14 aria-pressed:text-primary hover:aria-pressed:bg-popover hover:aria-pressed:from-primary/18 hover:aria-pressed:to-primary/18 aria-disabled:[&_svg]:opacity-35",
 };
 
 const sizes = {
@@ -25,6 +27,8 @@ const sizes = {
   lg: "h-[36px] min-w-[36px] gap-[6px] px-[8px]",
   "icon-sm": "size-[30px] p-0",
   "icon-lg": "size-[36px] p-0",
+  "float-top": "h-[38px] min-w-[38px] gap-[6px] px-[10px]",
+  "float-bottom": "h-[44px] min-w-[44px] gap-[6px] px-[12px]",
 };
 
 type ToggleVariant = keyof typeof variants;
