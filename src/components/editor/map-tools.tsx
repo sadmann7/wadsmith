@@ -65,9 +65,20 @@ export function MapTools({
   onValueChange,
   onLibraryToggle,
 }: MapToolsProps) {
+  const groupRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const group = groupRef.current;
+    if (!group?.contains(document.activeElement)) return;
+    group
+      .querySelector<HTMLElement>("[role=radio][aria-checked=true]")
+      ?.focus();
+  }, [value]);
+
   return (
     <div className="map-tools" data-agent-hidden data-map-control>
       <SegmentedControlPrimitive.SegmentedControl
+        ref={groupRef}
         aria-label="Mode"
         className="map-tools-group"
         value={value}
