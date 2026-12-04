@@ -1272,6 +1272,16 @@ export function EditorScreen({
     }
   };
 
+  const placingThings = editMode === "things" || tool === "thing";
+  const thingPicked =
+    tool === "thing" ? { kind: thingKind, type: placingType } : null;
+  const thingPanel = useThingPanel({
+    isPlacing: placingThings,
+    getDefaultTab: () => defaultThingTab(map, thingPicked),
+    onClose: () => returnFocus(),
+  });
+  const showLibrary = thingPanel.isShown;
+
   const chooseMode = (mode: MapMode) => {
     if (mode === "draw" || mode === "line") {
       if (visibleLayout !== "scene") setTool(mode);
@@ -2233,15 +2243,6 @@ export function EditorScreen({
         ...(thingRoom ? [thingRoom.name] : []),
       ].join(" · ")
     : "";
-  const placingThings = editMode === "things" || tool === "thing";
-  const thingPicked =
-    tool === "thing" ? { kind: thingKind, type: placingType } : null;
-  const thingPanel = useThingPanel({
-    isPlacing: placingThings,
-    getDefaultTab: () => defaultThingTab(map, thingPicked),
-    onClose: () => returnFocus(),
-  });
-  const showLibrary = thingPanel.isShown;
   const roomSelected =
     !selectedSwitch &&
     !thing &&

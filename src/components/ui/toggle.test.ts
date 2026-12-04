@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { toggleVariants, type ToggleVariant } from "./toggle";
+import { type ToggleVariant, toggleVariants } from "./toggle";
 
 const variants: ToggleVariant[] = [
   "default",

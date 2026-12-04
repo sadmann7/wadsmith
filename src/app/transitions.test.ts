@@ -19,11 +19,6 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
-function block(selector: string) {
-  const start = css.indexOf(selector);
-  return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
-}
-
 const colorProperty =
   /color|background|border|outline|box-shadow|fill|stroke|shadow/;
 
@@ -82,3 +77,8 @@ describe("control transitions", () => {
     ).toMatch(/--duration-control:\s*0s;/);
   });
 });
+
+function block(selector: string) {
+  const start = css.indexOf(selector);
+  return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
+}
