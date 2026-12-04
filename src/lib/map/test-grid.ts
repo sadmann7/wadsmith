@@ -1,4 +1,4 @@
-import type { GameMap } from "@/lib/map/types";
+import type { GameMap } from "./types";
 
 // A square of rooms side by side, each `size` units across, with the player
 // in the first room facing the map's west wall.

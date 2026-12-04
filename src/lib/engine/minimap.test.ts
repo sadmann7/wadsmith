@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { GameMap, Thing } from "@/lib/map/types";
 
-import { minimapSpan } from "@/lib/engine/runtime";
 import { buildMap, rect } from "@/lib/map/featured/build-map";
 import { firstLight } from "@/lib/map/featured/first-light";
 import { starterMap } from "@/lib/map/starter-map";
@@ -20,6 +19,7 @@ import {
   secretAreas,
   showsCrosshair,
 } from "./minimap";
+import { minimapSpan } from "./runtime";
 
 describe("minimapView", () => {
   it("centers a fixed span on the player instead of fitting the map", () => {

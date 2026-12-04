@@ -30,7 +30,7 @@ const maxSockets = 8;
 const seenEveryMs = 60_000;
 const roomPath = /^\/rooms\/([a-z0-9]{6,32})$/;
 
-class Room extends DurableObject<Env> {
+export class Room extends DurableObject<Env> {
   private readonly limits = new WeakMap<WebSocket, ConnectionLimits>();
 
   private get idleMs() {
@@ -194,4 +194,4 @@ function identifiedPeer(message: string) {
   }
 }
 
-export { Gallery, MapCopy, Room };
+export { Gallery, MapCopy };

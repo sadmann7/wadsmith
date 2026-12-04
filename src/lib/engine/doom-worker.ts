@@ -14,12 +14,12 @@ import {
   startDoom,
 } from "./runtime";
 
-interface SoundLevel {
+export interface SoundLevel {
   volume: number;
   muted: boolean;
 }
 
-interface WorkerNetwork {
+export interface WorkerNetwork {
   role: "host" | "guest";
   mode: NetworkMode;
   host: number;
@@ -27,9 +27,9 @@ interface WorkerNetwork {
   inbox: SharedArrayBuffer;
 }
 
-type NetworkState = ReturnType<DoomGame["network"]>;
+export type NetworkState = ReturnType<DoomGame["network"]>;
 
-type DoomWorkerRequest =
+export type DoomWorkerRequest =
   | {
       type: "start";
       engineUrl: string;
@@ -53,7 +53,7 @@ type DoomWorkerRequest =
   | { type: "cheats"; cheats: Cheats }
   | { type: "recycle"; buffer: ArrayBuffer };
 
-type DoomWorkerResponse =
+export type DoomWorkerResponse =
   | {
       type: "frame";
       buffer: ArrayBuffer;
@@ -235,11 +235,3 @@ function fail(fallback: string) {
   const message = errors.findLast((line) => line.trim()) ?? fallback;
   post({ type: "error", stage, message });
 }
-
-export type {
-  DoomWorkerRequest,
-  DoomWorkerResponse,
-  NetworkState,
-  SoundLevel,
-  WorkerNetwork,
-};

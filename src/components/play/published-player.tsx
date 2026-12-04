@@ -3,7 +3,6 @@ import * as React from "react";
 
 import type { Complevel } from "@/lib/map/types";
 
-import { GameView } from "@/components/play/play-panel";
 import { Alert } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -19,6 +18,8 @@ import {
   readPublished,
 } from "@/lib/episodes/published";
 import { complevels } from "@/lib/map/complevel";
+
+import { GameView } from "./play-panel";
 
 type Loaded =
   | { kind: "loading" }

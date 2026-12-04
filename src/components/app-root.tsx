@@ -1,11 +1,11 @@
 import { usePathname } from "next/navigation";
 
 import { EpisodeScreen } from "@/components/episodes/episode-screen";
-import { lazyPart, PartUnavailable } from "@/components/lazy-part";
 import { parseRoomCode } from "@/lib/engine/room";
 import { playTarget } from "@/lib/episodes/published";
 
 import { DeviceNotice } from "./device-notice";
+import { lazyPart, PartUnavailable } from "./lazy-part";
 
 const CoopJoin = lazyPart(
   () => import("@/components/play/join-room").then((m) => m.CoopJoin),

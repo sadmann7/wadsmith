@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import * as React from "react";
-import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -11,7 +10,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | null = null;
 
 afterEach(() => {
-  act(() => root?.unmount());
+  React.act(() => root?.unmount());
   root = null;
 });
 
@@ -53,6 +52,6 @@ const container = document.createElement("div");
 
 async function render(node: React.ReactNode) {
   root ??= createRoot(container);
-  await act(async () => root?.render(node));
+  await React.act(async () => root?.render(node));
   return container;
 }

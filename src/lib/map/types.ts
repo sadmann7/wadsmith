@@ -1,11 +1,11 @@
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
 
-type Complevel = "vanilla" | "boom" | "mbf" | "mbf21";
+export type Complevel = "vanilla" | "boom" | "mbf" | "mbf21";
 
-interface DoorSettings {
+export interface DoorSettings {
   opensBy: "use" | "switch";
   key?: KeyColor;
   closes: boolean;
@@ -13,7 +13,7 @@ interface DoorSettings {
   texture: string;
 }
 
-type SectorEffect =
+export type SectorEffect =
   | "flicker"
   | "blink"
   | "strobe-slow"
@@ -30,7 +30,7 @@ type SectorEffect =
   | "door-close-30"
   | "door-open-300";
 
-interface Sector {
+export interface Sector {
   id: string;
   name: string;
   vertices: string[];
@@ -49,7 +49,7 @@ interface Sector {
   tag?: number;
 }
 
-type LineActionKind =
+export type LineActionKind =
   | "door-raise"
   | "door-open"
   | "door-close"
@@ -95,11 +95,11 @@ type LineActionKind =
   | "teleport"
   | "teleport-monsters";
 
-type LineTrigger = "door" | "switch" | "walk" | "shoot";
+export type LineTrigger = "door" | "switch" | "walk" | "shoot";
 
-type KeyColor = "blue" | "yellow" | "red";
+export type KeyColor = "blue" | "yellow" | "red";
 
-interface LineAction {
+export interface LineAction {
   kind: LineActionKind;
   trigger: LineTrigger;
   repeat: boolean;
@@ -107,7 +107,7 @@ interface LineAction {
   tag: number;
 }
 
-interface LineSide {
+export interface LineSide {
   offsetX?: number;
   offsetY?: number;
   upper?: string;
@@ -115,12 +115,12 @@ interface LineSide {
   middle?: string;
 }
 
-interface RawSpecial {
+export interface RawSpecial {
   special: number;
   tag: number;
 }
 
-interface LineSettings {
+export interface LineSettings {
   blocksAll?: boolean;
   blocksEnemies?: boolean;
   blocksPlayers?: boolean;
@@ -141,7 +141,7 @@ interface LineSettings {
   front?: string;
 }
 
-type ThingKind =
+export type ThingKind =
   | "player"
   | "player-2"
   | "player-3"
@@ -267,11 +267,11 @@ type ThingKind =
   | "teleport-destination"
   | "custom";
 
-type ThingCategory = "start" | "enemy" | "item" | "key" | "decor";
+export type ThingCategory = "start" | "enemy" | "item" | "key" | "decor";
 
-type ThingSkill = "easy" | "medium" | "hard";
+export type ThingSkill = "easy" | "medium" | "hard";
 
-type Thing = Point & {
+export type Thing = Point & {
   id: string;
   kind: ThingKind;
   // A custom thing's editor number, from a DEHACKED patch.
@@ -285,7 +285,7 @@ type Thing = Point & {
   friendly?: boolean;
 };
 
-interface MapSwitch {
+export interface MapSwitch {
   id: string;
   sector: string;
   from: string;
@@ -296,14 +296,17 @@ interface MapSwitch {
 
 // When in a playtest a note was left: the run's id and the level's time in
 // tics.
-interface NoteMoment {
+export interface NoteMoment {
   run: string;
   tic: number;
 }
 
-type MapNote = Point & { id: string; text: string } & Partial<NoteMoment>;
+export type MapNote = Point & {
+  id: string;
+  text: string;
+} & Partial<NoteMoment>;
 
-interface GameMap {
+export interface GameMap {
   name?: string;
   complevel?: Complevel;
   vertices: Record<string, Point>;
@@ -313,26 +316,3 @@ interface GameMap {
   lines?: Record<string, LineSettings>;
   notes?: MapNote[];
 }
-
-export type {
-  Complevel,
-  DoorSettings,
-  GameMap,
-  KeyColor,
-  LineAction,
-  LineActionKind,
-  LineSettings,
-  LineSide,
-  LineTrigger,
-  MapNote,
-  MapSwitch,
-  NoteMoment,
-  Point,
-  RawSpecial,
-  Sector,
-  SectorEffect,
-  Thing,
-  ThingCategory,
-  ThingKind,
-  ThingSkill,
-};

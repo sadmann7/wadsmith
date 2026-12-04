@@ -1,4 +1,4 @@
-import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import * as RadioPrimitive from "@ui-sdk/react/radio";
 import * as React from "react";
 
 import type { SurfaceInfo } from "@/lib/map/surfaces";
@@ -88,7 +88,7 @@ export function SurfacePanel({ info, assets, onPaint }: SurfacePanelProps) {
       ) : null}
       {info.paints && texture ? (
         <>
-          <RadioGroup
+          <RadioPrimitive.RadioGroup
             aria-label="Texture"
             className="swatches"
             value={texture}
@@ -96,7 +96,7 @@ export function SurfacePanel({ info, assets, onPaint }: SurfacePanelProps) {
           >
             {info.textures.map((name) => (
               <label key={name} className="swatch">
-                <Radio value={name} className="swatch-radio" />
+                <RadioPrimitive.Radio value={name} className="swatch-radio" />
                 <TextureSwatch
                   name={name}
                   assets={assets}
@@ -107,7 +107,7 @@ export function SurfacePanel({ info, assets, onPaint }: SurfacePanelProps) {
                 <span>{name}</span>
               </label>
             ))}
-          </RadioGroup>
+          </RadioPrimitive.RadioGroup>
           {info.paints === "wall" || info.paints === "door" ? (
             <Button onClick={() => onPaint(texture, true)}>
               {info.paints === "door"

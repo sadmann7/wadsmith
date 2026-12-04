@@ -1,6 +1,6 @@
 // A token bucket. Steady play stays well inside it, and a one-off burst such as
 // the map sent at the start of a game fits in its depth.
-class Budget {
+export class Budget {
   private tokens: number;
   private last: number;
 
@@ -25,15 +25,15 @@ class Budget {
   }
 }
 
-const maxTextBytes = 1024 * 1024;
-const maxBinaryBytes = 16 * 1024 + 2;
+export const maxTextBytes = 1024 * 1024;
+export const maxBinaryBytes = 16 * 1024 + 2;
 // Dropped messages count against a connection until steady traffic pays them
 // back, so a short spike survives and a flood gets the connection closed.
 const maxDropped = 200;
 
 type Verdict = "send" | "drop" | "close";
 
-class ConnectionLimits {
+export class ConnectionLimits {
   private readonly messages: Budget;
   private readonly bytes: Budget;
   private dropped = 0;
@@ -63,5 +63,3 @@ class ConnectionLimits {
     return this.dropped > maxDropped ? "close" : "drop";
   }
 }
-
-export { Budget, ConnectionLimits, maxBinaryBytes, maxTextBytes };

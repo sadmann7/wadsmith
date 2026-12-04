@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 
-import { Preferences } from "@ui-sdk/react/preferences";
+import * as PreferencesPrimitive from "@ui-sdk/react/preferences";
 
 import { colorScheme } from "@/lib/theme";
 
@@ -13,5 +13,9 @@ interface AppPreferencesProps {
 }
 
 export function AppPreferences({ children }: AppPreferencesProps) {
-  return <Preferences preferences={preferences}>{children}</Preferences>;
+  return (
+    <PreferencesPrimitive.Preferences preferences={preferences}>
+      {children}
+    </PreferencesPrimitive.Preferences>
+  );
 }
