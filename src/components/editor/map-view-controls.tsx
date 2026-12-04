@@ -119,6 +119,7 @@ export function ZoomControl({
                 className: "map-zoom w-[56px] font-mono text-xs",
               })}
               data-map-control
+              data-agent-hidden
               aria-keyshortcuts={shortcutList([keys.zoomOut, keys.zoomIn])}
             />
           }

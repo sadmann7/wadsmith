@@ -33,6 +33,13 @@ it("leaves arrow keys to the page", () => {
   expect(press("ArrowRight")).toBe(control("Grid 32"));
 });
 
+it("keeps grid, snap and zoom away from the page agent", () => {
+  render();
+  for (const name of ["Grid 32", "Snap to grid", "Zoom"]) {
+    expect(control(name).closest("[data-agent-hidden]")).not.toBeNull();
+  }
+});
+
 it("turns snapping on when pressed", () => {
   const { onSnapChange } = render();
   React.act(() => control("Snap to grid").click());
