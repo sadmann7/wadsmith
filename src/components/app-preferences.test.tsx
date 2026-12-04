@@ -55,10 +55,10 @@ it("holds control transitions for the frame a new scheme lands in", async () => 
   await React.act(async () => {
     colorScheme.set("dark");
   });
-  expect(document.documentElement.dataset.themeChanging).toBe("");
+  expect(document.documentElement.dataset.holdTransitions).toBe("");
   await nextFrame();
   await nextFrame();
-  expect(document.documentElement.dataset.themeChanging).toBeUndefined();
+  expect(document.documentElement.dataset.holdTransitions).toBeUndefined();
 });
 
 it("sets the saved scheme before hydration", async () => {

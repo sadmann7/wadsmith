@@ -74,7 +74,7 @@ describe("control transitions", () => {
     );
     expect(reduced).toMatch(/^[^}]*--duration-control:\s*0s;/);
     expect(
-      block(':root:is([data-input-mode="keyboard"], [data-theme-changing])'),
+      block(':root:is([data-input-mode="keyboard"], [data-hold-transitions])'),
     ).toMatch(/--duration-control:\s*0s;/);
   });
 });

@@ -1,5 +1,7 @@
 import { createColorScheme, createLocalStorage } from "@ui-sdk/core";
 
+import { holdControlTransitions } from "@/lib/control-transitions";
+
 export const themeStorageKey = "wadsmith:theme";
 
 export const themes = [
@@ -20,12 +22,3 @@ export const colorScheme = createColorScheme({
   onValueChange: holdControlTransitions,
   onSystemValueChange: holdControlTransitions,
 });
-
-function holdControlTransitions() {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  root.dataset.themeChanging = "";
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => delete root.dataset.themeChanging),
-  );
-}
