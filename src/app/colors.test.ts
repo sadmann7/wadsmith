@@ -98,6 +98,55 @@ describe("color tokens", () => {
   });
 });
 
+// shadcn/ui's ui-sdk-nova style, neutral base colour, from https://ui.shadcn.com/r/colors/neutral.json.
+const shadcnLines = {
+  border: "light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%))",
+  input: "light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%))",
+};
+const lineTokens = new Set(["border", "input", "ring", "transparent"]);
+const stateTokens = new Set([
+  "primary",
+  "destructive",
+  "warning",
+  "success",
+  "info",
+]);
+
+describe("border colors", () => {
+  it.each(Object.entries(shadcnLines))(
+    "takes --color-%s from shadcn",
+    (name, value) => {
+      expect(values.get(name)).toBe(value);
+    },
+  );
+
+  it("draws resting borders and rings with line or state tokens", () => {
+    const utility =
+      /(?<![\w/[:-])(?:border|ring|outline|divide)(?:-[trblxy])?-([a-z][\w-]*)(?:\/\d+)?(?![\w-])/g;
+    const offenders = sources.flatMap(({ file, text }) =>
+      [...text.matchAll(utility)]
+        .filter(([, name]) => tokens.has(name))
+        .filter(([, name]) => !lineTokens.has(name) && !stateTokens.has(name))
+        .map(([match]) => `${file}: ${match}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("draws borders in the stylesheet with line, state or map tokens", () => {
+    const used = [
+      ...components.matchAll(/border[\w-]*:[^;]*var\(--color-([\w-]+)\)/g),
+    ].map((match) => match[1]);
+    expect(
+      used.filter(
+        (name) =>
+          !lineTokens.has(name) &&
+          !stateTokens.has(name) &&
+          !name.startsWith("map-"),
+      ),
+    ).toEqual([]);
+  });
+});
+
 const surfaces = ["background", "card", "popover", "muted", "accent"];
 const schemes = ["light", "dark"] as const;
 type Scheme = (typeof schemes)[number];
@@ -150,8 +199,6 @@ describe("color contrast", () => {
       ["ring", "background"],
       ["ring", "card"],
       ["ring", "muted"],
-      ["input", "background"],
-      ["input", "card"],
       ["map-wall", "map-sector"],
       ["map-wall", "map-bg"],
       ["canvas-focus", "map-bg"],
