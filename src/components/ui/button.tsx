@@ -28,7 +28,7 @@ function buttonVariants({
   className,
 }: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
   return cn(
-    "inline-flex shrink-0 cursor-default items-center justify-center rounded-(--ui-radius) font-normal whitespace-nowrap transition-colors disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "inline-flex shrink-0 cursor-default items-center justify-center rounded-(--ui-radius) font-normal whitespace-nowrap transition-control disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     variant !== "text" && sizes[size],
     variants[variant],
     className,

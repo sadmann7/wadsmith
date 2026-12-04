@@ -129,6 +129,16 @@
   --font-mono: var(--font-mono);
 }
 
+/* UI SDK gives button[data-slot] a 0.3s transition-delay for its pending dim, which other transition utilities keep. */
+@utility transition-control {
+  transition-property:
+    color, background-color, border-color, outline-color, text-decoration-color,
+    fill, stroke, box-shadow;
+  transition-duration: var(--duration-control);
+  transition-timing-function: ease;
+  transition-delay: 0s;
+}
+
 :root {
   color-scheme: light dark;
   font: 14px/1.35 var(--font-sans);
@@ -150,6 +160,18 @@
   --ui-line-height: 1.4;
   --ui-font-sans: var(--font-sans);
   --ui-font-mono: var(--font-mono);
+  --duration-control: 120ms;
+}
+
+/* A keyboard move lands in the frame of the key press. */
+:root[data-input-mode="keyboard"] {
+  --duration-control: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-control: 0s;
+  }
 }
 
 :root[data-color-scheme="light"] {
@@ -334,7 +356,7 @@
     font: inherit;
   }
 
-  /* A set colour at rest keeps transition-colors from fading the ring in from the text colour. */
+  /* A set colour at rest keeps transition-control from fading the ring in from the text colour. */
   *,
   ::before,
   ::after {

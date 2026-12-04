@@ -40,7 +40,7 @@ function toggleVariants({
   className,
 }: { variant?: ToggleVariant; size?: ToggleSize; className?: string } = {}) {
   return cn(
-    "inline-flex cursor-default items-center justify-center gap-2 rounded-[2px] border-0 bg-transparent whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow] disabled:opacity-50 data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    "inline-flex cursor-default items-center justify-center gap-2 rounded-[2px] border-0 bg-transparent whitespace-nowrap text-muted-foreground transition-control disabled:opacity-50 data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     sizes[size],
     variants[variant],
     className,
