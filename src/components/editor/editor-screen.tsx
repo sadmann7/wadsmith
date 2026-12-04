@@ -56,9 +56,9 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import {
-  Resizable,
   ResizableHandle,
   ResizablePanel,
+  ResizablePanelGroup,
 } from "@/components/ui/resizable";
 import {
   SegmentedControl,
@@ -3122,7 +3122,7 @@ export function EditorScreen({
                 3D
               </SegmentedControlItem>
             </SegmentedControl>
-            <Resizable
+            <ResizablePanelGroup
               className="views-group"
               defaultLayout={initialLayout.sizes}
               onLayoutCommit={(sizes) => {
@@ -3413,7 +3413,7 @@ export function EditorScreen({
                   </div>
                 </section>
               </ResizablePanel>
-            </Resizable>
+            </ResizablePanelGroup>
           </div>
 
           <aside

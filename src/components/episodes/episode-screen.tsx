@@ -1087,7 +1087,7 @@ export function EpisodeScreen() {
 
   if (!store || episodes.length === 0 || settles === 0) {
     return message ? (
-      <Alert variant="destructive" className="m-4" role="alert">
+      <Alert variant="destructive" className="m-4">
         {message}
       </Alert>
     ) : (

@@ -1018,7 +1018,6 @@ function GameSession({
             <Alert
               variant="destructive"
               className="absolute inset-x-4 top-20 z-20"
-              role="alert"
             >
               {error}
             </Alert>

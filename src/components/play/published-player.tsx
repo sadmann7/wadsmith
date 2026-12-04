@@ -60,9 +60,7 @@ export function PublishedPlayer({ id }: PublishedPlayerProps) {
   if (loaded.kind === "failed") {
     return (
       <main className="grid min-h-dvh place-content-center gap-4 p-6">
-        <Alert variant="destructive" role="alert">
-          {loaded.message}
-        </Alert>
+        <Alert variant="destructive">{loaded.message}</Alert>
         <Link className={buttonVariants({ variant: "primary" })} href="/maps">
           See the maps
         </Link>
@@ -81,7 +79,7 @@ export function PublishedPlayer({ id }: PublishedPlayerProps) {
   if (!fits) {
     return (
       <main className="grid min-h-dvh place-content-center gap-4 p-6">
-        <Alert role="alert">
+        <Alert>
           {details.title} was made for {made.label}, and this browser plays{" "}
           {game.label}. Pick an IWAD like it on the maps page, then open the
           link again.

@@ -439,7 +439,7 @@ export function EpisodeHome({
           </p>
         </div>
         {!durable ? (
-          <Alert variant="destructive" role="alert">
+          <Alert variant="destructive">
             Browser storage is unavailable, so episodes last only until this tab
             closes. Back up to keep your work.
           </Alert>
