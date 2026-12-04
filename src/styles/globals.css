@@ -447,11 +447,20 @@
   }
 
   .views[data-layout="map"] .map-actions {
+    right: 215px;
+  }
+
+  .views[data-layout="map"] .map-zoom {
     right: 153px;
   }
 
   @container (width < 380px) {
     .views[data-layout="map"] .map-actions {
+      top: 56px;
+      right: 74px;
+    }
+
+    .views[data-layout="map"] .map-zoom {
       top: 56px;
       right: 12px;
     }
@@ -1073,6 +1082,7 @@
   }
 
   .map-actions,
+  .map-zoom,
   .view-switch {
     position: absolute;
     z-index: 5;
@@ -1089,6 +1099,10 @@
     border-radius: 10px;
     background: var(--color-popover);
     box-shadow: var(--shadow-popover);
+  }
+
+  .map-actions {
+    right: 74px;
   }
 
   .map-actions,

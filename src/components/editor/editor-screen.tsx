@@ -3189,14 +3189,6 @@ export function EditorScreen({
                       camera={camera}
                       findCameraKeys={shortcutKeys.findCamera}
                       fitMapKeys={shortcutKeys.fitMap}
-                      zoomControl={
-                        <ZoomControl
-                          keys={shortcutKeys}
-                          zoomMenu={zoomMenu}
-                          zoomRef={showZoom}
-                          onZoomAction={runZoomAction}
-                        />
-                      }
                       onFindCamera={handleCanvasFindCamera}
                       cameraLook={
                         !showCamera ? "hidden" : isFollowing ? "faint" : "shown"
@@ -3240,6 +3232,12 @@ export function EditorScreen({
                       sound={soundReached}
                     />
                   </MenuContextTrigger>
+                  <ZoomControl
+                    keys={shortcutKeys}
+                    zoomMenu={zoomMenu}
+                    zoomRef={showZoom}
+                    onZoomAction={runZoomAction}
+                  />
                   {sound && soundRoom && soundReached ? (
                     <SoundPanel
                       reach={soundReached}

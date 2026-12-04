@@ -2273,6 +2273,9 @@ export const mapEditor = definePrimitive({
       pickNearby,
       keydown(event: KeyboardEvent) {
         if (event.defaultPrevented || openMenuFromKey(event)) return;
+        if ((event.target as Element | null)?.closest?.("[data-map-control]")) {
+          return;
+        }
         if (pickNearby(event)) return;
         holdKey(event);
         // Alt held while a room is dragged copies it, and would otherwise

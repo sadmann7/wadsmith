@@ -604,6 +604,22 @@ describe("map editor parts", () => {
     }
   });
 
+  it("leave the map alone for keys pressed on a map control", () => {
+    const onMapChange = vi.fn();
+    const instance = mapEditor({
+      id,
+      map: testMap,
+      editMode: "sectors",
+      selection: ["room:sector-2"],
+      onMapChange,
+    });
+    const control = { closest: (selector: string) => selector };
+    for (const key of ["ArrowRight", "Home", "End", "Delete"]) {
+      instance.api.keydown(press(key, { target: control as never }));
+    }
+    expect(onMapChange).not.toHaveBeenCalled();
+  });
+
   it("raise floors, ceilings and light with Page Up, Home and Alt", () => {
     let result = null as GameMap | null;
     const instance = mapEditor({

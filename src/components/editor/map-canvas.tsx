@@ -111,7 +111,6 @@ interface MapCanvasProps extends React.ComponentProps<typeof MapEditor> {
   cameraLook?: "shown" | "faint" | "hidden";
   findCameraKeys?: string;
   fitMapKeys?: string;
-  zoomControl?: React.ReactNode;
   onFindCamera?: () => void;
 }
 
@@ -128,7 +127,6 @@ export const MapCanvas = React.memo(function MapCanvas({
   cameraLook = "shown",
   findCameraKeys,
   fitMapKeys,
-  zoomControl,
   onFindCamera,
   onViewChange,
   ...props
@@ -551,7 +549,6 @@ export const MapCanvas = React.memo(function MapCanvas({
         <MapAction label="Fit map" keys={fitMapKeys} render={<MapFit />}>
           <Maximize size={16} aria-hidden="true" />
         </MapAction>
-        {zoomControl}
       </div>
     </MapEditor>
   );

@@ -116,7 +116,7 @@ export function ZoomControl({
               className={toggleVariants({
                 variant: "floating",
                 size: "float-top",
-                className: "min-w-[56px] font-mono text-xs",
+                className: "map-zoom w-[56px] font-mono text-xs",
               })}
               data-map-control
               aria-keyshortcuts={shortcutList([keys.zoomOut, keys.zoomIn])}
