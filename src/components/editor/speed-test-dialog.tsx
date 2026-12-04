@@ -7,7 +7,6 @@ import type { SceneAssets } from "@/lib/wad/assets";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogFooter,
@@ -203,7 +202,6 @@ export function SpeedTestDialog({
         onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[680px]">
         <DialogHeader>
           <DialogTitle>3D speed test</DialogTitle>

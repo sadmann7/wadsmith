@@ -7,7 +7,6 @@ import { MapPlan } from "@/components/map-plan";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogFooter,
@@ -18,7 +17,6 @@ import { Field, FieldItem, FieldLabel, Label } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
-  SelectCheck,
   SelectContent,
   SelectItem,
   SelectLabel,
@@ -111,7 +109,6 @@ export function MapDialog({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[600px]">
         <form
           onSubmit={(event) => void submit(event)}
@@ -156,7 +153,6 @@ export function MapDialog({
                     {slots.map((item) => (
                       <SelectItem key={item} value={item}>
                         {engineSlot(item, game)}
-                        <SelectCheck />
                       </SelectItem>
                     ))}
                   </SelectContent>

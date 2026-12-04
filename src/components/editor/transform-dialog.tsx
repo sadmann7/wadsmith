@@ -5,7 +5,6 @@ import type { Transform } from "@/lib/map/fragment";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogFooter,
@@ -34,7 +33,6 @@ export function TransformDialog({ onApply, onClose }: TransformDialogProps) {
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[360px]">
         <DialogHeader>
           <DialogTitle>Turn or resize</DialogTitle>

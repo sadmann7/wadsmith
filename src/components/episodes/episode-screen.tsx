@@ -15,9 +15,9 @@ import { lazyPart, PartUnavailable } from "@/components/lazy-part";
 import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
-  AlertDialogBackdrop,
   AlertDialogContent,
   AlertDialogDescription,
+  AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -1855,7 +1855,6 @@ export function EpisodeScreen() {
         ) : null}
         {clash ? (
           <AlertDialog open>
-            <AlertDialogBackdrop />
             <AlertDialogContent className="w-115">
               <AlertDialogTitle>
                 This map changed on another device
@@ -1866,7 +1865,7 @@ export function EpisodeScreen() {
                 saved as a new map in this episode, or downloaded when the
                 episode is full, so no work is lost.
               </AlertDialogDescription>
-              <div className="flex flex-wrap justify-end gap-2">
+              <AlertDialogFooter>
                 <Button
                   onClick={() => {
                     const theirs = clash;
@@ -1923,7 +1922,7 @@ export function EpisodeScreen() {
                 >
                   Keep this one
                 </Button>
-              </div>
+              </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
         ) : null}
@@ -1943,7 +1942,6 @@ export function EpisodeScreen() {
               if (!open) setBlockedLeave(null);
             }}
           >
-            <AlertDialogBackdrop />
             <AlertDialogContent className="w-115">
               <AlertDialogTitle>
                 Your latest changes aren't saved
@@ -1953,7 +1951,7 @@ export function EpisodeScreen() {
                   ? `${tooBigToKeep} Stay and remove some to save it.`
                   : "Your browser couldn't store them. Download the map to keep a copy before you leave."}
               </AlertDialogDescription>
-              <div className="flex flex-wrap justify-end gap-2">
+              <AlertDialogFooter>
                 <Button onClick={() => setBlockedLeave(null)}>Stay here</Button>
                 <Button
                   onClick={() => {
@@ -1981,7 +1979,7 @@ export function EpisodeScreen() {
                     Download map
                   </Button>
                 )}
-              </div>
+              </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
         ) : null}

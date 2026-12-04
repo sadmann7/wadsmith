@@ -15,7 +15,6 @@ import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import {
   Select,
-  SelectCheck,
   SelectContent,
   SelectItem,
   SelectLabel,
@@ -170,7 +169,6 @@ export function MapSettingsSection({
             {slotItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.label}
-                <SelectCheck />
               </SelectItem>
             ))}
           </SelectContent>
@@ -238,7 +236,6 @@ export function MapSettingsSection({
               {complevels.map((value) => (
                 <SelectItem key={value} value={value}>
                   {complevelLabels[value]}
-                  <SelectCheck />
                 </SelectItem>
               ))}
             </SelectContent>
@@ -401,7 +398,6 @@ function LumpChoice({
         {items.map((item) => (
           <SelectItem key={item.value} value={item.value}>
             {item.label}
-            <SelectCheck />
           </SelectItem>
         ))}
       </SelectContent>

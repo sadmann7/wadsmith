@@ -1,10 +1,9 @@
 import { ariaKeyshortcuts, formatShortcut } from "@ui-sdk/core";
-import { ChevronDown, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import * as React from "react";
 
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogTitle,
@@ -18,7 +17,6 @@ import {
 import { Kbd, KbdShortcut } from "@/components/ui/kbd";
 import {
   Select,
-  SelectCheck,
   SelectContent,
   SelectItem,
   SelectLabel,
@@ -147,7 +145,6 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent
         initialFocus={() => search.current}
         className="h-[640px] w-[640px]"
@@ -166,20 +163,14 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
             >
               <div className="flex items-center gap-1.5">
                 <SelectLabel>Keys</SelectLabel>
-                <SelectTrigger className="min-h-7 border-transparent bg-transparent px-1.5 shadow-none hover:not-disabled:bg-accent">
+                <SelectTrigger className="min-h-7 border-transparent bg-transparent px-1.5 shadow-none hover:not-disabled:bg-accent [&>svg]:size-[12px]">
                   <SelectValue />
-                  <ChevronDown
-                    size={12}
-                    aria-hidden="true"
-                    className="text-muted-foreground"
-                  />
                 </SelectTrigger>
               </div>
               <SelectContent>
                 {presetItems.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     {item.label}
-                    <SelectCheck />
                   </SelectItem>
                 ))}
               </SelectContent>

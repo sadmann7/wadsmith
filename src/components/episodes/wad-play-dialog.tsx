@@ -8,7 +8,6 @@ import { Choice } from "@/components/play/coop-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogDescription,
@@ -19,7 +18,6 @@ import {
 import { FieldItem, Label } from "@/components/ui/field";
 import {
   Select,
-  SelectCheck,
   SelectContent,
   SelectItem,
   SelectLabel,
@@ -68,7 +66,6 @@ export function WadPlayDialog({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[520px]">
         <DialogHeader>
           <div className="flex min-w-0 items-baseline gap-2.5">
@@ -121,7 +118,6 @@ export function WadPlayDialog({
                 {slots.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     {item.label}
-                    <SelectCheck />
                   </SelectItem>
                 ))}
               </SelectContent>

@@ -7,7 +7,6 @@ import type { Picture, SceneAssets } from "@/lib/wad/assets";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogDescription,
@@ -125,7 +124,6 @@ export function TexturePicker({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent
         initialFocus={() => tileFor(value)}
         className="h-[620px] w-[1000px]"

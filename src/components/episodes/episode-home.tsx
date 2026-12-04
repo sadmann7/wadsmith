@@ -25,18 +25,13 @@ import { ThemeSubmenu } from "@/components/theme-menu";
 import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
-  AlertDialogBackdrop,
   AlertDialogContent,
   AlertDialogDescription,
+  AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -660,7 +655,6 @@ function NameDialog({ initial, onSubmit, onClose }: NameDialogProps) {
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[420px]">
         <form onSubmit={submit} className="grid gap-4 p-5">
           <DialogTitle>Rename episode</DialogTitle>
@@ -702,11 +696,10 @@ function ConfirmDialog({ confirmation, onClose }: ConfirmDialogProps) {
         if (!open) onClose();
       }}
     >
-      <AlertDialogBackdrop />
       <AlertDialogContent className="w-[420px]">
         <AlertDialogTitle>{confirmation.title}</AlertDialogTitle>
         <AlertDialogDescription>{confirmation.body}</AlertDialogDescription>
-        <div className="flex justify-end gap-2">
+        <AlertDialogFooter>
           <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="destructive"
@@ -718,7 +711,7 @@ function ConfirmDialog({ confirmation, onClose }: ConfirmDialogProps) {
           >
             Delete
           </Button>
-        </div>
+        </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );

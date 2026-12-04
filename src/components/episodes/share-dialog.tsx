@@ -4,7 +4,6 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogDescription,
@@ -48,7 +47,6 @@ export function ShareDialog({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[520px]">
         <DialogHeader>
           <div className="flex min-w-0 items-baseline gap-2.5">
