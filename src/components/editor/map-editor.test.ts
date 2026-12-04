@@ -613,11 +613,22 @@ describe("map editor parts", () => {
       selection: ["room:sector-2"],
       onMapChange,
     });
-    const control = { closest: (selector: string) => selector };
     for (const key of ["ArrowRight", "Home", "End", "Delete"]) {
-      instance.api.keydown(press(key, { target: control as never }));
+      instance.api.keydown(press(key, { target: mapControl }));
     }
     expect(onMapChange).not.toHaveBeenCalled();
+  });
+
+  it("still clear the selection with Escape pressed on a map control", () => {
+    const onSelectionChange = vi.fn();
+    const instance = mapEditor({
+      id,
+      map: testMap,
+      selection: ["room:sector-2"],
+      onSelectionChange,
+    });
+    instance.api.keydown(press("Escape", { target: mapControl }));
+    expect(onSelectionChange).toHaveBeenCalledWith([], expect.anything());
   });
 
   it("raise floors, ceilings and light with Page Up, Home and Alt", () => {
@@ -1843,6 +1854,11 @@ function pointer(
     ...overrides,
   } as unknown as PointerEvent;
 }
+
+const mapControl = {
+  closest: (selector: string) =>
+    selector === "[data-map-control]" ? {} : null,
+} as unknown as EventTarget;
 
 function press(key: string, keys: Partial<KeyboardEvent> = {}) {
   return {
