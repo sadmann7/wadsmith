@@ -6,7 +6,11 @@ import type { GameMap, ThingKind, ThingSkill } from "@/lib/map/types";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/field";
-import { InputGroup, InputGroupInput } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -201,11 +205,9 @@ function PlaceThings({
   return (
     <section className="inspector-section" aria-label="Place a thing">
       <InputGroup className="h-8">
-        <Search
-          size={14}
-          className="text-muted-foreground"
-          aria-hidden="true"
-        />
+        <InputGroupAddon>
+          <Search size={14} aria-hidden="true" />
+        </InputGroupAddon>
         <InputGroupInput
           ref={searchRef}
           aria-label="Search things"

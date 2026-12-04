@@ -9,10 +9,13 @@ function Switch({
 }: Omit<React.ComponentProps<typeof SwitchPrimitive.Switch>, "children">) {
   return (
     <SwitchPrimitive.Switch
-      className={cn("transition-colors", className)}
+      className={cn(
+        "peer group/switch relative inline-flex h-[1.125rem] w-8 shrink-0 cursor-pointer items-center rounded-full border border-input bg-muted p-[2px] transition-colors aria-invalid:border-destructive data-checked:border-foreground data-checked:bg-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        className,
+      )}
       {...props}
     >
-      <SwitchPrimitive.SwitchThumb />
+      <SwitchPrimitive.SwitchThumb className="pointer-events-none block size-3 rounded-full bg-muted-foreground data-checked:ms-auto data-checked:bg-popover" />
     </SwitchPrimitive.Switch>
   );
 }

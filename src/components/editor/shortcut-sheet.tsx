@@ -9,7 +9,12 @@ import {
   DialogContent,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { InputGroup, InputGroupInput } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
 import { Kbd, KbdShortcut } from "@/components/ui/kbd";
 import {
   Select,
@@ -184,11 +189,9 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
         </header>
         <div className="grid shrink-0 gap-3 border-b border-border px-5 pb-3">
           <InputGroup className="h-9">
-            <Search
-              size={15}
-              aria-hidden="true"
-              className="shrink-0 text-muted-foreground"
-            />
+            <InputGroupAddon>
+              <Search size={15} aria-hidden="true" />
+            </InputGroupAddon>
             <InputGroupInput
               type="search"
               className="[&::-webkit-search-cancel-button]:appearance-none"
@@ -198,9 +201,13 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-              {count === total ? `${total} shortcuts` : `${count} of ${total}`}
-            </span>
+            <InputGroupAddon align="inline-end">
+              <InputGroupText>
+                {count === total
+                  ? `${total} shortcuts`
+                  : `${count} of ${total}`}
+              </InputGroupText>
+            </InputGroupAddon>
           </InputGroup>
           <ToggleGroup
             aria-label="Show"
