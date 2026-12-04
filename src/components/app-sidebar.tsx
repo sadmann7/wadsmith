@@ -5,7 +5,6 @@ import * as React from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogFooter,
@@ -14,7 +13,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   Drawer,
-  DrawerBackdrop,
   DrawerContent,
   DrawerTitle,
   DrawerTrigger,
@@ -217,7 +215,6 @@ export function SidebarDrawer({
           ) : null}
         </TooltipContent>
       </Tooltip>
-      <DrawerBackdrop />
       <DrawerContent className="w-[248px]">
         <DrawerTitle className="sr-only">Wadsmith</DrawerTitle>
         <AppSidebar {...props} onNavigate={navigate} />
@@ -351,7 +348,6 @@ function NewEpisodeDialog({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[600px]">
         <form onSubmit={submit} className="flex min-h-0 flex-col">
           <DialogHeader>

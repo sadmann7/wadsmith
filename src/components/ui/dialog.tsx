@@ -4,20 +4,20 @@ import * as React from "react";
 
 import { cn } from "@/lib/cn";
 
-const backdropClass =
+const overlayClass =
   "z-40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 motion-reduce:transition-none";
 const contentClass =
   "max-w-[calc(100vw-32px)] gap-0 overflow-hidden rounded-[10px] p-0 shadow-dialog transition-[opacity,scale] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 motion-reduce:transition-none";
 const titleClass =
   "block shrink-0 font-sans tracking-normal text-foreground normal-case";
 
-function DialogBackdrop({
+function DialogOverlay({
   className,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.DialogBackdrop>) {
   return (
     <DialogPrimitive.DialogBackdrop
-      className={cn(backdropClass, className)}
+      className={cn(overlayClass, className)}
       {...props}
     />
   );
@@ -28,8 +28,37 @@ function DialogContent({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.DialogContent>) {
   return (
-    <DialogPrimitive.DialogContent
-      className={cn(contentClass, className)}
+    <>
+      <DialogOverlay />
+      <DialogPrimitive.DialogContent
+        className={cn(contentClass, className)}
+        {...props}
+      />
+    </>
+  );
+}
+
+function DialogHeader({ className, ...props }: React.ComponentProps<"header">) {
+  return (
+    <header
+      data-slot="dialog-header"
+      className={cn(
+        "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function DialogFooter({ className, ...props }: React.ComponentProps<"footer">) {
+  return (
+    <footer
+      data-slot="dialog-footer"
+      className={cn(
+        "flex items-center gap-3 border-t border-border px-5 py-3",
+        className,
+      )}
       {...props}
     />
   );
@@ -72,40 +101,16 @@ function DialogCloseButton() {
   );
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"header">) {
-  return (
-    <header
-      className={cn(
-        "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-function DialogFooter({ className, ...props }: React.ComponentProps<"footer">) {
-  return (
-    <footer
-      className={cn(
-        "flex items-center gap-3 border-t border-border px-5 py-3",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 export {
-  backdropClass,
   contentClass,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogOverlay,
   DialogTitle,
+  overlayClass,
   titleClass,
 };
 

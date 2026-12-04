@@ -3,15 +3,15 @@ import * as React from "react";
 
 import { cn } from "@/lib/cn";
 
-import { backdropClass, contentClass, titleClass } from "./dialog";
+import { contentClass, overlayClass, titleClass } from "./dialog";
 
-function AlertDialogBackdrop({
+function AlertDialogOverlay({
   className,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialogBackdrop>) {
   return (
     <AlertDialogPrimitive.AlertDialogBackdrop
-      className={cn(backdropClass, className)}
+      className={cn(overlayClass, className)}
       {...props}
     />
   );
@@ -22,8 +22,24 @@ function AlertDialogContent({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.AlertDialogContent>) {
   return (
-    <AlertDialogPrimitive.AlertDialogContent
-      className={cn(contentClass, "gap-4 p-6", className)}
+    <>
+      <AlertDialogOverlay />
+      <AlertDialogPrimitive.AlertDialogContent
+        className={cn(contentClass, "gap-4 p-6", className)}
+        {...props}
+      />
+    </>
+  );
+}
+
+function AlertDialogFooter({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="alert-dialog-footer"
+      className={cn("flex flex-wrap justify-end gap-2", className)}
       {...props}
     />
   );
@@ -54,9 +70,10 @@ function AlertDialogDescription({
 }
 
 export {
-  AlertDialogBackdrop,
   AlertDialogContent,
   AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogOverlay,
   AlertDialogTitle,
 };
 

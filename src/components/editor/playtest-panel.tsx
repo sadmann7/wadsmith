@@ -6,7 +6,6 @@ import type { MapNote } from "@/lib/map/types";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogHeader,
@@ -238,7 +237,6 @@ function NotesDialog({ notes, onShow, onDelete, onClose }: NotesDialogProps) {
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[440px]">
         <DialogHeader>
           <DialogTitle>Playtest notes</DialogTitle>

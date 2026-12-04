@@ -13,7 +13,6 @@ import type { CheckContext } from "@/lib/map/validate";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogDescription,
@@ -107,7 +106,6 @@ export function BuildDialog({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[560px]">
         <DialogHeader>
           <div className="flex min-w-0 items-baseline gap-2.5">

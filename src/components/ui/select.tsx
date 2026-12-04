@@ -1,5 +1,5 @@
 import * as SelectPrimitive from "@ui-sdk/react/select";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import * as React from "react";
 
 import { cn } from "@/lib/cn";
@@ -9,18 +9,29 @@ const popupClass =
 
 const itemClass = "[&_svg]:pointer-events-none";
 
-function SelectTrigger({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.SelectTrigger>) {
+interface SelectTriggerProps extends Omit<
+  React.ComponentProps<typeof SelectPrimitive.SelectTrigger>,
+  "children"
+> {
+  children?: React.ReactNode;
+}
+
+function SelectTrigger({ className, children, ...props }: SelectTriggerProps) {
   return (
     <SelectPrimitive.SelectTrigger
       className={cn(
-        "cursor-default justify-between transition-colors",
+        "group/select-trigger cursor-default justify-between transition-colors",
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      <ChevronDown
+        size={14}
+        className="pointer-events-none text-muted-foreground group-data-[open]/select-trigger:rotate-180"
+        aria-hidden="true"
+      />
+    </SelectPrimitive.SelectTrigger>
   );
 }
 
@@ -36,15 +47,21 @@ function SelectContent({
   );
 }
 
-function SelectItem({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.SelectItem>) {
+interface SelectItemProps extends Omit<
+  React.ComponentProps<typeof SelectPrimitive.SelectItem>,
+  "children"
+> {
+  children?: React.ReactNode;
+}
+
+function SelectItem({ className, children, ...props }: SelectItemProps) {
   return (
-    <SelectPrimitive.SelectItem
-      className={cn(itemClass, className)}
-      {...props}
-    />
+    <SelectPrimitive.SelectItem className={cn(itemClass, className)} {...props}>
+      {children}
+      <SelectPrimitive.SelectItemIndicator>
+        <Check size={14} aria-hidden="true" />
+      </SelectPrimitive.SelectItemIndicator>
+    </SelectPrimitive.SelectItem>
   );
 }
 
@@ -60,27 +77,29 @@ function SelectLabel({
   );
 }
 
-function SelectCheck() {
+function SelectGroupLabel({
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectPrimitive.SelectGroupLabel>) {
   return (
-    <SelectPrimitive.SelectItemIndicator>
-      <Check size={14} aria-hidden="true" />
-    </SelectPrimitive.SelectItemIndicator>
+    <SelectPrimitive.SelectGroupLabel
+      className={cn(
+        "px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 
 export {
   itemClass,
   popupClass,
-  SelectCheck,
   SelectContent,
+  SelectGroupLabel,
   SelectItem,
   SelectLabel,
   SelectTrigger,
 };
 
-export {
-  Select,
-  SelectGroup,
-  SelectGroupLabel,
-  SelectValue,
-} from "@ui-sdk/react/select";
+export { Select, SelectGroup, SelectValue } from "@ui-sdk/react/select";

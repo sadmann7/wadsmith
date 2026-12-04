@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogFooter,
@@ -125,7 +124,6 @@ function ToolDialog({ title, children, onApply, onClose }: ToolDialogProps) {
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[360px]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

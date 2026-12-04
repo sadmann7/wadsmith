@@ -2,9 +2,9 @@ import * as React from "react";
 
 import {
   AlertDialog,
-  AlertDialogBackdrop,
   AlertDialogContent,
   AlertDialogDescription,
+  AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -77,7 +77,6 @@ export function PartUnavailable({ onClose }: PartUnavailableProps) {
         if (!open) onClose();
       }}
     >
-      <AlertDialogBackdrop />
       <AlertDialogContent className="w-[420px]">
         <AlertDialogTitle>Can&apos;t open this yet</AlertDialogTitle>
         <AlertDialogDescription>
@@ -85,11 +84,11 @@ export function PartUnavailable({ onClose }: PartUnavailableProps) {
           the site can&apos;t be reached right now. Check your connection and
           try again. Your maps are still saved here.
         </AlertDialogDescription>
-        <div className="flex justify-end">
+        <AlertDialogFooter>
           <Button variant="primary" onClick={onClose}>
             Close
           </Button>
-        </div>
+        </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );

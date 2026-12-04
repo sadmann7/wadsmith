@@ -6,7 +6,6 @@ import type { CustomThings } from "@/lib/wad/custom-things";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogFooter,
@@ -16,7 +15,6 @@ import {
 import { FieldItem } from "@/components/ui/field";
 import {
   Select,
-  SelectCheck,
   SelectContent,
   SelectItem,
   SelectLabel,
@@ -65,7 +63,6 @@ export function FindDialog({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[380px]">
         <DialogHeader>
           <DialogTitle>Find and select</DialogTitle>
@@ -144,7 +141,6 @@ function Picker({ label, value, items, onChange }: PickerProps) {
         {items.map((item) => (
           <SelectItem key={item.value} value={item.value}>
             {item.label}
-            <SelectCheck />
           </SelectItem>
         ))}
       </SelectContent>

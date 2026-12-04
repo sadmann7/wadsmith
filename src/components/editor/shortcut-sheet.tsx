@@ -4,7 +4,6 @@ import * as React from "react";
 
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogTitle,
@@ -18,7 +17,6 @@ import {
 import { Kbd, KbdShortcut } from "@/components/ui/kbd";
 import {
   Select,
-  SelectCheck,
   SelectContent,
   SelectItem,
   SelectLabel,
@@ -147,7 +145,6 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent
         initialFocus={() => search.current}
         className="h-[640px] w-[640px]"
@@ -179,7 +176,6 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
                 {presetItems.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     {item.label}
-                    <SelectCheck />
                   </SelectItem>
                 ))}
               </SelectContent>

@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Combobox,
-  ComboboxCheck,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
@@ -39,7 +38,6 @@ import {
 } from "@/components/ui/segmented-control";
 import {
   Select,
-  SelectCheck,
   SelectContent,
   SelectGroup,
   SelectGroupLabel,
@@ -1370,9 +1368,7 @@ function ChoiceField({
         {items.map(choiceItem)}
         {groups.map((group) => (
           <SelectGroup key={group.label}>
-            <SelectGroupLabel className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-              {group.label}
-            </SelectGroupLabel>
+            <SelectGroupLabel>{group.label}</SelectGroupLabel>
             {group.items.map(choiceItem)}
           </SelectGroup>
         ))}
@@ -1386,7 +1382,6 @@ function choiceItem(item: Choice) {
     <SelectItem key={item.value} value={item.value}>
       {item.icon}
       {item.short ?? item.label}
-      <SelectCheck />
     </SelectItem>
   );
 }
@@ -1616,7 +1611,6 @@ function TextureCombobox({
                 className="size-6 shrink-0 rounded-xs [image-rendering:pixelated]"
               />
               {option}
-              <ComboboxCheck />
             </ComboboxItem>
           ))}
         </ComboboxList>

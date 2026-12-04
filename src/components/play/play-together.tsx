@@ -6,12 +6,7 @@ import type { GameMap } from "@/lib/map/types";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useIwad } from "@/hooks/use-iwad";
 import {
@@ -254,7 +249,6 @@ export function PlayTogether({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[480px] overflow-hidden">
         <CardPreview map={map} code={code ?? undefined} />
         <div className="relative grid min-h-0 gap-[18px] overflow-y-auto px-6 pt-5">

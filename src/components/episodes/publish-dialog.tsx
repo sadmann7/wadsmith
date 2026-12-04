@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
-  DialogBackdrop,
   DialogCloseButton,
   DialogContent,
   DialogDescription,
@@ -67,7 +66,6 @@ export function PublishDialog({
         if (!open) onClose();
       }}
     >
-      <DialogBackdrop />
       <DialogContent className="w-[520px]">
         <DialogHeader>
           <div className="flex min-w-0 items-baseline gap-2.5">

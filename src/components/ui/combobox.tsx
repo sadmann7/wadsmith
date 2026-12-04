@@ -1,5 +1,5 @@
 import * as ComboboxPrimitive from "@ui-sdk/react/combobox";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import * as React from "react";
 
 import { cn } from "@/lib/cn";
@@ -21,15 +21,24 @@ function ComboboxInput({
 function ComboboxTrigger({
   className,
   ...props
-}: React.ComponentProps<typeof ComboboxPrimitive.ComboboxTrigger>) {
+}: Omit<
+  React.ComponentProps<typeof ComboboxPrimitive.ComboboxTrigger>,
+  "children"
+>) {
   return (
     <ComboboxPrimitive.ComboboxTrigger
       className={cn(
-        "absolute inset-y-0 right-0 h-auto w-8 border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground hover:not-disabled:bg-transparent",
+        "group/combobox-trigger absolute inset-y-0 right-0 h-auto w-8 border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground hover:not-disabled:bg-transparent",
         className,
       )}
       {...props}
-    />
+    >
+      <ChevronDown
+        size={14}
+        className="pointer-events-none text-muted-foreground group-data-[open]/combobox-trigger:rotate-180"
+        aria-hidden="true"
+      />
+    </ComboboxPrimitive.ComboboxTrigger>
   );
 }
 
@@ -45,15 +54,24 @@ function ComboboxContent({
   );
 }
 
-function ComboboxItem({
-  className,
-  ...props
-}: React.ComponentProps<typeof ComboboxPrimitive.ComboboxItem>) {
+interface ComboboxItemProps extends Omit<
+  React.ComponentProps<typeof ComboboxPrimitive.ComboboxItem>,
+  "children"
+> {
+  children?: React.ReactNode;
+}
+
+function ComboboxItem({ className, children, ...props }: ComboboxItemProps) {
   return (
     <ComboboxPrimitive.ComboboxItem
       className={cn(itemClass, className)}
       {...props}
-    />
+    >
+      {children}
+      <ComboboxPrimitive.ComboboxItemIndicator>
+        <Check size={14} aria-hidden="true" />
+      </ComboboxPrimitive.ComboboxItemIndicator>
+    </ComboboxPrimitive.ComboboxItem>
   );
 }
 
@@ -81,16 +99,7 @@ function ComboboxEmpty({
   );
 }
 
-function ComboboxCheck() {
-  return (
-    <ComboboxPrimitive.ComboboxItemIndicator>
-      <Check size={14} aria-hidden="true" />
-    </ComboboxPrimitive.ComboboxItemIndicator>
-  );
-}
-
 export {
-  ComboboxCheck,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
