@@ -1287,12 +1287,12 @@ export function EditorScreen({
       if (visibleLayout !== "scene") setTool(mode);
       return;
     }
-    if (mode === "things" && placingThings) {
-      thingPanel.open();
-      return;
-    }
     setEditMode(mode);
     setTool("select");
+  };
+
+  const reselectMode = (mode: MapMode) => {
+    if (mode === "things") thingPanel.open();
   };
 
   const togglePane = (pane: SinglePane) => {
@@ -1317,7 +1317,7 @@ export function EditorScreen({
   );
   useShortcut(
     shortcutKeys.things,
-    () => chooseMode("things"),
+    () => (placingThings ? thingPanel.open() : chooseMode("things")),
     shortcut("things", modeKeys),
   );
   useShortcut(
@@ -3330,6 +3330,7 @@ export function EditorScreen({
                       value={mapMode}
                       keys={shortcutKeys}
                       onValueChange={chooseMode}
+                      onReselect={reselectMode}
                     />
                   )}
                   {isMapWide ? (
@@ -3383,6 +3384,7 @@ export function EditorScreen({
                         isDrawDisabled
                         keys={shortcutKeys}
                         onValueChange={chooseMode}
+                        onReselect={reselectMode}
                       />
                     ) : null}
                   </div>

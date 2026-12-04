@@ -35,6 +35,7 @@ export function useThingPanel({
   };
 
   const open = () => {
+    if (isShown) return;
     setIsOpen(true);
     requestAnimationFrame(() => searchRef.current?.focus());
   };

@@ -51,6 +51,7 @@ interface MapToolsProps {
   isDrawDisabled?: boolean;
   keys: Record<EditorShortcut, string>;
   onValueChange: (mode: MapMode) => void;
+  onReselect?: (mode: MapMode) => void;
 }
 
 export function MapTools({
@@ -58,6 +59,7 @@ export function MapTools({
   isDrawDisabled = false,
   keys,
   onValueChange,
+  onReselect,
 }: MapToolsProps) {
   return (
     <div className="map-tools" data-agent-hidden data-map-control>
@@ -86,7 +88,7 @@ export function MapTools({
                       isDrawDisabled && (mode === "draw" || mode === "line")
                     }
                     onClick={
-                      mode === value ? () => onValueChange(mode) : undefined
+                      mode === value ? () => onReselect?.(mode) : undefined
                     }
                   />
                 }

@@ -82,6 +82,15 @@ it("opens again when Things is chosen while it's closed, with focus in the searc
   );
 });
 
+it("leaves focus alone when Things is chosen while the panel is open", async () => {
+  render("things");
+  mapElement().focus();
+  React.act(() => radio("Things").click());
+  await nextFrame();
+  expect(panel()).not.toBeNull();
+  expect(document.activeElement).not.toBe(searchField());
+});
+
 it("lights only the Things mode while the panel is open", () => {
   render("things");
   expect(panel()).not.toBeNull();
@@ -201,9 +210,9 @@ function Harness({ initialMode }: HarnessProps) {
       <MapTools
         value={mode}
         keys={resolveKeys(defaultKeys)}
-        onValueChange={(next) => {
-          if (next === "things" && mode === "things") thingPanel.open();
-          else setMode(next);
+        onValueChange={setMode}
+        onReselect={(next) => {
+          if (next === "things") thingPanel.open();
         }}
       />
     </>
