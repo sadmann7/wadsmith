@@ -34,7 +34,6 @@ import type {
   Point,
   Sector,
   ThingCategory,
-  ThingKind,
 } from "@/lib/map/types";
 
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
@@ -276,7 +275,7 @@ import {
   MapSettingsSection,
   SkillBalanceSection,
 } from "./map-home";
-import { type EpisodeEntry, type MapHealth, MapSwitcher } from "./map-switcher";
+import { type EpisodeEntry, MapSwitcher } from "./map-switcher";
 import { type MapMode, MapTools, modeNames } from "./map-tools";
 import { GridControls, ZoomControl } from "./map-view-controls";
 import { NewMapPanel } from "./new-map-panel";
@@ -295,7 +294,13 @@ import { SoundPanel } from "./sound-panel";
 import { SpeedTestDialog } from "./speed-test-dialog";
 import { SurfacePanel } from "./surface-panel";
 import { TexturePicker } from "./texture-picker";
-import { defaultThingTab, ThingLibrary } from "./thing-library";
+import {
+  defaultThingTab,
+  ThingLibrary,
+  ThingLibraryHandle,
+  type ThingPick,
+  withRecentThing,
+} from "./thing-library";
 import { TransformDialog } from "./transform-dialog";
 
 const followTitle =
@@ -488,8 +493,14 @@ export function EditorScreen({
     if (next !== undefined)
       changeGrid({ ...gridSetting, size: next, snap: true });
   };
-  const [thingKind, setThingKind] = React.useState<ThingKind>("imp");
-  const [thingType, setThingType] = React.useState<number | undefined>();
+  const [recentThings, setRecentThings] = React.useState<ThingPick[]>([
+    { kind: "imp" },
+  ]);
+  const { kind: thingKind, type: thingType } = recentThings[0] ?? {
+    kind: "imp",
+  };
+  const pickThing = (pick: ThingPick) =>
+    setRecentThings((recent) => withRecentThing(recent, pick));
   const [activeSector, setActiveSector] = React.useState<string | null>(null);
   const [selection, setSelection] = React.useState<string[]>([]);
   const [game, setGame] = React.useState<PlayedGame | null>(() =>
@@ -718,23 +729,13 @@ export function EditorScreen({
   const issues = checks.filter((issue) => issue.severity === "error");
   const canPlay = checkedMap === map && issues.length === 0;
   const tooBig = saveStatus === "failed" ? storageProblem(map) : null;
-  const liveHealth: MapHealth = checks.some(
-    (issue) => issue.severity === "error",
-  )
-    ? "error"
-    : isChecking
-      ? "checking"
-      : checks.length > 0
-        ? "warning"
-        : "ready";
+  const errorSummary = `${issues.length} ${issues.length === 1 ? "error" : "errors"}`;
   const warningCount = checks.length - issues.length;
   const checkSummary =
     checks.length === 0
       ? "No problems"
       : [
-          issues.length > 0
-            ? `${issues.length} ${issues.length === 1 ? "error" : "errors"}`
-            : null,
+          issues.length > 0 ? errorSummary : null,
           warningCount > 0
             ? `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`
             : null,
@@ -742,11 +743,7 @@ export function EditorScreen({
           .filter(Boolean)
           .join(" · ");
   const mapStatus =
-    checks.length === 0
-      ? isChecking
-        ? "Checking…"
-        : "Ready"
-      : `${checks.length} ${checks.length === 1 ? "problem" : "problems"}`;
+    issues.length > 0 ? errorSummary : isChecking ? "Checking…" : "Ready";
   const callouts = React.useMemo(() => {
     const next = checks
       .filter((issue) => issue.severity === "error")
@@ -1287,6 +1284,12 @@ export function EditorScreen({
     onClose: () => returnFocus(),
   });
   const showLibrary = thingPanel.isShown;
+  const thingPanelId = React.useId();
+  const thingPanelState = showLibrary
+    ? "open"
+    : thingPanel.isCollapsed
+      ? "closed"
+      : undefined;
 
   const chooseMode = (mode: MapMode) => {
     if (mode === "draw" || mode === "line") {
@@ -2414,41 +2417,50 @@ export function EditorScreen({
     focusPane(visibleLayout === "split" ? focusedPane.current : visibleLayout);
 
   const library = (
-    <React.Activity mode={showLibrary ? "visible" : "hidden"}>
-      <ThingLibrary
-        className="thing-panel"
-        data-agent-hidden
-        data-map-control
-        map={map}
-        picked={thingPicked}
-        kinds={placeable}
-        custom={customThings}
-        query={thingPanel.query}
-        tab={thingPanel.tab}
-        searchRef={thingPanel.searchRef}
-        onKeyDownCapture={(event) => {
-          if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {
-            returnFocus();
-          }
-        }}
-        onPick={(pick) => {
-          if (!pick) {
-            setTool("select");
-            return;
-          }
-          setThingKind(pick.kind);
-          setThingType(pick.type);
-          setEditMode("things");
-          setTool("thing");
-        }}
-        onQueryChange={thingPanel.setQuery}
-        onTabChange={thingPanel.setTab}
-        onClose={(reason) => {
-          if (reason === "escape" && tool === "thing") setTool("select");
-          thingPanel.close();
-        }}
-      />
-    </React.Activity>
+    <>
+      {thingPanel.isCollapsed ? (
+        <ThingLibraryHandle
+          panelId={thingPanelId}
+          shortcut={shortcutKeys.things}
+          onOpen={thingPanel.open}
+        />
+      ) : null}
+      <React.Activity mode={showLibrary ? "visible" : "hidden"}>
+        <ThingLibrary
+          id={thingPanelId}
+          className="thing-panel"
+          data-agent-hidden
+          data-map-control
+          map={map}
+          picked={thingPicked}
+          kinds={placeable}
+          custom={customThings}
+          query={thingPanel.query}
+          tab={thingPanel.tab}
+          searchRef={thingPanel.searchRef}
+          onKeyDownCapture={(event) => {
+            if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {
+              returnFocus();
+            }
+          }}
+          onPick={(pick) => {
+            if (!pick) {
+              setTool("select");
+              return;
+            }
+            pickThing(pick);
+            setEditMode("things");
+            setTool("thing");
+          }}
+          onQueryChange={thingPanel.setQuery}
+          onTabChange={thingPanel.setTab}
+          onClose={(reason) => {
+            if (reason === "escape" && tool === "thing") setTool("select");
+            thingPanel.close();
+          }}
+        />
+      </React.Activity>
+    </>
   );
 
   const exitGame = () => {
@@ -2747,7 +2759,7 @@ export function EditorScreen({
             episodeName={episode.name}
             maps={episode.maps.map((entry) =>
               entry.id === episode.currentId
-                ? { ...entry, slot, name: mapName, health: liveHealth }
+                ? { ...entry, slot, name: mapName, hasError: issues.length > 0 }
                 : entry,
             )}
             currentId={episode.currentId}
@@ -2999,7 +3011,7 @@ export function EditorScreen({
             >
               <Redo2 size={16} aria-hidden="true" />
             </Button>
-            {checks.length === 0 ? (
+            {issues.length === 0 ? (
               <span className={buttonVariants({ variant: "ghost" })}>
                 <span className="sr-only">Map check: </span>
                 {isChecking ? (
@@ -3026,7 +3038,7 @@ export function EditorScreen({
               >
                 <TriangleAlert
                   size={15}
-                  className={canPlay ? "text-warning" : "text-destructive"}
+                  className="text-destructive"
                   aria-hidden="true"
                 />
                 <span className="max-xl:sr-only">{mapStatus}</span>
@@ -3130,7 +3142,9 @@ export function EditorScreen({
                   className="pane map-pane"
                   aria-label="Top-down map"
                   data-pane="map"
-                  data-thing-panel={showLibrary || undefined}
+                  data-thing-panel={
+                    visibleLayout === "scene" ? undefined : thingPanelState
+                  }
                   onFocus={() => {
                     focusedPane.current = "map";
                   }}
@@ -3280,6 +3294,7 @@ export function EditorScreen({
                   {visibleLayout === "scene" ? null : (
                     <MapTools
                       value={mapMode}
+                      isThingPanelClosed={thingPanel.isCollapsed}
                       keys={shortcutKeys}
                       onValueChange={chooseMode}
                       onReselect={reselectMode}
@@ -3325,7 +3340,7 @@ export function EditorScreen({
                   <div
                     className="scene-frame"
                     data-thing-panel={
-                      (visibleLayout === "scene" && showLibrary) || undefined
+                      visibleLayout === "scene" ? thingPanelState : undefined
                     }
                   >
                     {visibleLayout === "scene" ? library : null}
@@ -3334,6 +3349,7 @@ export function EditorScreen({
                       <MapTools
                         value={mapMode}
                         isDrawDisabled
+                        isThingPanelClosed={thingPanel.isCollapsed}
                         keys={shortcutKeys}
                         onValueChange={chooseMode}
                         onReselect={reselectMode}
@@ -3465,20 +3481,15 @@ export function EditorScreen({
                       <ChevronLeft size={14} aria-hidden="true" />
                       <span className="truncate">{mapName}</span>
                     </button>
-                    {checks.length > 0 ? (
+                    {issues.length > 0 ? (
                       <button
                         type="button"
                         className="check-pill"
-                        data-error={issues.length > 0 ? "" : undefined}
-                        aria-label={`Map check: ${checkSummary}`}
+                        aria-label={`Map check: ${errorSummary}`}
                         onClick={showMapCheck}
                       >
-                        {issues.length > 0 ? (
-                          <CircleX size={12} aria-hidden="true" />
-                        ) : (
-                          <TriangleAlert size={12} aria-hidden="true" />
-                        )}
-                        {checkSummary}
+                        <CircleX size={12} aria-hidden="true" />
+                        {errorSummary}
                       </button>
                     ) : null}
                   </div>
@@ -3974,10 +3985,19 @@ export function EditorScreen({
         keys={keysIn(shortcutKeys, menuScope)}
         map={map}
         target={menuTarget}
-        thingKind={thingKind}
-        thingType={placingType}
-        thingLabel={placingLabel}
         customThings={customThings}
+        things={{
+          recent: recentThings,
+          kinds: placeable,
+          onPlace: pickThing,
+          onBrowse: () => {
+            if (mapMode !== "things") chooseMode("things");
+            thingPanel.setTab(
+              defaultThingTab(map, { kind: thingKind, type: placingType }),
+            );
+            thingPanel.open();
+          },
+        }}
         grid={grid}
         editMode={editMode}
         edit={{

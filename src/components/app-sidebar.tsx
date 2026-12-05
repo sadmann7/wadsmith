@@ -239,7 +239,7 @@ export function AppShell({
   // A page without crumbs or actions keeps the bar only for the phone drawer.
   const bare = !crumbs && !actions;
   return (
-    <div className="grid h-dvh grid-cols-[248px_minmax(0,1fr)] bg-background text-foreground max-[760px]:grid-cols-1">
+    <div className="grid h-[var(--app-height,100dvh)] grid-cols-[248px_minmax(0,1fr)] bg-background text-foreground max-[760px]:grid-cols-1">
       <aside className="min-h-0 border-r border-border max-[760px]:hidden">
         <AppSidebar {...sidebar} />
       </aside>

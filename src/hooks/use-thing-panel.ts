@@ -42,6 +42,7 @@ export function useThingPanel({
 
   return {
     isShown,
+    isCollapsed: isPlacing && !isOpen,
     query,
     tab: tab ?? getDefaultTab(),
     searchRef,

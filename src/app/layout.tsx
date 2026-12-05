@@ -3,12 +3,7 @@ import type { Metadata, Viewport } from "next";
 
 import { AppPreferences } from "@/components/app-preferences";
 import { fontMono, fontSans } from "@/lib/fonts";
-
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : "http://localhost:3000");
+import { siteUrl } from "@/lib/site";
 
 const description =
   "Build Doom maps in your browser, then play them in the real engine.";
@@ -18,6 +13,7 @@ export const metadata: Metadata = {
   title: { default: "Wadsmith", template: "%s · Wadsmith" },
   description,
   applicationName: "Wadsmith",
+  alternates: { canonical: "./" },
   openGraph: {
     type: "website",
     siteName: "Wadsmith",

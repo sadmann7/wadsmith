@@ -432,22 +432,6 @@
     outline: 2px solid var(--color-ring);
   }
 
-  /* Every row keeps the check column once a direct row has one; submenus render inside their parent popup. */
-  [data-slot="menu-content"] {
-    --menu-gutter: 0px;
-  }
-
-  [data-slot="menu-content"]:has(
-    > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]),
-    > [role="group"]
-      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]),
-    > [role="group"]
-      > [role="group"]
-      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
-  ) {
-    --menu-gutter: calc(var(--ui-spacing) * 2 + 1rem);
-  }
-
   /* UI SDK sizes every icon in a part to 1rem; lucide icons keep their size prop. */
   [data-slot] > svg.lucide {
     width: auto;
@@ -1206,6 +1190,13 @@
     overflow: hidden;
   }
 
+  .thing-panel-handle {
+    position: absolute;
+    z-index: 4;
+    top: 12px;
+    left: 12px;
+  }
+
   .thing-panel > .selection-header {
     align-items: center;
     padding: 8px 8px 8px 14px;
@@ -1231,8 +1222,12 @@
   }
 
   @container (width >= 600px) {
-    [data-thing-panel] > * {
+    [data-thing-panel="open"] > * {
       --map-inset-left: 284px;
+    }
+
+    [data-thing-panel="closed"] > * {
+      --map-inset-top: 62px;
     }
   }
 
@@ -1250,8 +1245,17 @@
       height: min(50%, 340px);
     }
 
-    [data-thing-panel] > * {
+    [data-thing-panel="open"] > * {
       --map-inset-bottom: calc(min(50%, 340px) + 72px);
+    }
+
+    [data-thing-panel="closed"] > * {
+      --map-inset-bottom: 114px;
+    }
+
+    .thing-panel-handle {
+      top: auto;
+      bottom: 64px;
     }
   }
 
@@ -1849,10 +1853,6 @@
   }
 
   .check-pill svg {
-    color: var(--color-warning);
-  }
-
-  .check-pill[data-error] svg {
     color: var(--color-destructive);
   }
 

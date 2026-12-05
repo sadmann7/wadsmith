@@ -49,6 +49,7 @@ const modes: {
 interface MapToolsProps {
   value: MapMode;
   isDrawDisabled?: boolean;
+  isThingPanelClosed?: boolean;
   keys: Record<EditorShortcut, string>;
   onValueChange: (mode: MapMode) => void;
   onReselect?: (mode: MapMode) => void;
@@ -57,55 +58,74 @@ interface MapToolsProps {
 export function MapTools({
   value,
   isDrawDisabled = false,
+  isThingPanelClosed = false,
   keys,
   onValueChange,
   onReselect,
 }: MapToolsProps) {
+  const groupRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const group = groupRef.current;
+    if (!group?.contains(document.activeElement)) return;
+    group
+      .querySelector<HTMLElement>(`[aria-label="${modeNames[value]}"]`)
+      ?.focus();
+  }, [value]);
+
   return (
     <div className="map-tools" data-agent-hidden data-map-control>
       <SegmentedControlPrimitive.SegmentedControl
+        ref={groupRef}
         aria-label="Mode"
         className="map-tools-group"
         value={value}
         onValueChange={(next) => onValueChange(next as MapMode)}
       >
-        {modes.map(({ value: mode, shortcut, icon: Icon }) => (
-          <React.Fragment key={mode}>
-            {mode === "draw" ? (
-              <span className="map-tools-divider" aria-hidden="true" />
-            ) : null}
-            <Tooltip type="label" shortcut={keys[shortcut] || undefined}>
-              <TooltipTrigger
-                render={
-                  <SegmentedControlPrimitive.SegmentedControlItem
-                    value={mode}
-                    aria-label={modeNames[mode]}
-                    className={toggleVariants({
-                      variant: "ghost",
-                      size: "icon-lg",
-                    })}
-                    disabled={
-                      isDrawDisabled && (mode === "draw" || mode === "line")
-                    }
-                    onClick={
-                      mode === value ? () => onReselect?.(mode) : undefined
-                    }
-                  />
-                }
+        {modes.map(({ value: mode, shortcut, icon: Icon }) => {
+          const opensPanel =
+            mode === "things" && value === "things" && isThingPanelClosed;
+          return (
+            <React.Fragment key={mode}>
+              {mode === "draw" ? (
+                <span className="map-tools-divider" aria-hidden="true" />
+              ) : null}
+              <Tooltip
+                type={opensPanel ? "description" : "label"}
+                shortcut={keys[shortcut] || undefined}
               >
-                <Icon size={18} aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipContent>
-                {modeNames[mode]}
-                {keys[shortcut] ? (
-                  <TooltipShortcut>
-                    <KbdText keys={keys[shortcut]} />
-                  </TooltipShortcut>
-                ) : null}
-              </TooltipContent>
-            </Tooltip>
-          </React.Fragment>
-        ))}
+                <TooltipTrigger
+                  render={
+                    <SegmentedControlPrimitive.SegmentedControlItem
+                      value={mode}
+                      aria-label={modeNames[mode]}
+                      className={toggleVariants({
+                        variant: "ghost",
+                        size: "icon-lg",
+                      })}
+                      disabled={
+                        isDrawDisabled && (mode === "draw" || mode === "line")
+                      }
+                      onClick={
+                        mode === value ? () => onReselect?.(mode) : undefined
+                      }
+                    />
+                  }
+                >
+                  <Icon size={18} aria-hidden="true" />
+                </TooltipTrigger>
+                <TooltipContent>
+                  {opensPanel ? "Show things" : modeNames[mode]}
+                  {keys[shortcut] ? (
+                    <TooltipShortcut>
+                      <KbdText keys={keys[shortcut]} />
+                    </TooltipShortcut>
+                  ) : null}
+                </TooltipContent>
+              </Tooltip>
+            </React.Fragment>
+          );
+        })}
       </SegmentedControlPrimitive.SegmentedControl>
     </div>
   );
