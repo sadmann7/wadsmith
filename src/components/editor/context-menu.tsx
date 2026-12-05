@@ -968,7 +968,7 @@ function PlaceMenu({
             {group.label}
           </MenuSubTrigger>
           <MenuSubContent
-            className="z-30 w-max max-w-72 min-w-44"
+            className="z-30 w-max max-w-[min(18rem,var(--available-width))] min-w-[min(11rem,var(--available-width))]"
             sideOffset={4}
           >
             {group.entries.map((entry) => (
@@ -999,7 +999,7 @@ function ThingItem({ entry, onPlace }: ThingItemProps) {
       >
         <entry.icon size={14} />
       </MenuItemIcon>
-      {entry.label}
+      <span className="min-w-0 truncate">{entry.label}</span>
     </MenuItem>
   );
 }

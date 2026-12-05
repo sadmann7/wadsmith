@@ -4037,7 +4037,10 @@ export function EditorScreen({
           kinds: placeable,
           onPlace: pickThing,
           onBrowse: () => {
-            chooseMode("things");
+            if (mapMode !== "things") chooseMode("things");
+            thingPanel.setTab(
+              defaultThingTab(map, { kind: thingKind, type: placingType }),
+            );
             thingPanel.open();
           },
         }}
