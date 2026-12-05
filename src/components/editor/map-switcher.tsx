@@ -13,28 +13,12 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 
-export type MapHealth = "ready" | "warning" | "error" | "checking";
-
 export interface EpisodeEntry {
   id: string;
   slot: string;
   name: string;
-  health: MapHealth;
+  hasError: boolean;
 }
-
-const healthDots: Record<MapHealth, string> = {
-  ready: "bg-success",
-  warning: "bg-warning",
-  error: "bg-destructive",
-  checking: "bg-muted-foreground",
-};
-
-const healthLabels: Record<MapHealth, string> = {
-  ready: "playable",
-  warning: "has warnings",
-  error: "has errors",
-  checking: "being checked",
-};
 
 interface MapSwitcherProps {
   episodeName: string;
@@ -132,17 +116,19 @@ export function MapSwitcher({
                 ref={entry.id === currentId ? currentItem : undefined}
                 value={entry.id}
                 aria-current={entry.id === currentId ? "page" : undefined}
-                aria-label={`${entry.slot} ${entry.name}, ${healthLabels[entry.health]}`}
+                aria-label={`${entry.slot} ${entry.name}${entry.hasError ? ", has errors" : ""}`}
                 className="gap-3 aria-[current=page]:bg-accent aria-[current=page]:font-semibold"
               >
                 <span className="font-mono text-xs text-muted-foreground">
                   {entry.slot}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-                <span
-                  aria-hidden="true"
-                  className={`size-1.5 shrink-0 rounded-full ${healthDots[entry.health]}`}
-                />
+                {entry.hasError ? (
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 shrink-0 rounded-full bg-destructive"
+                  />
+                ) : null}
               </MenuItem>
             ))}
           </MenuGroup>

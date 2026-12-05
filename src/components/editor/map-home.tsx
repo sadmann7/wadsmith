@@ -161,7 +161,7 @@ export function MapSettingsSection({
         >
           <FieldItem>
             <SelectLabel>Slot</SelectLabel>
-            <SelectTrigger className="w-full min-w-0 font-mono">
+            <SelectTrigger className="font-mono">
               <SelectValue />
             </SelectTrigger>
           </FieldItem>
@@ -388,9 +388,7 @@ function LumpChoice({
     >
       <FieldItem>
         <SelectLabel>{label}</SelectLabel>
-        <SelectTrigger
-          className={value ? "w-full min-w-0 font-mono" : "w-full min-w-0"}
-        >
+        <SelectTrigger className={value ? "font-mono" : undefined}>
           <SelectValue />
         </SelectTrigger>
       </FieldItem>

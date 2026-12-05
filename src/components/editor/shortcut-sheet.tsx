@@ -153,7 +153,7 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
           <DialogTitle className="text-lg font-semibold">
             Keyboard shortcuts
           </DialogTitle>
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1">
             <Select
               value={preset}
               items={presetItems}
@@ -161,10 +161,10 @@ export function ShortcutSheet({ onClose }: ShortcutSheetProps) {
                 if (next) choosePreset(next);
               }}
             >
-              <div className="flex items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <SelectLabel>Keys</SelectLabel>
                 <SelectTrigger className="min-h-7 border-transparent bg-transparent px-1.5 shadow-none hover:not-disabled:bg-accent [&>svg]:size-[12px]">
-                  <SelectValue />
+                  <SelectValue className="truncate" />
                 </SelectTrigger>
               </div>
               <SelectContent>

@@ -8,7 +8,11 @@ import type { GameMap } from "@/lib/map/types";
 import { thingCatalog } from "@/lib/map/catalog";
 import { testMap } from "@/lib/map/test-map";
 
-import { defaultThingTab, ThingLibrary } from "./thing-library";
+import {
+  defaultThingTab,
+  ThingLibrary,
+  withRecentThing,
+} from "./thing-library";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -46,6 +50,28 @@ it("says whether Escape or the close button closed it", () => {
     );
   });
   expect(onClose.mock.calls).toEqual([["button"], ["escape"]]);
+});
+
+it("keeps recent things newest first, once each, up to six", () => {
+  let recent = withRecentThing([], { kind: "imp" });
+  for (const kind of ["demon", "shotgun", "imp"] as const) {
+    recent = withRecentThing(recent, { kind });
+  }
+  expect(recent).toEqual([
+    { kind: "imp" },
+    { kind: "shotgun" },
+    { kind: "demon" },
+  ]);
+  recent = withRecentThing(recent, { kind: "custom", type: 3001 });
+  recent = withRecentThing(recent, { kind: "custom", type: 3002 });
+  recent = withRecentThing(recent, { kind: "custom", type: 3001 });
+  expect(recent).toHaveLength(5);
+  expect(recent[0]).toEqual({ kind: "custom", type: 3001 });
+  for (const kind of ["zombieman", "spectre"] as const) {
+    recent = withRecentThing(recent, { kind });
+  }
+  expect(recent).toHaveLength(6);
+  expect(recent.at(-1)).toEqual({ kind: "shotgun" });
 });
 
 function render(map: GameMap) {

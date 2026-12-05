@@ -1849,10 +1849,6 @@
   }
 
   .check-pill svg {
-    color: var(--color-warning);
-  }
-
-  .check-pill[data-error] svg {
     color: var(--color-destructive);
   }
 
