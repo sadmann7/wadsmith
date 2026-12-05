@@ -394,7 +394,7 @@ interface HeadingProps {
 
 function Heading({ children }: HeadingProps) {
   return (
-    <div className="truncate px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
+    <div className="truncate ps-[calc(var(--ui-spacing)*2+var(--menu-gutter,0px))] pe-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
       {children}
     </div>
   );

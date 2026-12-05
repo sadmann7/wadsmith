@@ -432,20 +432,33 @@
     outline: 2px solid var(--color-ring);
   }
 
-  /* A check row with a shortcut pushes every row's shortcut and chevron clear of the trailing check; submenus render inside their parent popup. */
+  /* Only check rows without an icon reserve the leading column, since rows with one put the check at the end; submenus render inside their parent popup. */
   [data-slot="menu-content"] {
     --menu-gutter: 0px;
   }
 
   [data-slot="menu-content"]:has(
-    > [data-slot="menu-checkbox-item"] > [data-slot="menu-shortcut"],
+    > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+      > [data-slot="menu-item-indicator"]:only-child,
+    > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+      > [data-slot="menu-item-indicator"]
+      + :not([data-slot="menu-item-icon"]),
     > [role="group"]
-      > [data-slot="menu-checkbox-item"]
-      > [data-slot="menu-shortcut"],
+      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+      > [data-slot="menu-item-indicator"]:only-child,
+    > [role="group"]
+      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+      > [data-slot="menu-item-indicator"]
+      + :not([data-slot="menu-item-icon"]),
     > [role="group"]
       > [role="group"]
-      > [data-slot="menu-checkbox-item"]
-      > [data-slot="menu-shortcut"]
+      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+      > [data-slot="menu-item-indicator"]:only-child,
+    > [role="group"]
+      > [role="group"]
+      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+      > [data-slot="menu-item-indicator"]
+      + :not([data-slot="menu-item-icon"])
   ) {
     --menu-gutter: calc(var(--ui-spacing) * 2 + 1rem);
   }
