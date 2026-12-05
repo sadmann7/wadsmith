@@ -39,23 +39,49 @@ it("opens a closed map check from the problem count and focuses it", async () =>
   expect(document.activeElement).toBe(checkTrigger());
 });
 
+it("shows only errors in the top bar and the selection header", async () => {
+  await render();
+  const status = document.querySelector('header [aria-label^="Map check: "]');
+  expect(status?.getAttribute("aria-label")).toMatch(
+    /^Map check: \d+ errors?$/,
+  );
+  expect(status?.tagName).toBe("BUTTON");
+  expect(document.querySelector("header")?.textContent).not.toMatch(
+    /warning|problem/,
+  );
+});
+
+it("treats a map with only warnings as ready in the top bar", async () => {
+  await render(testMap);
+  expect(checkTrigger()?.textContent).toMatch(/\d+ warnings?/);
+  expect(
+    document.querySelector('header button[aria-label^="Map check: "]'),
+  ).toBeNull();
+  expect(document.querySelector("header")?.textContent).toContain(
+    "Map check: Ready",
+  );
+  expect(document.querySelector(".check-pill")).toBeNull();
+});
+
 function checkTrigger() {
   return document.querySelector<HTMLButtonElement>(
     '[data-section="map check"] h2 button',
   );
 }
 
-async function render() {
+async function render(
+  initialMap = {
+    ...testMap,
+    things: testMap.things.filter((thing) => thing.kind !== "player"),
+  },
+) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await React.act(async () =>
     root?.render(
       <EditorScreen
-        initialMap={{
-          ...testMap,
-          things: testMap.things.filter((thing) => thing.kind !== "player"),
-        }}
+        initialMap={initialMap}
         mapName="Test"
         slot="MAP01"
         par={0}

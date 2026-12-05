@@ -276,7 +276,7 @@ import {
   MapSettingsSection,
   SkillBalanceSection,
 } from "./map-home";
-import { type EpisodeEntry, type MapHealth, MapSwitcher } from "./map-switcher";
+import { type EpisodeEntry, MapSwitcher } from "./map-switcher";
 import { type MapMode, MapTools, modeNames } from "./map-tools";
 import { GridControls, ZoomControl } from "./map-view-controls";
 import { NewMapPanel } from "./new-map-panel";
@@ -720,23 +720,13 @@ export function EditorScreen({
   const issues = checks.filter((issue) => issue.severity === "error");
   const canPlay = checkedMap === map && issues.length === 0;
   const tooBig = saveStatus === "failed" ? storageProblem(map) : null;
-  const liveHealth: MapHealth = checks.some(
-    (issue) => issue.severity === "error",
-  )
-    ? "error"
-    : isChecking
-      ? "checking"
-      : checks.length > 0
-        ? "warning"
-        : "ready";
+  const errorSummary = `${issues.length} ${issues.length === 1 ? "error" : "errors"}`;
   const warningCount = checks.length - issues.length;
   const checkSummary =
     checks.length === 0
       ? "No problems"
       : [
-          issues.length > 0
-            ? `${issues.length} ${issues.length === 1 ? "error" : "errors"}`
-            : null,
+          issues.length > 0 ? errorSummary : null,
           warningCount > 0
             ? `${warningCount} ${warningCount === 1 ? "warning" : "warnings"}`
             : null,
@@ -744,11 +734,7 @@ export function EditorScreen({
           .filter(Boolean)
           .join(" · ");
   const mapStatus =
-    checks.length === 0
-      ? isChecking
-        ? "Checking…"
-        : "Ready"
-      : `${checks.length} ${checks.length === 1 ? "problem" : "problems"}`;
+    issues.length > 0 ? errorSummary : isChecking ? "Checking…" : "Ready";
   const callouts = React.useMemo(() => {
     const next = checks
       .filter((issue) => issue.severity === "error")
@@ -2757,7 +2743,7 @@ export function EditorScreen({
             episodeName={episode.name}
             maps={episode.maps.map((entry) =>
               entry.id === episode.currentId
-                ? { ...entry, slot, name: mapName, health: liveHealth }
+                ? { ...entry, slot, name: mapName, hasError: issues.length > 0 }
                 : entry,
             )}
             currentId={episode.currentId}
@@ -3009,7 +2995,7 @@ export function EditorScreen({
             >
               <Redo2 size={16} aria-hidden="true" />
             </Button>
-            {checks.length === 0 ? (
+            {issues.length === 0 ? (
               <span className={buttonVariants({ variant: "ghost" })}>
                 <span className="sr-only">Map check: </span>
                 {isChecking ? (
@@ -3036,7 +3022,7 @@ export function EditorScreen({
               >
                 <TriangleAlert
                   size={15}
-                  className={canPlay ? "text-warning" : "text-destructive"}
+                  className="text-destructive"
                   aria-hidden="true"
                 />
                 <span className="max-xl:sr-only">{mapStatus}</span>
@@ -3513,20 +3499,15 @@ export function EditorScreen({
                       <ChevronLeft size={14} aria-hidden="true" />
                       <span className="truncate">{mapName}</span>
                     </button>
-                    {checks.length > 0 ? (
+                    {issues.length > 0 ? (
                       <button
                         type="button"
                         className="check-pill"
-                        data-error={issues.length > 0 ? "" : undefined}
-                        aria-label={`Map check: ${checkSummary}`}
+                        aria-label={`Map check: ${errorSummary}`}
                         onClick={showMapCheck}
                       >
-                        {issues.length > 0 ? (
-                          <CircleX size={12} aria-hidden="true" />
-                        ) : (
-                          <TriangleAlert size={12} aria-hidden="true" />
-                        )}
-                        {checkSummary}
+                        <CircleX size={12} aria-hidden="true" />
+                        {errorSummary}
                       </button>
                     ) : null}
                   </div>
