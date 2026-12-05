@@ -82,21 +82,38 @@ it("shows the mode and its key in the tooltip", () => {
   ).toBe("S");
 });
 
+it("moves focus to the new mode when a key switches it", () => {
+  const { radios, rerender } = renderTools("vertices");
+  radios[0].focus();
+  rerender("things");
+  expect(document.activeElement).toBe(radios[3]);
+});
+
+it("leaves focus alone when it is outside the toolbar", () => {
+  const outside = document.body.appendChild(document.createElement("button"));
+  outside.focus();
+  const { rerender } = renderTools("vertices");
+  rerender("things");
+  expect(document.activeElement).toBe(outside);
+});
+
 function renderTools(value: MapMode, isDrawDisabled = false) {
   const onValueChange = vi.fn();
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  React.act(() =>
-    root?.render(
-      <MapTools
-        value={value}
-        isDrawDisabled={isDrawDisabled}
-        keys={resolveKeys(defaultKeys)}
-        onValueChange={onValueChange}
-      />,
-    ),
-  );
+  const rerender = (next: MapMode) =>
+    React.act(() =>
+      root?.render(
+        <MapTools
+          value={next}
+          isDrawDisabled={isDrawDisabled}
+          keys={resolveKeys(defaultKeys)}
+          onValueChange={onValueChange}
+        />,
+      ),
+    );
+  rerender(value);
   const radios = [...container.querySelectorAll<HTMLElement>("[role=radio]")];
-  return { container, radios, onValueChange };
+  return { container, radios, onValueChange, rerender };
 }
