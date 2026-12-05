@@ -1,6 +1,9 @@
+import { sourceOf } from "@ui-sdk/core";
 import { ChevronDown, LayoutList, Plus } from "lucide-react";
+import * as React from "react";
 
 import {
+  createMenuController,
   Menu,
   MenuContent,
   MenuGroup,
@@ -37,6 +40,11 @@ export function MapSwitcher({
   onEpisodeHome,
 }: MapSwitcherProps) {
   const current = maps.find((entry) => entry.id === currentId);
+  const [menu] = React.useState(() => createMenuController());
+  const currentItem = React.useRef<HTMLDivElement>(null);
+  function openOnCurrent(event: Event) {
+    void menu.open({ focus: "none", event, reason: "trigger-press" });
+  }
   return (
     <nav aria-label="Breadcrumb" className="map-title min-w-0 gap-2">
       <button
@@ -53,6 +61,13 @@ export function MapSwitcher({
         /
       </span>
       <Menu
+        controller={menu}
+        onOpenChange={(open) => {
+          if (!open) return;
+          requestAnimationFrame(() => {
+            if (menu.isOpen()) showItem(currentItem.current);
+          });
+        }}
         onAction={(action) => {
           const value = action;
           if (value === "add") onAddMap();
@@ -62,6 +77,17 @@ export function MapSwitcher({
       >
         <MenuTrigger
           className="flex min-w-[120px] items-center gap-2 rounded-[3px] border-0 bg-transparent px-2 py-1 text-foreground hover:bg-muted aria-expanded:bg-muted"
+          onKeyDown={(event) => {
+            if (menu.isOpen() || !openKeys.has(event.key)) return;
+            event.preventDefault();
+            openOnCurrent(event.nativeEvent);
+          }}
+          onClick={(event) => {
+            const source = sourceOf(event.nativeEvent);
+            if (menu.isOpen() || source === "mouse" || source === "pen") return;
+            event.preventDefault();
+            openOnCurrent(event.nativeEvent);
+          }}
           aria-label={`Switch map, now ${current?.slot ?? ""} ${current?.name ?? ""}`}
         >
           <span className="flex-none font-mono text-xs text-muted-foreground">
@@ -76,14 +102,18 @@ export function MapSwitcher({
             className="shrink-0 text-muted-foreground"
           />
         </MenuTrigger>
-        <MenuContent className="min-w-[300px]" align="center">
-          <MenuGroup>
-            <MenuGroupLabel>
+        <MenuContent
+          className="flex max-h-[min(var(--available-height),40rem)] max-w-(--available-width) min-w-[300px] flex-col overflow-hidden"
+          align="center"
+        >
+          <MenuGroup className="min-h-0 scroll-pt-8 overflow-y-auto overscroll-contain">
+            <MenuGroupLabel className="sticky top-0 z-10 bg-popover">
               {episodeName} · {maps.length} {maps.length === 1 ? "map" : "maps"}
             </MenuGroupLabel>
             {maps.map((entry) => (
               <MenuItem
                 key={entry.id}
+                ref={entry.id === currentId ? currentItem : undefined}
                 value={entry.id}
                 aria-current={entry.id === currentId ? "page" : undefined}
                 aria-label={`${entry.slot} ${entry.name}${entry.hasError ? ", has errors" : ""}`}
@@ -123,4 +153,12 @@ export function MapSwitcher({
       </Menu>
     </nav>
   );
+}
+
+const openKeys = new Set(["Enter", " ", "ArrowDown", "ArrowUp"]);
+
+function showItem(item: HTMLElement | null) {
+  if (!item) return;
+  item.focus({ preventScroll: true });
+  item.scrollIntoView({ block: "center" });
 }
