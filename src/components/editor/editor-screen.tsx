@@ -34,7 +34,6 @@ import type {
   Point,
   Sector,
   ThingCategory,
-  ThingKind,
 } from "@/lib/map/types";
 
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
@@ -295,7 +294,12 @@ import { SoundPanel } from "./sound-panel";
 import { SpeedTestDialog } from "./speed-test-dialog";
 import { SurfacePanel } from "./surface-panel";
 import { TexturePicker } from "./texture-picker";
-import { defaultThingTab, ThingLibrary } from "./thing-library";
+import {
+  defaultThingTab,
+  ThingLibrary,
+  type ThingPick,
+  withRecentThing,
+} from "./thing-library";
 import { TransformDialog } from "./transform-dialog";
 
 const followTitle =
@@ -489,8 +493,14 @@ export function EditorScreen({
     if (next !== undefined)
       changeGrid({ ...gridSetting, size: next, snap: true });
   };
-  const [thingKind, setThingKind] = React.useState<ThingKind>("imp");
-  const [thingType, setThingType] = React.useState<number | undefined>();
+  const [recentThings, setRecentThings] = React.useState<ThingPick[]>([
+    { kind: "imp" },
+  ]);
+  const { kind: thingKind, type: thingType } = recentThings[0] ?? {
+    kind: "imp",
+  };
+  const pickThing = (pick: ThingPick) =>
+    setRecentThings((recent) => withRecentThing(recent, pick));
   const [activeSector, setActiveSector] = React.useState<string | null>(null);
   const [selection, setSelection] = React.useState<string[]>([]);
   const [game, setGame] = React.useState<PlayedGame | null>(() =>
@@ -2431,8 +2441,7 @@ export function EditorScreen({
             setTool("select");
             return;
           }
-          setThingKind(pick.kind);
-          setThingType(pick.type);
+          pickThing(pick);
           setEditMode("things");
           setTool("thing");
         }}
@@ -4003,10 +4012,19 @@ export function EditorScreen({
         keys={keysIn(shortcutKeys, menuScope)}
         map={map}
         target={menuTarget}
-        thingKind={thingKind}
-        thingType={placingType}
-        thingLabel={placingLabel}
         customThings={customThings}
+        things={{
+          recent: recentThings,
+          kinds: placeable,
+          onPlace: pickThing,
+          onBrowse: () => {
+            if (mapMode !== "things") chooseMode("things");
+            thingPanel.setTab(
+              defaultThingTab(map, { kind: thingKind, type: placingType }),
+            );
+            thingPanel.open();
+          },
+        }}
         grid={grid}
         editMode={editMode}
         edit={{
