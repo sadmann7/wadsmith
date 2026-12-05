@@ -10,19 +10,25 @@ import {
   EyeOff,
   FlipHorizontal2,
   Grid3x3,
+  KeyRound,
+  Lamp,
   Link,
   LocateFixed,
   type LucideIcon,
   Maximize,
   MousePointer2,
+  Package,
   Paintbrush,
   PenLine,
   Plus,
+  Puzzle,
   Replace,
   RotateCw,
   Scissors,
+  Search,
   Shapes,
   Shield,
+  Skull,
   Square,
   ToggleRight,
   Trash2,
@@ -139,6 +145,15 @@ import {
 
 import type { EditMode } from "./map-editor";
 
+import {
+  pickKey,
+  thingEntries,
+  type ThingEntry,
+  thingGroups,
+  type ThingPick,
+  type ThingTab,
+} from "./thing-library";
+
 interface Selection {
   keys?: string[];
   sector?: string | null;
@@ -172,17 +187,23 @@ interface TextureActions {
   onReplace: (kind: TextureKind, from: string) => void;
 }
 
+// Things are placed from the last used, the recently used, or the library's
+// groups, and placing one makes it the one the Thing tool places next.
+interface ThingActions {
+  recent: readonly ThingPick[];
+  kinds: readonly ThingKind[];
+  onPlace: (pick: ThingPick) => void;
+  onBrowse: () => void;
+}
+
 interface MapContextMenuProps {
   controller: MenuController;
   // The keys that work where the menu opened, blank for the rest.
   keys: Keymap;
   map: GameMap;
   target: MapTarget | null;
-  thingKind: ThingKind;
-  // A custom thing's editor number and name, when one is picked.
-  thingType?: number;
-  thingLabel: string;
   customThings: CustomThings;
+  things: ThingActions;
   edit: EditActions;
   textures: TextureActions;
   onOpenChange: MenuProps["onOpenChange"];
@@ -764,7 +785,7 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
           );
         })}
       </SubMenu>
-      <PlaceItem {...props} point={point} />
+      <PlaceMenu {...props} point={point} />
       <Item
         icon={DoorOpen}
         shortcut={props.keys.makeDoor}
@@ -882,40 +903,104 @@ function addsNoProblems(map: GameMap, next: GameMap) {
   return validateMap(next).every((issue) => known.has(issue.id));
 }
 
-interface PlaceItemProps extends BodyProps {
+const groupIcons: Record<ThingTab, LucideIcon> = {
+  enemy: Skull,
+  item: Package,
+  key: KeyRound,
+  decor: Lamp,
+  custom: Puzzle,
+};
+
+interface PlaceMenuProps extends BodyProps {
   point: Point | null;
 }
 
-function PlaceItem({
+function PlaceMenu({
   map,
   point,
-  thingKind,
-  thingType,
-  thingLabel,
+  customThings,
+  things,
   onCommit,
-}: PlaceItemProps) {
+}: PlaceMenuProps) {
+  const entries = thingEntries(things.kinds, customThings);
+  const recent = things.recent.flatMap(
+    (pick) => entries.find((entry) => entry.key === pickKey(pick)) ?? [],
+  );
+  const place = (pick: ThingPick) => {
+    if (!point) return;
+    const placed = addThing(
+      map,
+      pick.kind,
+      point,
+      startFacing(map, pick.kind, point),
+      1,
+      pick.type,
+    );
+    things.onPlace(pick);
+    onCommit(placed.map, {
+      keys: [`${thingKeyPrefix}${placed.id}`],
+      sector: null,
+    });
+  };
   return (
-    <Item
-      icon={thingIcons[thingKind].icon}
+    <SubMenu
+      icon={recent[0]?.icon ?? Plus}
+      label="Place thing"
       disabled={!getCanStand(map, point)}
-      onSelect={() => {
-        if (!point) return;
-        const placed = addThing(
-          map,
-          thingKind,
-          point,
-          startFacing(map, thingKind, point),
-          1,
-          thingType,
-        );
-        onCommit(placed.map, {
-          keys: [`${thingKeyPrefix}${placed.id}`],
-          sector: null,
-        });
-      }}
     >
-      Place {thingLabel} here
-    </Item>
+      {recent.length > 0 ? (
+        <>
+          <MenuGroup>
+            <MenuGroupLabel>Recent</MenuGroupLabel>
+            {recent.map((entry) => (
+              <ThingItem key={entry.key} entry={entry} onPlace={place} />
+            ))}
+          </MenuGroup>
+          <Rule />
+        </>
+      ) : null}
+      {thingGroups(entries).map((group) => (
+        <MenuSub key={group.value}>
+          <MenuSubTrigger className={itemClass}>
+            <MenuItemIcon className={iconClass}>
+              {React.createElement(groupIcons[group.value], { size: 14 })}
+            </MenuItemIcon>
+            {group.label}
+          </MenuSubTrigger>
+          <MenuSubContent
+            className="z-30 w-max max-w-72 min-w-44"
+            sideOffset={4}
+          >
+            {group.entries.map((entry) => (
+              <ThingItem key={entry.key} entry={entry} onPlace={place} />
+            ))}
+          </MenuSubContent>
+        </MenuSub>
+      ))}
+      <Rule />
+      <Item icon={Search} onSelect={things.onBrowse}>
+        Browse all…
+      </Item>
+    </SubMenu>
+  );
+}
+
+interface ThingItemProps {
+  entry: ThingEntry;
+  onPlace: (pick: ThingPick) => void;
+}
+
+function ThingItem({ entry, onPlace }: ThingItemProps) {
+  return (
+    <MenuItem className={itemClass} onSelect={() => onPlace(entry.pick)}>
+      <MenuItemIcon
+        className="flex w-3.5 shrink-0 justify-center"
+        style={{ color: entry.color }}
+      >
+        <entry.icon size={14} />
+      </MenuItemIcon>
+      {entry.label}
+    </MenuItem>
   );
 }
 
@@ -1338,7 +1423,7 @@ function EmptyMenu(props: EmptyMenuProps) {
       >
         Draw room here
       </Item>
-      <PlaceItem {...props} point={point} />
+      <PlaceMenu {...props} point={point} />
       <PasteItem edit={props.edit} keys={props.keys} point={point} />
       <PrefabsItem edit={props.edit} keys={props.keys} point={point} />
       <Rule />
