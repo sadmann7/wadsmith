@@ -10,12 +10,12 @@ import { itemClass, popupClass } from "./select";
 
 const rowClass = cn(
   itemClass,
-  "ps-[calc(var(--ui-spacing)*2+var(--menu-gutter,0px))] data-[highlighted]:bg-muted",
+  "pe-[calc(var(--ui-spacing)*2+var(--menu-gutter,0px))] data-[highlighted]:bg-muted",
 );
 
 const checkRowClass = cn(
   itemClass,
-  "relative ps-[calc(var(--ui-spacing)*4+1rem)] data-[highlighted]:bg-muted",
+  "relative ps-[calc(var(--ui-spacing)*2)] pe-[calc(var(--ui-spacing)*4+1rem)] data-[highlighted]:bg-muted [&>[data-slot=menu-item-indicator]]:start-auto [&>[data-slot=menu-item-indicator]]:end-[calc(var(--ui-spacing)*2)]",
 );
 
 function MenuContent({
@@ -121,7 +121,7 @@ function MenuCheckboxItem({
       className={cn(checkRowClass, className)}
       {...props}
     >
-      <MenuPrimitive.MenuItemIndicator>
+      <MenuPrimitive.MenuItemIndicator className="w-4 justify-center">
         <Check size={14} aria-hidden="true" />
       </MenuPrimitive.MenuItemIndicator>
       {children}
@@ -143,7 +143,7 @@ function MenuRadioItem({ className, children, ...props }: MenuRadioItemProps) {
       className={cn(checkRowClass, className)}
       {...props}
     >
-      <MenuPrimitive.MenuItemIndicator>
+      <MenuPrimitive.MenuItemIndicator className="w-4 justify-center">
         <Circle size={6} className="fill-current" aria-hidden="true" />
       </MenuPrimitive.MenuItemIndicator>
       {children}
@@ -182,21 +182,6 @@ function MenuSubTrigger({
   );
 }
 
-function MenuGroupLabel({
-  className,
-  ...props
-}: React.ComponentProps<typeof MenuPrimitive.MenuGroupLabel>) {
-  return (
-    <MenuPrimitive.MenuGroupLabel
-      className={cn(
-        "ps-[calc(var(--ui-spacing)*2+var(--menu-gutter,0px))]",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 function MenuItemIcon({
   className,
   ...props
@@ -227,7 +212,6 @@ function useShortcutLabel(keys: string | undefined) {
 export {
   MenuCheckboxItem,
   MenuContent,
-  MenuGroupLabel,
   MenuItem,
   MenuItemIcon,
   MenuRadioItem,
@@ -242,6 +226,7 @@ export {
   Menu,
   MenuContextTrigger,
   MenuGroup,
+  MenuGroupLabel,
   MenuRadioGroup,
   MenuSub,
   MenuTrigger,

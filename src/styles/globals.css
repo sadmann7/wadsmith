@@ -432,18 +432,20 @@
     outline: 2px solid var(--color-ring);
   }
 
-  /* Every row keeps the check column once a direct row has one; submenus render inside their parent popup. */
+  /* A check row with a shortcut pushes every row's shortcut and chevron clear of the trailing check; submenus render inside their parent popup. */
   [data-slot="menu-content"] {
     --menu-gutter: 0px;
   }
 
   [data-slot="menu-content"]:has(
-    > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]),
+    > [data-slot="menu-checkbox-item"] > [data-slot="menu-shortcut"],
     > [role="group"]
-      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"]),
+      > [data-slot="menu-checkbox-item"]
+      > [data-slot="menu-shortcut"],
     > [role="group"]
       > [role="group"]
-      > :is([data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"])
+      > [data-slot="menu-checkbox-item"]
+      > [data-slot="menu-shortcut"]
   ) {
     --menu-gutter: calc(var(--ui-spacing) * 2 + 1rem);
   }
