@@ -1,3 +1,4 @@
+import { sourceOf } from "@ui-sdk/core";
 import { ChevronDown, LayoutList, Plus } from "lucide-react";
 import * as React from "react";
 
@@ -98,10 +99,8 @@ export function MapSwitcher({
             openOnCurrent(event.nativeEvent);
           }}
           onClick={(event) => {
-            const pointer = (event.nativeEvent as PointerEvent).pointerType;
-            if (menu.isOpen() || (event.detail !== 0 && pointer !== "touch")) {
-              return;
-            }
+            const source = sourceOf(event.nativeEvent);
+            if (menu.isOpen() || source === "mouse" || source === "pen") return;
             event.preventDefault();
             openOnCurrent(event.nativeEvent);
           }}
