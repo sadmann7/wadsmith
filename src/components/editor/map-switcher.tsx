@@ -92,14 +92,18 @@ export function MapSwitcher({
             className="shrink-0 text-muted-foreground"
           />
         </MenuTrigger>
-        <MenuContent className="min-w-[300px]" align="center">
-          <MenuGroup>
-            <MenuGroupLabel>
+        <MenuContent
+          className="flex max-h-[min(var(--available-height),40rem)] max-w-(--available-width) min-w-[300px] flex-col overflow-hidden"
+          align="center"
+        >
+          <MenuGroup className="min-h-0 scroll-pt-8 overflow-y-auto overscroll-contain">
+            <MenuGroupLabel className="sticky top-0 z-10 bg-popover">
               {episodeName} · {maps.length} {maps.length === 1 ? "map" : "maps"}
             </MenuGroupLabel>
             {maps.map((entry) => (
               <MenuItem
                 key={entry.id}
+                ref={entry.id === currentId ? showCurrentMap : undefined}
                 value={entry.id}
                 aria-current={entry.id === currentId ? "page" : undefined}
                 aria-label={`${entry.slot} ${entry.name}, ${healthLabels[entry.health]}`}
@@ -137,4 +141,13 @@ export function MapSwitcher({
       </Menu>
     </nav>
   );
+}
+
+function showCurrentMap(item: HTMLDivElement | null) {
+  if (!item) return;
+  const frame = requestAnimationFrame(() => {
+    item.focus({ preventScroll: true });
+    item.scrollIntoView({ block: "center" });
+  });
+  return () => cancelAnimationFrame(frame);
 }
