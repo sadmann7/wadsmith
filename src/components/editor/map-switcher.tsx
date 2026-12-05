@@ -1,6 +1,8 @@
 import { ChevronDown, LayoutList, Plus } from "lucide-react";
+import * as React from "react";
 
 import {
+  createMenuController,
   Menu,
   MenuContent,
   MenuGroup,
@@ -53,6 +55,8 @@ export function MapSwitcher({
   onEpisodeHome,
 }: MapSwitcherProps) {
   const current = maps.find((entry) => entry.id === currentId);
+  const [menu] = React.useState(() => createMenuController());
+  const currentItem = React.useRef<HTMLDivElement>(null);
   return (
     <nav aria-label="Breadcrumb" className="map-title min-w-0 gap-2">
       <button
@@ -69,6 +73,10 @@ export function MapSwitcher({
         /
       </span>
       <Menu
+        controller={menu}
+        onOpenChange={(open) => {
+          if (open) requestAnimationFrame(() => showItem(currentItem.current));
+        }}
         onAction={(action) => {
           const value = action;
           if (value === "add") onAddMap();
@@ -78,6 +86,11 @@ export function MapSwitcher({
       >
         <MenuTrigger
           className="flex min-w-[120px] items-center gap-2 rounded-[3px] border-0 bg-transparent px-2 py-1 text-foreground hover:bg-muted aria-expanded:bg-muted"
+          onKeyDown={(event) => {
+            if (menu.isOpen() || !openKeys.has(event.key)) return;
+            event.preventDefault();
+            void menu.open({ focus: "none", event: event.nativeEvent });
+          }}
           aria-label={`Switch map, now ${current?.slot ?? ""} ${current?.name ?? ""}`}
         >
           <span className="flex-none font-mono text-xs text-muted-foreground">
@@ -103,7 +116,7 @@ export function MapSwitcher({
             {maps.map((entry) => (
               <MenuItem
                 key={entry.id}
-                ref={entry.id === currentId ? showCurrentMap : undefined}
+                ref={entry.id === currentId ? currentItem : undefined}
                 value={entry.id}
                 aria-current={entry.id === currentId ? "page" : undefined}
                 aria-label={`${entry.slot} ${entry.name}, ${healthLabels[entry.health]}`}
@@ -143,11 +156,10 @@ export function MapSwitcher({
   );
 }
 
-function showCurrentMap(item: HTMLDivElement | null) {
+const openKeys = new Set(["Enter", " ", "ArrowDown", "ArrowUp"]);
+
+function showItem(item: HTMLElement | null) {
   if (!item) return;
-  const frame = requestAnimationFrame(() => {
-    item.focus({ preventScroll: true });
-    item.scrollIntoView({ block: "center" });
-  });
-  return () => cancelAnimationFrame(frame);
+  item.focus({ preventScroll: true });
+  item.scrollIntoView({ block: "center" });
 }
