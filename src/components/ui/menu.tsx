@@ -8,15 +8,11 @@ import { cn } from "@/lib/cn";
 import { KbdShortcut } from "./kbd";
 import { itemClass, popupClass } from "./select";
 
-const rowClass = cn(
-  itemClass,
-  "ps-[calc(var(--ui-spacing)*2+var(--menu-gutter,0px))] data-[highlighted]:bg-muted",
-);
+const rowClass = cn(itemClass, "data-[highlighted]:bg-muted");
 
 const checkRowClass = cn(
-  itemClass,
-  "relative ps-[calc(var(--ui-spacing)*4+1rem)] data-[highlighted]:bg-muted",
-  "has-[>[data-slot=menu-item-icon]]:ps-[calc(var(--ui-spacing)*2)] has-[>[data-slot=menu-item-icon]]:pe-[calc(var(--ui-spacing)*4+1rem)] has-[>[data-slot=menu-item-icon]]:*:data-[slot=menu-item-indicator]:start-auto has-[>[data-slot=menu-item-icon]]:*:data-[slot=menu-item-indicator]:end-[calc(var(--ui-spacing)*2)]",
+  rowClass,
+  "relative ps-[calc(var(--ui-spacing)*2)] pe-[calc(var(--ui-spacing)*4+1rem)] *:data-[slot=menu-item-indicator]:start-auto *:data-[slot=menu-item-indicator]:end-[calc(var(--ui-spacing)*2)]",
 );
 
 function MenuContent({
@@ -183,21 +179,6 @@ function MenuSubTrigger({
   );
 }
 
-function MenuGroupLabel({
-  className,
-  ...props
-}: React.ComponentProps<typeof MenuPrimitive.MenuGroupLabel>) {
-  return (
-    <MenuPrimitive.MenuGroupLabel
-      className={cn(
-        "ps-[calc(var(--ui-spacing)*2+var(--menu-gutter,0px))]",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 function MenuItemIcon({
   className,
   ...props
@@ -228,7 +209,6 @@ function useShortcutLabel(keys: string | undefined) {
 export {
   MenuCheckboxItem,
   MenuContent,
-  MenuGroupLabel,
   MenuItem,
   MenuItemIcon,
   MenuRadioItem,
@@ -243,6 +223,7 @@ export {
   Menu,
   MenuContextTrigger,
   MenuGroup,
+  MenuGroupLabel,
   MenuRadioGroup,
   MenuSub,
   MenuTrigger,
