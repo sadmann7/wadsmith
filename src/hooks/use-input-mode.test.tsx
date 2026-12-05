@@ -72,6 +72,22 @@ it("hears a press that a handler stops", () => {
   expect(mode()).toBe("pointer");
 });
 
+it("lands a key press's colour changes in one frame, but not typing", async () => {
+  click();
+  press("t");
+  expect(document.documentElement.dataset.holdTransitions).toBe("");
+  await nextFrame();
+  await nextFrame();
+  expect(document.documentElement.dataset.holdTransitions).toBeUndefined();
+
+  const field = document.body.appendChild(document.createElement("input"));
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "t", bubbles: true }),
+  );
+  expect(document.documentElement.dataset.holdTransitions).toBeUndefined();
+  field.remove();
+});
+
 it("clears the mode when the editor closes", () => {
   press("Tab");
   React.act(() => root.unmount());
@@ -79,6 +95,10 @@ it("clears the mode when the editor closes", () => {
   root = createRoot(document.createElement("div"));
   React.act(() => root.render(<Probe />));
 });
+
+function nextFrame() {
+  return new Promise((resolve) => requestAnimationFrame(resolve));
+}
 
 function Probe() {
   useInputMode();

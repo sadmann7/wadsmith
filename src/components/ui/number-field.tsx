@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn } from "@/lib/cn";
 
 const stepClass =
-  "h-auto w-auto rounded-none border-0 bg-transparent text-muted-foreground transition-colors [--ui-icon-size:0.75rem] hover:not-disabled:text-foreground";
+  "h-auto w-auto rounded-none border-0 bg-transparent text-muted-foreground transition-control [--ui-icon-size:0.75rem] hover:not-disabled:text-foreground";
 
 interface NumberFieldProps extends Omit<
   React.ComponentProps<typeof NumberInputPrimitive.NumberInput>,

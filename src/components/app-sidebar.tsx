@@ -466,7 +466,7 @@ function StartPreview({ start, game }: StartPreviewProps) {
     return (
       <div className="grid h-[92px] grid-cols-8 content-center gap-1 bg-background p-3">
         {Array.from({ length: slotCount(game) }, (_, index) => (
-          <span key={index} className="h-3 rounded-[1px] bg-input" />
+          <span key={index} className="h-3 rounded-[1px] bg-line-strong" />
         ))}
       </div>
     );

@@ -23,7 +23,7 @@ function Slider({ label, className, children, ...props }: SliderProps) {
           <SliderPrimitive.SliderIndicator className="h-full rounded-full bg-foreground select-none" />
           <SliderPrimitive.SliderThumb
             aria-label={label}
-            className="block size-4 shrink-0 rounded-full border border-input bg-popover shadow-sm transition-[box-shadow] select-none hover:ring-4 hover:ring-ring/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-0 has-[:focus-visible]:outline-ring data-[dragging]:ring-4 data-[dragging]:ring-ring/50"
+            className="block size-4 shrink-0 rounded-full border border-input bg-popover shadow-sm transition-control select-none hover:ring-4 hover:ring-ring/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-0 has-[:focus-visible]:outline-ring data-[dragging]:ring-4 data-[dragging]:ring-ring/50"
           />
         </SliderPrimitive.SliderTrack>
       </SliderPrimitive.SliderControl>

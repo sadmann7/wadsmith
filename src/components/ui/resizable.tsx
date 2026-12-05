@@ -31,7 +31,7 @@ function ResizableHandle({
   return (
     <ResizablePrimitive.ResizableHandle
       className={cn(
-        "relative z-10 w-px bg-border transition-colors focus-visible:bg-ring data-[dragging]:bg-ring data-[hovering]:bg-ring",
+        "relative z-10 w-px bg-border transition-control focus-visible:bg-ring data-[dragging]:bg-ring data-[hovering]:bg-ring",
         className,
       )}
       {...props}

@@ -1,5 +1,7 @@
 import * as React from "react";
 
+import { holdControlTransitions } from "@/lib/control-transitions";
+
 // Chrome matches :focus-visible after any key press, shortcuts included, so
 // only Tab counts as moving focus by keyboard.
 export function useInputMode() {
@@ -7,6 +9,7 @@ export function useInputMode() {
     const root = document.documentElement;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Tab") root.dataset.inputMode = "keyboard";
+      if (!isTextEntry(event.target)) holdControlTransitions();
     };
     const onPointerDown = () => {
       root.dataset.inputMode = "pointer";
@@ -19,4 +22,11 @@ export function useInputMode() {
       delete root.dataset.inputMode;
     };
   }, []);
+}
+
+function isTextEntry(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches("input, textarea"))
+  );
 }
