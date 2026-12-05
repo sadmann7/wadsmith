@@ -30,7 +30,7 @@ export function SoundPanel({
     <section
       aria-labelledby="sound-title"
       data-agent-hidden
-      className="absolute top-3 left-(--map-inset-left,12px) z-4 grid w-[min(280px,calc(100%-var(--map-inset-left,12px)-12px))] gap-2.5 rounded-[3px] border border-border bg-card p-3 text-sm shadow-lg"
+      className="absolute top-(--map-inset-top,12px) left-(--map-inset-left,12px) z-4 grid w-[min(280px,calc(100%-var(--map-inset-left,12px)-12px))] gap-2.5 rounded-[3px] border border-border bg-card p-3 text-sm shadow-lg"
     >
       <div className="flex items-center gap-2">
         <Volume2 size={14} className="text-primary" aria-hidden="true" />

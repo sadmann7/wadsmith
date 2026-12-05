@@ -297,6 +297,7 @@ import { TexturePicker } from "./texture-picker";
 import {
   defaultThingTab,
   ThingLibrary,
+  ThingLibraryHandle,
   type ThingPick,
   withRecentThing,
 } from "./thing-library";
@@ -1285,6 +1286,12 @@ export function EditorScreen({
     onClose: () => returnFocus(),
   });
   const showLibrary = thingPanel.isShown;
+  const thingPanelId = React.useId();
+  const thingPanelState = showLibrary
+    ? "open"
+    : thingPanel.isCollapsed
+      ? "closed"
+      : undefined;
 
   const chooseMode = (mode: MapMode) => {
     if (mode === "draw" || mode === "line") {
@@ -2419,40 +2426,50 @@ export function EditorScreen({
     focusPane(visibleLayout === "split" ? focusedPane.current : visibleLayout);
 
   const library = (
-    <React.Activity mode={showLibrary ? "visible" : "hidden"}>
-      <ThingLibrary
-        className="thing-panel"
-        data-agent-hidden
-        data-map-control
-        map={map}
-        picked={thingPicked}
-        kinds={placeable}
-        custom={customThings}
-        query={thingPanel.query}
-        tab={thingPanel.tab}
-        searchRef={thingPanel.searchRef}
-        onKeyDownCapture={(event) => {
-          if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {
-            returnFocus();
-          }
-        }}
-        onPick={(pick) => {
-          if (!pick) {
-            setTool("select");
-            return;
-          }
-          pickThing(pick);
-          setEditMode("things");
-          setTool("thing");
-        }}
-        onQueryChange={thingPanel.setQuery}
-        onTabChange={thingPanel.setTab}
-        onClose={(reason) => {
-          if (reason === "escape" && tool === "thing") setTool("select");
-          thingPanel.close();
-        }}
-      />
-    </React.Activity>
+    <>
+      {thingPanel.isCollapsed ? (
+        <ThingLibraryHandle
+          panelId={thingPanelId}
+          shortcut={shortcutKeys.things}
+          onOpen={thingPanel.open}
+        />
+      ) : null}
+      <React.Activity mode={showLibrary ? "visible" : "hidden"}>
+        <ThingLibrary
+          id={thingPanelId}
+          className="thing-panel"
+          data-agent-hidden
+          data-map-control
+          map={map}
+          picked={thingPicked}
+          kinds={placeable}
+          custom={customThings}
+          query={thingPanel.query}
+          tab={thingPanel.tab}
+          searchRef={thingPanel.searchRef}
+          onKeyDownCapture={(event) => {
+            if (endsFieldEdit(event.nativeEvent, event.currentTarget)) {
+              returnFocus();
+            }
+          }}
+          onPick={(pick) => {
+            if (!pick) {
+              setTool("select");
+              return;
+            }
+            pickThing(pick);
+            setEditMode("things");
+            setTool("thing");
+          }}
+          onQueryChange={thingPanel.setQuery}
+          onTabChange={thingPanel.setTab}
+          onClose={(reason) => {
+            if (reason === "escape" && tool === "thing") setTool("select");
+            thingPanel.close();
+          }}
+        />
+      </React.Activity>
+    </>
   );
 
   const exitGame = () => {
@@ -3135,7 +3152,9 @@ export function EditorScreen({
                   className="pane map-pane"
                   aria-label="Top-down map"
                   data-pane="map"
-                  data-thing-panel={showLibrary || undefined}
+                  data-thing-panel={
+                    visibleLayout === "scene" ? undefined : thingPanelState
+                  }
                   onFocus={() => {
                     focusedPane.current = "map";
                   }}
@@ -3323,6 +3342,7 @@ export function EditorScreen({
                   {visibleLayout === "scene" ? null : (
                     <MapTools
                       value={mapMode}
+                      isThingPanelClosed={thingPanel.isCollapsed}
                       keys={shortcutKeys}
                       onValueChange={chooseMode}
                       onReselect={reselectMode}
@@ -3368,7 +3388,7 @@ export function EditorScreen({
                   <div
                     className="scene-frame"
                     data-thing-panel={
-                      (visibleLayout === "scene" && showLibrary) || undefined
+                      visibleLayout === "scene" ? thingPanelState : undefined
                     }
                   >
                     {visibleLayout === "scene" ? library : null}
@@ -3377,6 +3397,7 @@ export function EditorScreen({
                       <MapTools
                         value={mapMode}
                         isDrawDisabled
+                        isThingPanelClosed={thingPanel.isCollapsed}
                         keys={shortcutKeys}
                         onValueChange={chooseMode}
                         onReselect={reselectMode}

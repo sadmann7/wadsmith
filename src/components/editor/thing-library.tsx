@@ -1,4 +1,4 @@
-import { Search, TriangleAlert, X } from "lucide-react";
+import { CircleDot, Search, TriangleAlert, X } from "lucide-react";
 import * as React from "react";
 
 import type { CustomThing } from "@/lib/map/dehacked";
@@ -11,10 +11,18 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { KbdText } from "@/components/ui/kbd";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
+import { toggleVariants } from "@/components/ui/toggle";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipShortcut,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { thingIcons } from "@/lib/editor/thing-icons";
 import { mapBalance, skillLabels } from "@/lib/map/balance";
 import { thingCatalog, thingKinds } from "@/lib/map/catalog";
@@ -114,6 +122,47 @@ export function ThingLibrary({
         <BalancePanel map={map} custom={custom} />
       </div>
     </section>
+  );
+}
+
+interface ThingLibraryHandleProps {
+  panelId: string;
+  shortcut?: string;
+  onOpen: () => void;
+}
+
+export function ThingLibraryHandle({
+  panelId,
+  shortcut,
+  onOpen,
+}: ThingLibraryHandleProps) {
+  return (
+    <Tooltip type="label" shortcut={shortcut || undefined}>
+      <TooltipTrigger
+        className={toggleVariants({
+          variant: "floating",
+          size: "float-top",
+          className: "thing-panel-handle",
+        })}
+        aria-label="Show things"
+        aria-expanded={false}
+        aria-controls={panelId}
+        data-agent-hidden
+        data-map-control
+        onClick={onOpen}
+      >
+        <CircleDot size={16} aria-hidden="true" />
+        <span>Things</span>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        Show things
+        {shortcut ? (
+          <TooltipShortcut>
+            <KbdText keys={shortcut} />
+          </TooltipShortcut>
+        ) : null}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
