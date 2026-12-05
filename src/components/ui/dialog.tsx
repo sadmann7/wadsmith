@@ -94,7 +94,7 @@ function DialogCloseButton() {
   return (
     <DialogPrimitive.DialogClose
       aria-label="Close"
-      className="shrink-0 rounded-xs border-0 bg-transparent p-1 text-muted-foreground opacity-70 transition-opacity hover:text-foreground hover:opacity-100"
+      className="shrink-0 rounded-xs border-0 bg-transparent p-1 text-muted-foreground transition-control hover:text-foreground"
     >
       <X size={16} aria-hidden="true" />
     </DialogPrimitive.DialogClose>

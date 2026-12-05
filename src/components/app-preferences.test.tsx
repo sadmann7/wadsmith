@@ -50,6 +50,17 @@ it("saves a new choice and shows it on the page", async () => {
   expect(scheme()).toBe("light");
 });
 
+it("holds control transitions for the frame a new scheme lands in", async () => {
+  const { colorScheme } = await mount();
+  await React.act(async () => {
+    colorScheme.set("dark");
+  });
+  expect(document.documentElement.dataset.holdTransitions).toBe("");
+  await nextFrame();
+  await nextFrame();
+  expect(document.documentElement.dataset.holdTransitions).toBeUndefined();
+});
+
 it("sets the saved scheme before hydration", async () => {
   const { AppPreferences } = await import("./app-preferences");
   const html = renderToString(<AppPreferences>page</AppPreferences>);
@@ -70,4 +81,8 @@ async function mount() {
 
 function scheme() {
   return document.documentElement.getAttribute("data-color-scheme");
+}
+
+function nextFrame() {
+  return new Promise((resolve) => requestAnimationFrame(resolve));
 }

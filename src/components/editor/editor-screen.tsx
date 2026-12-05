@@ -1272,6 +1272,24 @@ export function EditorScreen({
     }
   };
 
+  const mapMode: MapMode =
+    tool === "draw" || tool === "line"
+      ? tool
+      : tool === "thing"
+        ? "things"
+        : tool === "switch"
+          ? "lines"
+          : editMode;
+  const placingThings = editMode === "things" || tool === "thing";
+  const thingPicked =
+    tool === "thing" ? { kind: thingKind, type: placingType } : null;
+  const thingPanel = useThingPanel({
+    isPlacing: placingThings,
+    getDefaultTab: () => defaultThingTab(map, thingPicked),
+    onClose: () => returnFocus(),
+  });
+  const showLibrary = thingPanel.isShown;
+
   const chooseMode = (mode: MapMode) => {
     if (mode === "draw" || mode === "line") {
       if (visibleLayout !== "scene") setTool(mode);
@@ -1279,6 +1297,10 @@ export function EditorScreen({
     }
     setEditMode(mode);
     setTool("select");
+  };
+
+  const reselectMode = (mode: MapMode) => {
+    if (mode === "things") thingPanel.open();
   };
 
   const togglePane = (pane: SinglePane) => {
@@ -1303,7 +1325,7 @@ export function EditorScreen({
   );
   useShortcut(
     shortcutKeys.things,
-    () => chooseMode("things"),
+    () => (mapMode === "things" ? thingPanel.open() : chooseMode("things")),
     shortcut("things", modeKeys),
   );
   useShortcut(
@@ -2229,16 +2251,6 @@ export function EditorScreen({
         ...(thingRoom ? [thingRoom.name] : []),
       ].join(" · ")
     : "";
-  const placingThings = editMode === "things" || tool === "thing";
-  const thingPicked =
-    tool === "thing" ? { kind: thingKind, type: placingType } : null;
-  const thingPanel = useThingPanel({
-    isPlacing: placingThings,
-    getDefaultTab: () => defaultThingTab(map, thingPicked),
-    onPlace: () => chooseMode("things"),
-    onClose: () => returnFocus(),
-  });
-  const showLibrary = thingPanel.isShown;
   const roomSelected =
     !selectedSwitch &&
     !thing &&
@@ -2253,14 +2265,6 @@ export function EditorScreen({
     else if (action === "door") void runAgent("makeDoor", [sector.id, "use"]);
     else void runAgent("addConnectedRoom", [sector.id, action, 192]);
   };
-  const mapMode: MapMode =
-    tool === "draw" || tool === "line"
-      ? tool
-      : tool === "thing"
-        ? "things"
-        : tool === "switch"
-          ? "lines"
-          : editMode;
   const { title: selectionTitle, meta: selectionMeta } = selectionHeading({
     switchDoor: selectedSwitch ? Boolean(selectedSwitch.door) : undefined,
     things: selectedThings.length,
@@ -3325,9 +3329,8 @@ export function EditorScreen({
                     <MapTools
                       value={mapMode}
                       keys={shortcutKeys}
-                      isLibraryOpen={showLibrary}
                       onValueChange={chooseMode}
-                      onLibraryToggle={thingPanel.toggle}
+                      onReselect={reselectMode}
                     />
                   )}
                   {isMapWide ? (
@@ -3380,9 +3383,8 @@ export function EditorScreen({
                         value={mapMode}
                         isDrawDisabled
                         keys={shortcutKeys}
-                        isLibraryOpen={showLibrary}
                         onValueChange={chooseMode}
-                        onLibraryToggle={thingPanel.toggle}
+                        onReselect={reselectMode}
                       />
                     ) : null}
                   </div>

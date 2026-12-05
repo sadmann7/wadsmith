@@ -20,7 +20,7 @@ function SelectTrigger({ className, children, ...props }: SelectTriggerProps) {
   return (
     <SelectPrimitive.SelectTrigger
       className={cn(
-        "group/select-trigger min-w-0 cursor-default justify-between transition-colors",
+        "group/select-trigger min-w-0 cursor-default justify-between transition-control",
         className,
       )}
       {...props}

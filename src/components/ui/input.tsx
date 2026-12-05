@@ -16,7 +16,7 @@ function Input({ variant = "default", className, ...props }: InputProps) {
   return (
     <InputPrimitive.Input
       className={cn(
-        "h-8 w-full min-w-0 rounded-(--ui-radius) border transition-colors placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive",
+        "h-8 w-full min-w-0 rounded-(--ui-radius) border transition-control placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive",
         variants[variant],
         className,
       )}
