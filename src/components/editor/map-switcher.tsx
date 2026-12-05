@@ -57,6 +57,9 @@ export function MapSwitcher({
   const current = maps.find((entry) => entry.id === currentId);
   const [menu] = React.useState(() => createMenuController());
   const currentItem = React.useRef<HTMLDivElement>(null);
+  function openOnCurrent(event: Event) {
+    void menu.open({ focus: "none", event, reason: "trigger-press" });
+  }
   return (
     <nav aria-label="Breadcrumb" className="map-title min-w-0 gap-2">
       <button
@@ -75,7 +78,10 @@ export function MapSwitcher({
       <Menu
         controller={menu}
         onOpenChange={(open) => {
-          if (open) requestAnimationFrame(() => showItem(currentItem.current));
+          if (!open) return;
+          requestAnimationFrame(() => {
+            if (menu.isOpen()) showItem(currentItem.current);
+          });
         }}
         onAction={(action) => {
           const value = action;
@@ -89,7 +95,15 @@ export function MapSwitcher({
           onKeyDown={(event) => {
             if (menu.isOpen() || !openKeys.has(event.key)) return;
             event.preventDefault();
-            void menu.open({ focus: "none", event: event.nativeEvent });
+            openOnCurrent(event.nativeEvent);
+          }}
+          onClick={(event) => {
+            const pointer = (event.nativeEvent as PointerEvent).pointerType;
+            if (menu.isOpen() || (event.detail !== 0 && pointer !== "touch")) {
+              return;
+            }
+            event.preventDefault();
+            openOnCurrent(event.nativeEvent);
           }}
           aria-label={`Switch map, now ${current?.slot ?? ""} ${current?.name ?? ""}`}
         >
