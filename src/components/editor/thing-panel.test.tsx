@@ -8,7 +8,11 @@ import { defaultKeys, resolveKeys } from "@/lib/editor/keymap";
 import { testMap } from "@/lib/map/test-map";
 
 import { type MapMode, MapTools } from "./map-tools";
-import { defaultThingTab, ThingLibrary } from "./thing-library";
+import {
+  defaultThingTab,
+  ThingLibrary,
+  ThingLibraryHandle,
+} from "./thing-library";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -134,6 +138,36 @@ it("keeps its search and tab when the view moves it to another pane", () => {
   expect(checked?.textContent).toBe("Items");
 });
 
+it("shows a handle only while the panel is closed in Things mode", () => {
+  render("things");
+  expect(handle()).toBeNull();
+  React.act(() => closeButton().click());
+  const shown = handle();
+  expect(shown?.getAttribute("aria-expanded")).toBe("false");
+  expect(shown?.getAttribute("aria-controls")).toBe(panelElement().id);
+  expect(shown?.getAttribute("aria-keyshortcuts")).toBe("T");
+  React.act(() => radio("Walls").click());
+  expect(handle()).toBeNull();
+});
+
+it("opens from the handle with focus in the search field", async () => {
+  render("things");
+  React.act(() => closeButton().click());
+  React.act(() => handle()?.click());
+  await nextFrame();
+  expect(panel()).not.toBeNull();
+  expect(handle()).toBeNull();
+  expect(document.activeElement).toBe(searchField());
+});
+
+it("tells the Things mode tooltip to reopen the panel while it's closed", () => {
+  render("things");
+  expect(thingsTip()).toBe("Things");
+  React.act(() => closeButton().click());
+  expect(thingsTip()).toBe("Show things");
+  expect(radio("Things").getAttribute("aria-label")).toBe("Things");
+});
+
 it("opens again on the next return to Things mode", () => {
   render("things");
   React.act(() => closeButton().click());
@@ -162,6 +196,23 @@ function panelElement() {
   return element;
 }
 
+function handle() {
+  return document.querySelector<HTMLElement>(
+    'button[aria-label="Show things"]',
+  );
+}
+
+function thingsTip() {
+  const things = radio("Things");
+  const described = things.getAttribute("aria-describedby");
+  const tip = described
+    ? document.getElementById(described)
+    : [...document.querySelectorAll("[role=tooltip]")].find((element) =>
+        element.textContent?.startsWith("Things"),
+      );
+  return tip?.firstChild?.textContent ?? null;
+}
+
 function render(initialMode: MapMode) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -183,20 +234,30 @@ function Harness({ initialMode }: HarnessProps) {
     onClose: () => requestAnimationFrame(() => map.current?.focus()),
   });
   const library = (
-    <React.Activity mode={thingPanel.isShown ? "visible" : "hidden"}>
-      <ThingLibrary
-        className="thing-panel"
-        map={testMap}
-        picked={null}
-        query={thingPanel.query}
-        tab={thingPanel.tab}
-        searchRef={thingPanel.searchRef}
-        onPick={() => {}}
-        onQueryChange={thingPanel.setQuery}
-        onTabChange={thingPanel.setTab}
-        onClose={thingPanel.close}
-      />
-    </React.Activity>
+    <>
+      {thingPanel.isCollapsed ? (
+        <ThingLibraryHandle
+          panelId="things-panel"
+          shortcut="T"
+          onOpen={thingPanel.open}
+        />
+      ) : null}
+      <React.Activity mode={thingPanel.isShown ? "visible" : "hidden"}>
+        <ThingLibrary
+          id="things-panel"
+          className="thing-panel"
+          map={testMap}
+          picked={null}
+          query={thingPanel.query}
+          tab={thingPanel.tab}
+          searchRef={thingPanel.searchRef}
+          onPick={() => {}}
+          onQueryChange={thingPanel.setQuery}
+          onTabChange={thingPanel.setTab}
+          onClose={thingPanel.close}
+        />
+      </React.Activity>
+    </>
   );
   return (
     <>
@@ -209,6 +270,7 @@ function Harness({ initialMode }: HarnessProps) {
       <section>{isScene ? library : null}</section>
       <MapTools
         value={mode}
+        isThingPanelClosed={thingPanel.isCollapsed}
         keys={resolveKeys(defaultKeys)}
         onValueChange={setMode}
         onReselect={(next) => {

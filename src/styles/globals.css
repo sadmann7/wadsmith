@@ -1206,6 +1206,13 @@
     overflow: hidden;
   }
 
+  .thing-panel-handle {
+    position: absolute;
+    z-index: 4;
+    top: 12px;
+    left: 12px;
+  }
+
   .thing-panel > .selection-header {
     align-items: center;
     padding: 8px 8px 8px 14px;
@@ -1231,8 +1238,12 @@
   }
 
   @container (width >= 600px) {
-    [data-thing-panel] > * {
+    [data-thing-panel="open"] > * {
       --map-inset-left: 284px;
+    }
+
+    [data-thing-panel="closed"] > * {
+      --map-inset-top: 62px;
     }
   }
 
@@ -1250,8 +1261,17 @@
       height: min(50%, 340px);
     }
 
-    [data-thing-panel] > * {
+    [data-thing-panel="open"] > * {
       --map-inset-bottom: calc(min(50%, 340px) + 72px);
+    }
+
+    [data-thing-panel="closed"] > * {
+      --map-inset-bottom: 114px;
+    }
+
+    .thing-panel-handle {
+      top: auto;
+      bottom: 64px;
     }
   }
 
