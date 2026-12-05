@@ -350,7 +350,6 @@ const savedLayout = createLocalStorage("wadsmith:layout");
 // How long after the 3D view copies a look the page's copy event still
 // belongs to it.
 const lookCopyMs = 250;
-const savedWelcome = createLocalStorage("wadsmith:welcomed");
 // Below this width, two panes can't hold the map controls and a usable 3D view.
 const narrowQuery = "(max-width: 1100px)";
 // Below this width, the grid and zoom pill runs into the centred mode bar.
@@ -519,7 +518,6 @@ export function EditorScreen({
   React.useEffect(() => () => hosted?.close(), [hosted]);
   const [mapVersion, setMapVersion] = React.useState(0);
   const [fileError, setFileError] = React.useState<string | null>(null);
-  const [welcomed, setWelcomed] = React.useState(loadWelcomed);
   const [sound, setSound] = React.useState<{
     doorsOpen: boolean;
     floorsMoved: boolean;
@@ -2351,7 +2349,6 @@ export function EditorScreen({
         onPlayingChange(true, false);
       });
     }
-    dismissWelcome();
   };
 
   const playFromCamera = () => {
@@ -2386,12 +2383,6 @@ export function EditorScreen({
     setPlaytest(saved);
     setShowTrail(true);
     void savePlaytest(mapId, saved).catch(() => undefined);
-  };
-
-  const dismissWelcome = () => {
-    if (welcomed) return;
-    setWelcomed(true);
-    savedWelcome.set("1");
   };
 
   const canPlayCoop = canPlay;
@@ -2534,7 +2525,6 @@ export function EditorScreen({
     () => idleAgentSession,
   );
   const hasAgentCard = getHasAgentCard(agentState, undoable.done);
-  const showWelcome = !welcomed && !hasAgentCard;
   const showMapDock = visibleLayout === "map" && showDock && !narrow;
   const agentAsk = agentState.question
     ? agentStepSummary(
@@ -3207,7 +3197,6 @@ export function EditorScreen({
                       fitSelectionRequest={fitSelectionRequest}
                       zoomRequest={zoomRequest}
                       fitAround={[
-                        showWelcome && "#welcome-card",
                         hasAgentCard && "[data-agent-card]",
                         showMapDock && ".player-dock",
                         ".map-tools",
@@ -3269,43 +3258,6 @@ export function EditorScreen({
                     onUndoAll={undoAgentRequest}
                     onDismiss={() => agentSession.dismiss()}
                   />
-                  {showWelcome ? (
-                    <section
-                      id="welcome-card"
-                      aria-labelledby="welcome-title"
-                      data-agent-hidden
-                      className="absolute bottom-(--map-inset-bottom,64px) left-(--map-inset-left,12px) z-4 grid max-w-[min(380px,calc(100%-var(--map-inset-left,12px)-12px))] gap-3 rounded-[3px] border border-border bg-card p-4 shadow-lg"
-                    >
-                      <h2
-                        id="welcome-title"
-                        className="text-base font-semibold text-foreground"
-                      >
-                        Welcome to Wadsmith
-                      </h2>
-                      <p className="text-sm text-muted-foreground">
-                        Build Doom maps in your browser and play them on the
-                        spot.{" "}
-                        {map.sectors.length === 0
-                          ? "Draw a room to start, place a player start in it, then play it."
-                          : canPlay
-                            ? "This map is ready, so play it, then change anything and play again."
-                            : isChecking
-                              ? "Checking the map before it can be played."
-                              : "Fix what the map check lists, then play it."}
-                      </p>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="primary"
-                          disabled={!canPlay}
-                          onClick={play}
-                        >
-                          <Play size={14} aria-hidden="true" />
-                          Play
-                        </Button>
-                        <Button onClick={dismissWelcome}>Start editing</Button>
-                      </div>
-                    </section>
-                  ) : null}
                   {showMapDock ? (
                     <PlayerDock
                       isCollapsed={isDockCollapsed}
@@ -4309,11 +4261,6 @@ function loadRenderer() {
 
 function loadShowCamera() {
   return savedCamera.get() !== "hidden";
-}
-
-// Without storage the card would come back on every visit.
-function loadWelcomed() {
-  return !savedWelcome.available() || savedWelcome.get() !== null;
 }
 
 function loadLayout() {
