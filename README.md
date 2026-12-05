@@ -2,6 +2,8 @@
 
 A Doom map editor for the browser. Draw rooms from above, walk them in a live preview, then press Play to fight in the real engine.
 
+Try it at [wadsmith.com](https://wadsmith.com).
+
 ## Features
 
 - Draw rooms, doors, lifts, switches and things on a 2D map, and edit heights, light and textures in 3D.
@@ -27,7 +29,7 @@ pnpm dev
 
 Co-op rooms and online maps run on a Cloudflare Worker in `rooms/`. Copy `.env.example` to `.env` and run `pnpm dev:coop` to start it next to the app. Without `NEXT_PUBLIC_ROOMS_URL`, co-op works only between tabs of one browser.
 
-When deploying outside Vercel, set `NEXT_PUBLIC_SITE_URL` to the full public URL so social previews use the right image URLs.
+Production builds point canonical links, the sitemap and social preview images at `https://wadsmith.com`. To deploy elsewhere, set `NEXT_PUBLIC_SITE_URL` to the full public URL.
 
 ## License
 
