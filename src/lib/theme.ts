@@ -1,6 +1,6 @@
 import { createColorScheme, createLocalStorage } from "@ui-sdk/core";
 
-import { holdControlTransitions } from "@/lib/control-transitions";
+import { holdControlTransitions } from "./control-transitions";
 
 export const themeStorageKey = "wadsmith:theme";
 
