@@ -1,4 +1,4 @@
-import { Search, TriangleAlert, X } from "lucide-react";
+import { CircleDot, Search, TriangleAlert, X } from "lucide-react";
 import * as React from "react";
 
 import type { CustomThing } from "@/lib/map/dehacked";
@@ -11,10 +11,18 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { KbdText } from "@/components/ui/kbd";
 import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
+import { toggleVariants } from "@/components/ui/toggle";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipShortcut,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { thingIcons } from "@/lib/editor/thing-icons";
 import { mapBalance, skillLabels } from "@/lib/map/balance";
 import { thingCatalog, thingKinds } from "@/lib/map/catalog";
@@ -117,6 +125,47 @@ export function ThingLibrary({
   );
 }
 
+interface ThingLibraryHandleProps {
+  panelId: string;
+  shortcut?: string;
+  onOpen: () => void;
+}
+
+export function ThingLibraryHandle({
+  panelId,
+  shortcut,
+  onOpen,
+}: ThingLibraryHandleProps) {
+  return (
+    <Tooltip type="label" shortcut={shortcut || undefined}>
+      <TooltipTrigger
+        className={toggleVariants({
+          variant: "floating",
+          size: "float-top",
+          className: "thing-panel-handle",
+        })}
+        aria-label="Show things"
+        aria-expanded={false}
+        aria-controls={panelId}
+        data-agent-hidden
+        data-map-control
+        onClick={onOpen}
+      >
+        <CircleDot size={16} aria-hidden="true" />
+        <span>Things</span>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        Show things
+        {shortcut ? (
+          <TooltipShortcut>
+            <KbdText keys={shortcut} />
+          </TooltipShortcut>
+        ) : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function defaultThingTab(
   map: GameMap,
   picked: ThingPick | null,
@@ -142,6 +191,15 @@ const thingTabs: { value: ThingTab; label: string }[] = [
   { value: "decor", label: "Decor" },
 ];
 
+export interface ThingEntry {
+  key: string;
+  pick: ThingPick;
+  label: string;
+  tab: ThingTab;
+  icon: (typeof thingIcons)[ThingKind]["icon"];
+  color: string;
+}
+
 interface PlaceThingsProps {
   picked: ThingPick | null;
   kinds: readonly ThingKind[];
@@ -152,15 +210,6 @@ interface PlaceThingsProps {
   onPick: (pick: ThingPick | null) => void;
   onQueryChange: (query: string) => void;
   onTabChange: (tab: ThingTab) => void;
-}
-
-interface ThingEntry {
-  key: string;
-  pick: ThingPick;
-  label: string;
-  tab: ThingTab;
-  icon: (typeof thingIcons)[ThingKind]["icon"];
-  color: string;
 }
 
 function PlaceThings({
@@ -174,25 +223,7 @@ function PlaceThings({
   onQueryChange,
   onTabChange,
 }: PlaceThingsProps) {
-  const entries: ThingEntry[] = [
-    ...kinds.map((kind) => ({
-      key: kind,
-      pick: { kind },
-      label: thingCatalog[kind].label,
-      tab: tabOf(kind),
-      ...thingIcons[kind],
-    })),
-    ...[...custom.values()]
-      .toSorted((a, b) => a.type - b.type)
-      .map((thing) => ({
-        key: pickKey({ kind: "custom", type: thing.type }),
-        pick: { kind: "custom" as const, type: thing.type },
-        label: thing.name,
-        tab: "custom" as const,
-        icon: thingIcons.custom.icon,
-        color: customColors[thing.category],
-      })),
-  ];
+  const entries = thingEntries(kinds, custom);
   const tabs = custom.size > 0 ? [...thingTabs, customTab] : thingTabs;
   const pickedKey = picked ? pickKey(picked) : null;
   const shownTab = tab === "custom" && custom.size === 0 ? "enemy" : tab;
@@ -267,7 +298,48 @@ function PlaceThings({
   );
 }
 
-function pickKey(pick: ThingPick) {
+export function thingEntries(
+  kinds: readonly ThingKind[],
+  custom: CustomThings,
+): ThingEntry[] {
+  return [
+    ...kinds.map((kind) => ({
+      key: kind,
+      pick: { kind },
+      label: thingCatalog[kind].label,
+      tab: tabOf(kind),
+      ...thingIcons[kind],
+    })),
+    ...[...custom.values()]
+      .toSorted((a, b) => a.type - b.type)
+      .map((thing) => ({
+        key: pickKey({ kind: "custom", type: thing.type }),
+        pick: { kind: "custom" as const, type: thing.type },
+        label: thing.name,
+        tab: "custom" as const,
+        icon: thingIcons.custom.icon,
+        color: customColors[thing.category],
+      })),
+  ];
+}
+
+export function thingGroups(entries: readonly ThingEntry[]) {
+  return [...thingTabs, customTab].flatMap(({ value, label }) => {
+    const items = entries.filter((entry) => entry.tab === value);
+    return items.length > 0 ? [{ value, label, entries: items }] : [];
+  });
+}
+
+export function withRecentThing(recent: readonly ThingPick[], pick: ThingPick) {
+  return [
+    pick,
+    ...recent.filter((item) => pickKey(item) !== pickKey(pick)),
+  ].slice(0, recentThingCount);
+}
+
+const recentThingCount = 6;
+
+export function pickKey(pick: ThingPick) {
   return pick.kind === "custom" ? `custom:${pick.type}` : pick.kind;
 }
 
