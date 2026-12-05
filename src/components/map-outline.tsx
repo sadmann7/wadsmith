@@ -18,7 +18,7 @@ export function MapOutline({
   className,
   label,
   solidColor = "color-mix(in oklab, var(--color-muted-foreground) 60%, transparent)",
-  openColor = "var(--color-input)",
+  openColor = "var(--color-line-strong)",
   children,
 }: MapOutlineProps) {
   const { walls, box } = React.useMemo(() => {

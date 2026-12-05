@@ -29,8 +29,12 @@
     oklch(0.925 0.011 269.5),
     oklch(0.312 0.022 277.6)
   );
-  --color-border: light-dark(oklch(0.898 0.013 271.3), oklch(0.3 0.02 277));
-  --color-input: light-dark(oklch(0.615 0.028 273.3), oklch(0.556 0.031 276.4));
+  --color-border: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%));
+  --color-input: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%));
+  --color-line-strong: light-dark(
+    oklch(0.615 0.028 273.3),
+    oklch(0.556 0.031 276.4)
+  );
   --color-primary: light-dark(
     oklch(0.491 0.226 287.5),
     oklch(0.713 0.166 293.7)
@@ -40,6 +44,16 @@
     oklch(0.206 0.089 286.6)
   );
   --color-ring: var(--color-primary);
+  --color-primary-tint: color-mix(
+    in oklab,
+    var(--color-primary) 14%,
+    var(--color-popover)
+  );
+  --color-primary-tint-hover: color-mix(
+    in oklab,
+    var(--color-primary) 18%,
+    var(--color-popover)
+  );
   --color-canvas-focus: var(--color-muted-foreground);
   --color-brand: oklch(0.702 0.196 40.7);
   --color-brand-shade: oklch(0.55 0.165 38);
@@ -129,6 +143,23 @@
   --font-mono: var(--font-mono);
 }
 
+/* UI SDK gives button[data-slot] a 0.3s transition-delay for its pending dim; filter keeps it and colours drop it. */
+@utility transition-control {
+  transition-property:
+    color, background-color, border-color, outline-color, text-decoration-color,
+    fill, stroke, box-shadow, filter;
+  transition-duration:
+    var(--duration-control), var(--duration-control), var(--duration-control),
+    var(--duration-control), var(--duration-control), var(--duration-control),
+    var(--duration-control), var(--duration-control), 0s;
+  transition-timing-function: ease;
+  transition-delay: 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0.3s;
+
+  &[data-pending] {
+    transition-delay: 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0.15s;
+  }
+}
+
 :root {
   color-scheme: light dark;
   font: 14px/1.35 var(--font-sans);
@@ -150,6 +181,18 @@
   --ui-line-height: 1.4;
   --ui-font-sans: var(--font-sans);
   --ui-font-mono: var(--font-mono);
+  --duration-control: 120ms;
+}
+
+/* Keyboard moves and theme switches land in one frame, like the surfaces around them. */
+:root:is([data-input-mode="keyboard"], [data-hold-transitions]) {
+  --duration-control: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-control: 0s;
+  }
 }
 
 :root[data-color-scheme="light"] {
@@ -184,8 +227,12 @@
     oklch(0.925 0.011 269.5),
     oklch(0.312 0.022 277.6)
   );
-  --color-border: light-dark(oklch(0.898 0.013 271.3), oklch(0.3 0.02 277));
-  --color-input: light-dark(oklch(0.615 0.028 273.3), oklch(0.556 0.031 276.4));
+  --color-border: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%));
+  --color-input: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%));
+  --color-line-strong: light-dark(
+    oklch(0.615 0.028 273.3),
+    oklch(0.556 0.031 276.4)
+  );
   --color-primary: light-dark(
     oklch(0.491 0.226 287.5),
     oklch(0.713 0.166 293.7)
@@ -195,6 +242,16 @@
     oklch(0.206 0.089 286.6)
   );
   --color-ring: var(--color-primary);
+  --color-primary-tint: color-mix(
+    in oklab,
+    var(--color-primary) 14%,
+    var(--color-popover)
+  );
+  --color-primary-tint-hover: color-mix(
+    in oklab,
+    var(--color-primary) 18%,
+    var(--color-popover)
+  );
   --color-canvas-focus: var(--color-muted-foreground);
   --color-brand: oklch(0.702 0.196 40.7);
   --color-brand-shade: oklch(0.55 0.165 38);
@@ -334,11 +391,19 @@
     font: inherit;
   }
 
-  /* A set colour at rest keeps transition-colors from fading the ring in from the text colour. */
+  /* A set colour at rest keeps transition-control from fading the ring in from the text colour. */
   *,
   ::before,
   ::after {
     outline-color: var(--color-ring);
+  }
+
+  a {
+    text-decoration-color: var(--color-line-strong);
+  }
+
+  a:hover {
+    text-decoration-color: currentColor;
   }
 
   :focus-visible {
@@ -511,7 +576,7 @@
   }
 
   .views[data-layout="split"] .pane:focus-within::after {
-    box-shadow: inset 0 0 0 1px var(--color-input);
+    box-shadow: inset 0 0 0 1px var(--color-line-strong);
   }
 
   :root[data-input-mode="keyboard"]

@@ -67,28 +67,39 @@ it("ignores Escape with a modifier", () => {
   expect(panel()).not.toBeNull();
 });
 
-it("toggles from the toolbar and focuses the search field on open", async () => {
+it("opens again when Things is chosen while it's closed, with focus in the search field", async () => {
   render("things");
-  React.act(() => toggleButton().click());
+  React.act(() => closeButton().click());
   await nextFrame();
   expect(panel()).toBeNull();
-  expect(toggleButton().getAttribute("aria-pressed")).toBe("false");
 
-  React.act(() => toggleButton().click());
+  React.act(() => radio("Things").click());
   await nextFrame();
   expect(panel()).not.toBeNull();
-  expect(toggleButton().getAttribute("aria-pressed")).toBe("true");
+  expect(radio("Things").getAttribute("aria-checked")).toBe("true");
   expect(document.activeElement?.getAttribute("aria-label")).toBe(
     "Search things",
   );
 });
 
-it("switches to Things mode when the toolbar opens it from another mode", async () => {
-  render("lines");
-  React.act(() => toggleButton().click());
+it("leaves focus alone when Things is chosen while the panel is open", async () => {
+  render("things");
+  mapElement().focus();
+  React.act(() => radio("Things").click());
   await nextFrame();
-  expect(radio("Things").getAttribute("aria-checked")).toBe("true");
   expect(panel()).not.toBeNull();
+  expect(document.activeElement).not.toBe(searchField());
+});
+
+it("lights only the Things mode while the panel is open", () => {
+  render("things");
+  expect(panel()).not.toBeNull();
+  const lit = document.querySelectorAll(
+    '.map-tools [aria-pressed="true"], .map-tools [aria-checked="true"]',
+  );
+  expect([...lit].map((element) => element.getAttribute("aria-label"))).toEqual(
+    ["Things"],
+  );
 });
 
 it("keeps its search after closing and reopening", async () => {
@@ -96,7 +107,7 @@ it("keeps its search after closing and reopening", async () => {
   typeSearch("imp");
   expect(searchField().value).toBe("imp");
   React.act(() => closeButton().click());
-  React.act(() => toggleButton().click());
+  React.act(() => radio("Things").click());
   await nextFrame();
   expect(searchField().value).toBe("imp");
 });
@@ -137,14 +148,6 @@ function mapElement() {
   return element;
 }
 
-function toggleButton() {
-  const element = document.querySelector<HTMLElement>(
-    'button[aria-label="Place things"]',
-  );
-  if (!element) throw new Error("The toolbar has no things button.");
-  return element;
-}
-
 function searchField() {
   const element = panelElement().querySelector<HTMLInputElement>(
     'input[aria-label="Search things"]',
@@ -177,7 +180,6 @@ function Harness({ initialMode }: HarnessProps) {
   const thingPanel = useThingPanel({
     isPlacing: mode === "things",
     getDefaultTab: () => defaultThingTab(testMap, null),
-    onPlace: () => setMode("things"),
     onClose: () => requestAnimationFrame(() => map.current?.focus()),
   });
   const library = (
@@ -208,9 +210,10 @@ function Harness({ initialMode }: HarnessProps) {
       <MapTools
         value={mode}
         keys={resolveKeys(defaultKeys)}
-        isLibraryOpen={thingPanel.isShown}
         onValueChange={setMode}
-        onLibraryToggle={thingPanel.toggle}
+        onReselect={(next) => {
+          if (next === "things") thingPanel.open();
+        }}
       />
     </>
   );
