@@ -18,8 +18,9 @@ import {
   slotCount,
 } from "@/lib/engine/game";
 import { sectorSpecialOf } from "@/lib/map/boom";
-import { doorTrackTexture, thingCatalog } from "@/lib/map/catalog";
+import { doorTrackOf, thingCatalog } from "@/lib/map/catalog";
 import { higherLevel } from "@/lib/map/complevel";
+import { isDoorSecret } from "@/lib/map/edit";
 import { formatLimitMessage, formatLimits } from "@/lib/map/format-limits";
 import {
   engineOrder,
@@ -46,6 +47,7 @@ const lineBlocksPlayer = 0x0001;
 const lineTwoSided = 0x0004;
 
 const lineLowerUnpegged = 0x0010;
+const lineSecret = 0x0020;
 
 const specialScrollLeft = 48;
 
@@ -284,7 +286,17 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       const detail = line.backSector === line.frontSector;
       const door = detail ? undefined : backSector.door;
       const doorway = detail ? undefined : (door ?? frontSector.door);
-      flags = lineTwoSided | (settings?.blocksAll ? lineBlocksPlayer : 0);
+      const doorSector = detail
+        ? undefined
+        : backSector.door
+          ? backSector
+          : frontSector.door
+            ? frontSector
+            : undefined;
+      flags =
+        lineTwoSided |
+        (settings?.blocksAll ? lineBlocksPlayer : 0) |
+        (doorSector && isDoorSecret(map, doorSector) ? lineSecret : 0);
       if (door?.opensBy === "use" && !settings?.shut) {
         special = doorSpecial(door, map.complevel ?? "vanilla");
       }
@@ -315,7 +327,12 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       if (settings?.lowerFixed !== false) flags |= lineLowerUnpegged;
       front = writeSide(
         line.frontSector,
-        { middle: doorTrackTexture },
+        {
+          middle:
+            sideOf(frontSector)?.middle ??
+            frontSector.wallOverrides?.[line.wall] ??
+            doorTrackOf(frontSector.door),
+        },
         sideOf(frontSector),
       );
     } else {
@@ -558,7 +575,6 @@ const lineBlocksPlayers = 0x2000;
 
 const lineUpperUnpegged = 0x0008;
 
-const lineSecret = 0x0020;
 const lineSoundBlock = 0x0040;
 const lineHidden = 0x0080;
 const lineMapped = 0x0100;

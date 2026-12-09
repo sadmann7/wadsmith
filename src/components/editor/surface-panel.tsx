@@ -39,16 +39,17 @@ export function TextureSwatch({
     const colors = new Uint32Array(image.data.buffer);
     const { width, height, pixels } = picture;
     const shade = gameWallShade(light) * 256;
-    // Walls tile at one scale in the game, while doors and switches are single objects.
-    const step = (whole ? Math.max(width, height) : tileSize) / swatchSize;
-    const left = whole ? (swatchSize - width / step) / 2 : 0;
-    const top = whole ? (swatchSize - height / step) / 2 : 0;
+    // Walls and narrow trims tile, while wide doors and switches are single objects.
+    const single = whole && width * 2 >= height;
+    const step = (single ? Math.max(width, height) : tileSize) / swatchSize;
+    const left = single ? (swatchSize - width / step) / 2 : 0;
+    const top = single ? (swatchSize - height / step) / 2 : 0;
     for (let x = 0; x < swatchSize; x += 1) {
       for (let y = 0; y < swatchSize; y += 1) {
         const across = Math.floor((x - left) * step);
         const down = Math.floor((y - top) * step);
-        if (whole && (across < 0 || across >= width)) continue;
-        if (whole && (down < 0 || down >= height)) continue;
+        if (single && (across < 0 || across >= width)) continue;
+        if (single && (down < 0 || down >= height)) continue;
         const color = pixels[(across % width) * height + (down % height)];
         colors[y * swatchSize + x] = assets.shades[shade + color];
       }

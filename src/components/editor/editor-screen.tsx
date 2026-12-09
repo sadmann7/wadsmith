@@ -3806,6 +3806,13 @@ export function EditorScreen({
                               return setRoomDoor(next, room.id, undefined);
                             }
                             if (!room.door) return next;
+                            if (typeof change === "function") {
+                              return setRoomDoor(
+                                next,
+                                room.id,
+                                change(room.door, room),
+                              );
+                            }
                             const opened = setRoomDoor(next, room.id, {
                               ...room.door,
                               ...change,
@@ -3842,7 +3849,9 @@ export function EditorScreen({
                         commit(
                           "door" in patch
                             ? patch.door &&
-                              patch.door.texture !== sector.door?.texture
+                              patch.door.texture !== sector.door?.texture &&
+                              patch.door.key === sector.door?.key &&
+                              patch.door.opensBy === sector.door?.opensBy
                               ? setDoorTexture(
                                   setRoomDoor(map, sector.id, patch.door),
                                   sector.id,

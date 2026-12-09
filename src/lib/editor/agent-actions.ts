@@ -18,6 +18,7 @@ import { sectorSpecialPatch } from "@/lib/map/boom";
 import {
   doorTextures,
   getIsPlayerStart,
+  keyDoorTextures,
   sectorEffects,
   switchTextures,
   thingCatalog,
@@ -743,18 +744,34 @@ export const agentActions: AgentAction[] = [
           "The key a pressed door needs. Place that key too. None when left out.",
         choices: keyColors,
       }),
+      optional({
+        name: "secret",
+        type: "boolean",
+        description:
+          "Whether the door looks solid on the automap. On by default next to a secret room.",
+      }),
     ],
     run: (map, args, context) => {
       const opensBy = choice(args, "opensBy", ["use", "switch"], "use");
+      const key =
+        args.key !== undefined ? choice(args, "key", keyColors) : undefined;
+      const secret = flag(args, "secret");
+      const keyTexture = key ? keyDoorTextures[key] : undefined;
+      const available = context.names ?? freedoomNames;
+      const defaultTexture =
+        keyTexture && available.textures.includes(keyTexture)
+          ? keyTexture
+          : doorTexture(context);
       const door: DoorSettings = {
         ...defaultDoor,
         opensBy,
-        ...(args.key !== undefined && { key: choice(args, "key", keyColors) }),
+        ...(key !== undefined && { key }),
         closes: flag(args, "closes") ?? opensBy === "use",
         ...(flag(args, "fast") && { fast: true }),
+        ...(secret !== undefined && { secret }),
         texture:
           args.texture === undefined
-            ? doorTexture(context)
+            ? defaultTexture
             : textureName(args, "texture", "wall", context),
       };
       if (door.key && door.opensBy === "switch") {

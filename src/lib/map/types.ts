@@ -10,6 +10,7 @@ export interface DoorSettings {
   key?: KeyColor;
   closes: boolean;
   fast?: boolean;
+  secret?: boolean;
   texture: string;
 }
 

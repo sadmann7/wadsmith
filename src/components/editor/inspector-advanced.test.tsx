@@ -5,6 +5,7 @@ import { afterEach, expect, it } from "vitest";
 
 import type { Complevel, GameMap } from "@/lib/map/types";
 
+import { updateSector } from "@/lib/map/edit";
 import { sectorEdges, wallKey } from "@/lib/map/geometry";
 import { testMap } from "@/lib/map/test-map";
 import { createFlatAssets } from "@/lib/wad/assets";
@@ -224,6 +225,28 @@ it("hides Boom and MBF thing flags on a vanilla map", () => {
   expect(advancedSection().textContent).toContain("Only in network games");
   expect(document.body.textContent).not.toContain("(Boom)");
   expect(document.body.textContent).not.toContain("(MBF)");
+});
+
+it("shows Secret door on by default next to a secret room and toggles it", () => {
+  const behindSecret = updateSector(testMap, "sector-3", { effect: "secret" });
+  const doorRoom = behindSecret.sectors[3];
+  const changes: Partial<typeof doorRoom>[] = [];
+  render(
+    <SectorInspector
+      map={behindSecret}
+      sector={doorRoom}
+      assets={assets}
+      onChange={(patch) => changes.push(patch)}
+    />,
+  );
+  const toggle = [
+    ...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]'),
+  ].find((button) =>
+    button.closest("label")?.textContent?.includes("Secret door"),
+  );
+  expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  React.act(() => toggle?.click());
+  expect(changes.at(-1)?.door?.secret).toBe(false);
 });
 
 function withLevel(complevel: Complevel): GameMap {

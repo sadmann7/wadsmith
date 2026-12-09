@@ -325,6 +325,7 @@ function parseDoor(value: unknown, label: string): DoorSettings {
   if (
     typeof door.closes !== "boolean" ||
     (door.fast !== undefined && typeof door.fast !== "boolean") ||
+    (door.secret !== undefined && typeof door.secret !== "boolean") ||
     (door.key !== undefined && !keyColors.includes(door.key as KeyColor))
   ) {
     fail(`${label} is not valid.`);
@@ -334,6 +335,7 @@ function parseDoor(value: unknown, label: string): DoorSettings {
     ...(door.key === undefined ? {} : { key: door.key as KeyColor }),
     closes: door.closes,
     ...(door.fast ? { fast: true } : {}),
+    ...(door.secret === undefined ? {} : { secret: door.secret }),
     texture: texture(door.texture, null, label),
   };
 }

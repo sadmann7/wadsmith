@@ -83,9 +83,13 @@ import {
 import { atLeast } from "@/lib/map/complevel";
 import {
   defaultDoor,
+  type DoorOpener,
   freeTag,
   gridSize,
+  isDoorSecret,
   type RoomNumber,
+  sectorTouchesSecret,
+  withDoorOpener,
 } from "@/lib/map/edit";
 import { containerOf } from "@/lib/map/geometry";
 import {
@@ -283,6 +287,7 @@ export function SectorInspector({
         {door ? (
           <DoorFields
             map={map}
+            sector={sector}
             door={door}
             context={sector.name}
             assets={assets}
@@ -330,7 +335,12 @@ interface RoomsInspectorProps {
   onShift: (key: RoomNumber, delta: number) => void;
   // True makes every room a door, false makes none one, and settings change
   // every door's.
-  onDoor: (change: boolean | Partial<DoorSettings>) => void;
+  onDoor: (
+    change:
+      | boolean
+      | Partial<DoorSettings>
+      | ((door: DoorSettings, room: Sector) => DoorSettings),
+  ) => void;
 }
 
 export function RoomsInspector({
@@ -486,7 +496,11 @@ export function RoomsInspector({
                 ...doorOpeners,
               ]}
               onChange={(value) => {
-                if (value !== mixed) onDoor(openerPatch(value));
+                if (value !== mixed) {
+                  onDoor((roomDoor) =>
+                    withDoorOpener(roomDoor, value as DoorOpener),
+                  );
+                }
               }}
             />
             <ToggleField
@@ -498,6 +512,19 @@ export function RoomsInspector({
               label="Open fast"
               checked={door("fast") === true}
               onChange={(fast) => onDoor({ fast: fast || undefined })}
+            />
+            <ToggleField
+              label="Secret door"
+              checked={rooms.every((room) => isDoorSecret(map, room))}
+              onChange={(secret) =>
+                onDoor((roomDoor, room) => ({
+                  ...roomDoor,
+                  secret:
+                    secret || sectorTouchesSecret(map, room)
+                      ? secret
+                      : undefined,
+                }))
+              }
             />
             <TextureField
               label="Door texture"
@@ -1839,6 +1866,7 @@ function BoomSectorAdvanced({
 
 interface DoorFieldsProps {
   map: GameMap;
+  sector: Sector;
   door: DoorSettings;
   context: string;
   assets: SceneAssets;
@@ -1848,6 +1876,7 @@ interface DoorFieldsProps {
 
 function DoorFields({
   map,
+  sector,
   door,
   context,
   assets,
@@ -1860,7 +1889,9 @@ function DoorFields({
         label="Opens with"
         value={doorOpener(door)}
         items={doorOpeners}
-        onChange={(value) => onChange({ ...door, ...openerPatch(value) })}
+        onChange={(value) =>
+          onChange(withDoorOpener(door, value as DoorOpener))
+        }
       />
       <ToggleField
         label="Closes again"
@@ -1871,6 +1902,17 @@ function DoorFields({
         label="Opens fast"
         checked={Boolean(door.fast)}
         onChange={(fast) => onChange({ ...door, fast: fast || undefined })}
+      />
+      <ToggleField
+        label="Secret door"
+        checked={isDoorSecret(map, sector)}
+        onChange={(secret) =>
+          onChange({
+            ...door,
+            secret:
+              secret || sectorTouchesSecret(map, sector) ? secret : undefined,
+          })
+        }
       />
       <TextureField
         label="Door texture"
@@ -2185,10 +2227,4 @@ function ThingIcon({ kind }: ThingIconProps) {
 
 function doorOpener({ opensBy, key }: DoorSettings) {
   return opensBy === "use" && key ? key : opensBy;
-}
-
-function openerPatch(value: string): Pick<DoorSettings, "opensBy" | "key"> {
-  return value === "use" || value === "switch"
-    ? { opensBy: value, key: undefined }
-    : { opensBy: "use", key: value as KeyColor };
 }
