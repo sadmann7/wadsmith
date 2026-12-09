@@ -207,6 +207,26 @@ describe("newRoomLooks heights", () => {
       ceiling: 128,
     });
   });
+
+  it("numbers doors separately so the second real room stays Room 2", () => {
+    const first = addRoom(blank, box(0, 0, 128, 128));
+    const second = addRoom(first.map, box(128, 0, 144, 128));
+    const withDoor = setRoomDoor(second.map, second.id, defaultDoor);
+    expect(withDoor.sectors.find((s) => s.id === second.id)?.name).toBe(
+      "Door 1",
+    );
+    const third = addRoom(withDoor, box(144, 0, 272, 128));
+    expect(third.map.sectors.find((s) => s.id === third.id)?.name).toBe(
+      "Room 2",
+    );
+    const custom = addRoom(withDoor, box(0, 128, 128, 256), { name: "Vault" });
+    const customDoor = setRoomDoor(custom.map, custom.id, defaultDoor);
+    expect(customDoor.sectors.find((s) => s.id === custom.id)?.name).toBe(
+      "Vault",
+    );
+    const unDoor = setRoomDoor(third.map, second.id, undefined);
+    expect(unDoor.sectors.find((s) => s.id === second.id)?.name).toBe("Room 3");
+  });
 });
 
 describe("addRoomOnSide", () => {

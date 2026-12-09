@@ -8,6 +8,7 @@ import {
   findVertexAt,
   gridSize,
   nextId,
+  nextSectorNumber,
   pruneUnused,
   roomDefaults,
   snapPoint,
@@ -897,17 +898,20 @@ function rebuildRooms(
   };
 
   const built = new Map<Piece, Sector>();
-  let index = map.sectors.length;
+  const usedNames = [...map.sectors];
   for (const piece of pieces) {
     const id = defined(idOf.get(piece));
     const kept = id === piece.source.id;
-    if (!kept) index += 1;
+    const roomName = kept
+      ? piece.source.name
+      : roomDefaults(nextSectorNumber(usedNames, "Room")).name;
     const room: Sector = {
       ...piece.source,
       id,
-      name: kept ? piece.source.name : roomDefaults(index).name,
+      name: roomName,
       vertices: piece.loop,
     };
+    if (!kept) usedNames.push(room);
     delete room.holes;
     delete room.details;
     delete room.wallOverrides;
