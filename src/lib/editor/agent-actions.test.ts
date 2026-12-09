@@ -444,6 +444,19 @@ describe("agent actions", () => {
     ).toThrow(/takes no "force"/);
   });
 
+  it("refuses rooms with walls longer than 32,767 units", () => {
+    expect(() =>
+      runAgentAction(blank, "addRoom", [
+        [
+          { x: -32000, y: 0 },
+          { x: 32000, y: 0 },
+          { x: 32000, y: 256 },
+          { x: -32000, y: 256 },
+        ],
+      ]),
+    ).toThrow(/64000 units long, over the 32767-unit limit/);
+  });
+
   it("paints surfaces, sets line sides and wires a lift", () => {
     const { map } = build(testMap, [
       [

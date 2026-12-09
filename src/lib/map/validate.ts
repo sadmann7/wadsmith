@@ -167,6 +167,7 @@ export function issuesSince(before: GameMap, context: CheckContext = {}) {
 }
 
 const coordinateLimit = 32000;
+const maxWallLength = 32767;
 
 function inspectAnew(map: GameMap, context: CheckContext): Inspection {
   const issues: MapIssue[] = [];
@@ -220,6 +221,27 @@ function inspectAnew(map: GameMap, context: CheckContext): Inspection {
         message: "A corner is too far from the map center.",
         detail: `${id} is at (${point.x}, ${point.y}), past ±${coordinateLimit}.`,
       });
+    }
+  }
+
+  const checkedWalls = new Set<string>();
+  for (const sector of map.sectors) {
+    for (const edge of sectorEdges(sector)) {
+      const key = edgeKey(edge.from, edge.to);
+      if (checkedWalls.has(key)) continue;
+      checkedWalls.add(key);
+      const a = map.vertices[edge.from];
+      const b = map.vertices[edge.to];
+      if (!a || !b) continue;
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (length > maxWallLength) {
+        issues.push({
+          id: `line-range:${key}`,
+          message: `${sector.name}: wall ${key} is ${Math.round(length)} units long, over the ${maxWallLength}-unit limit.`,
+          detail: "Split the wall or move its corners closer.",
+          target: key,
+        });
+      }
     }
   }
 

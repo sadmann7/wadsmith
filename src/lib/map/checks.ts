@@ -267,7 +267,7 @@ const buildGroups: {
   {
     name: "Format limits",
     passed: "Within classic Doom limits",
-    ids: /^(range|height-range|format-limit|vanilla-[a-z]+|build)(:|$)/,
+    ids: /^(range|height-range|line-range|format-limit|vanilla-[a-z]+|build)(:|$)/,
     needsBuild: true,
   },
   {
