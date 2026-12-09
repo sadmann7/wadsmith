@@ -113,6 +113,20 @@ export function getIsRoomy(map: GameMap) {
     group.some((sector) => getIsStandable(sector, hasRoom));
 }
 
+// A raw special the editor can't name may teleport, so it counts as one.
+export function teleportTags(line: LineSettings | undefined) {
+  const tags: number[] = [];
+  const { action, raw } = line ?? {};
+  if (action && getIsPlayerTeleport(action.kind) && action.tag > 0) {
+    tags.push(action.tag);
+  }
+  if (raw && raw.special > 0 && raw.tag > 0) {
+    const kind = actionForSpecial(raw.special)?.kind;
+    if (!kind || getIsPlayerTeleport(kind)) tags.push(raw.tag);
+  }
+  return tags;
+}
+
 function roomWalls(map: GameMap) {
   const walls = new Map<Sector, RoomWall[]>();
   for (const [wall, owners] of wallOwners(map)) {
@@ -348,20 +362,6 @@ function nearestOn(a: Point, b: Point, point: Point): Point {
           Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length),
         );
   return { x: a.x + dx * along, y: a.y + dy * along };
-}
-
-// A raw special the editor can't name may teleport, so it counts as one.
-function teleportTags(line: LineSettings | undefined) {
-  const tags: number[] = [];
-  const { action, raw } = line ?? {};
-  if (action && getIsPlayerTeleport(action.kind) && action.tag > 0) {
-    tags.push(action.tag);
-  }
-  if (raw && raw.special > 0 && raw.tag > 0) {
-    const kind = actionForSpecial(raw.special)?.kind;
-    if (!kind || getIsPlayerTeleport(kind)) tags.push(raw.tag);
-  }
-  return tags;
 }
 
 function getIsPlayerTeleport(kind: LineActionKind) {

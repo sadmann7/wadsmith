@@ -255,7 +255,7 @@ const buildGroups: {
   {
     name: "Reachable",
     passed: "The player can get everywhere",
-    ids: /^unreachable(-[a-z]+)?(:|$)/,
+    ids: /^(unreachable(-[a-z]+)?|lift-(headroom|trap))(:|$)/,
     needsValidRooms: true,
   },
   { name: "Exit", passed: "The level can end", ids: /^no-exit(:|$)/ },

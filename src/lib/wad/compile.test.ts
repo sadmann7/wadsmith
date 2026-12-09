@@ -1341,6 +1341,167 @@ describe("validateMap", () => {
     expect(traps({ ...closing, switches: [] })).toEqual([]);
   });
 
+  it("warns when a raised lift leaves too little headroom or traps the player at the top", () => {
+    const trappedLift: GameMap = {
+      name: "Trapped lift",
+      vertices: {
+        v1: { x: 0, y: 0 },
+        v2: { x: 96, y: 0 },
+        v3: { x: 160, y: 0 },
+        v4: { x: 256, y: 0 },
+        v5: { x: 256, y: 192 },
+        v6: { x: 0, y: 192 },
+        v7: { x: 96, y: -64 },
+        v8: { x: 160, y: -64 },
+        v9: { x: 0, y: -192 },
+        v10: { x: 256, y: -192 },
+        v11: { x: 256, y: -64 },
+        v12: { x: 0, y: -64 },
+      },
+      sectors: [
+        {
+          id: "room-1",
+          name: "Room 1",
+          vertices: ["v1", "v2", "v3", "v4", "v5", "v6"],
+          floor: 0,
+          ceiling: 128,
+          light: 176,
+          floorTexture: "FLOOR4_8",
+          ceilingTexture: "CEIL3_5",
+          wallTexture: "STARTAN3",
+        },
+        {
+          id: "lift",
+          name: "Room 4",
+          vertices: ["v7", "v8", "v3", "v2"],
+          floor: 128,
+          ceiling: 256,
+          light: 176,
+          floorTexture: "FLAT20",
+          ceilingTexture: "CEIL3_5",
+          wallTexture: "PLAT1",
+          tag: 1,
+        },
+        {
+          id: "ledge",
+          name: "Room 5",
+          vertices: ["v9", "v10", "v11", "v8", "v7", "v12"],
+          floor: 128,
+          ceiling: 256,
+          light: 176,
+          floorTexture: "FLOOR4_8",
+          ceilingTexture: "CEIL3_5",
+          wallTexture: "STARTAN3",
+        },
+      ],
+      things: [
+        { id: "player-1", kind: "player", x: 128, y: 96, angle: 90 },
+        { id: "blue-key-1", kind: "blue-key", x: 128, y: -128, angle: 0 },
+      ],
+      switches: [],
+      lines: {
+        [wallKey("v2", "v3")]: {
+          front: "room-1",
+          action: { kind: "lift", trigger: "switch", repeat: true, tag: 1 },
+        },
+      },
+    };
+    const liftWarnings = (map: GameMap) =>
+      inspectMap(map)
+        .warnings.map((issue) => issue.id)
+        .filter((id) => id.startsWith("lift-"));
+
+    expect(validateMap(trappedLift)).toEqual([]);
+    expect(liftWarnings(trappedLift)).toEqual([
+      "lift-headroom:lift",
+      "lift-trap:lift",
+    ]);
+    expect(
+      buildChecks(trappedLift)
+        .find((check) => check.name === "Reachable")
+        ?.issues.map((item) => item.id),
+    ).toEqual(expect.arrayContaining(["lift-headroom:lift", "lift-trap:lift"]));
+
+    expect(
+      liftWarnings(updateSectorCeiling(trappedLift, "room-1", 183)),
+    ).toEqual(["lift-headroom:lift", "lift-trap:lift"]);
+    expect(
+      liftWarnings(updateSectorCeiling(trappedLift, "room-1", 184)),
+    ).toEqual([]);
+    expect(
+      liftWarnings(updateSectorCeiling(trappedLift, "room-1", 256)),
+    ).toEqual([]);
+
+    const withTopSwitch = updateLine(trappedLift, wallKey("v9", "v10"), {
+      action: { kind: "lift", trigger: "switch", repeat: true, tag: 1 },
+    });
+    expect(liftWarnings(withTopSwitch)).toEqual([]);
+
+    const withTopWalk = updateLine(trappedLift, wallKey("v7", "v8"), {
+      action: { kind: "lift", trigger: "walk", repeat: true, tag: 1 },
+    });
+    expect(liftWarnings(withTopWalk)).toEqual([]);
+
+    const withOneTimeWalk = updateLine(trappedLift, wallKey("v7", "v8"), {
+      action: { kind: "lift", trigger: "walk", repeat: false, tag: 1 },
+    });
+    expect(liftWarnings(withOneTimeWalk)).toEqual([
+      "lift-headroom:lift",
+      "lift-trap:lift",
+    ]);
+
+    const highStart = updateSectorCeiling(trappedLift, "room-1", 256);
+    expect(liftWarnings(updateSectorCeiling(highStart, "lift", 183))).toEqual([
+      "lift-headroom:lift",
+    ]);
+    expect(liftWarnings(updateSectorCeiling(highStart, "ledge", 183))).toEqual([
+      "lift-headroom:lift",
+    ]);
+    expect(liftWarnings(arenaMap)).toEqual([]);
+
+    const boomLift: GameMap = {
+      ...trappedLift,
+      complevel: "boom",
+      lines: {
+        [wallKey("v2", "v3")]: {
+          front: "room-1",
+          raw: { special: 0x3400 | 3 | (1 << 3), tag: 1 },
+        },
+      },
+    };
+    expect(liftWarnings(boomLift)).toEqual([
+      "lift-headroom:lift",
+      "lift-trap:lift",
+    ]);
+
+    const closedWall = updateSectorCeiling(trappedLift, "lift", 128);
+    expect(liftWarnings(closedWall)).toEqual([]);
+
+    const withMidHeightSide: GameMap = {
+      ...highStart,
+      vertices: {
+        ...highStart.vertices,
+        v13: { x: 256, y: -64 },
+        v14: { x: 256, y: 0 },
+      },
+      sectors: [
+        ...highStart.sectors,
+        {
+          id: "side",
+          name: "Side room",
+          vertices: ["v8", "v13", "v14", "v3"],
+          floor: 64,
+          ceiling: 160,
+          light: 176,
+          floorTexture: "FLOOR4_8",
+          ceilingTexture: "CEIL3_5",
+          wallTexture: "STARTAN3",
+        },
+      ],
+    };
+    expect(liftWarnings(withMidHeightSide)).toEqual([]);
+  });
+
   it("warns about a door the player can't fit through", () => {
     const low = updateSectorCeiling(testMap, "sector-2", 32);
     expect(validateMap(low)).toEqual([]);
