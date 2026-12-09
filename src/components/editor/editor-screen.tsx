@@ -3301,6 +3301,7 @@ export function EditorScreen({
                   {showMapDock ? (
                     <PlayerDock
                       isCollapsed={isDockCollapsed}
+                      isDrawing={draftCorners > 0}
                       onCollapsedChange={collapseDock}
                       actions={
                         <Toggle
