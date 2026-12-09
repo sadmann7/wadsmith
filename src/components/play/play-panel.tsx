@@ -13,6 +13,7 @@ import {
   engineSlot,
   type GameInfo,
   indexSlot,
+  playSlotIndex,
   slotCount,
   statusIndex,
   statusSlot,
@@ -49,7 +50,7 @@ import {
   type Skill,
 } from "@/lib/engine/runtime";
 import { RunRecorder } from "@/lib/engine/trail";
-import { compileEpisode, compileMap, type Lump } from "@/lib/wad/compile";
+import { compileEpisode, type Lump } from "@/lib/wad/compile";
 import { inspectWads } from "@/lib/wad/inspect";
 
 import { ExitConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
@@ -363,10 +364,11 @@ function GameSession({
   const level = episode?.[levelIndex] ?? {
     map,
     title,
-    slot:
-      files && status
+    slot: files
+      ? status
         ? statusSlot(game, status.episode, status.map)
-        : engineSlot(slot, game),
+        : engineSlot(slot, game)
+      : engineSlot(indexSlot(playSlotIndex(slot, game)), game),
     par,
   };
   const [network, setNetwork] = React.useState<NetworkState | null>(null);
@@ -462,6 +464,7 @@ function GameSession({
         if (stopped || !canvas || !context) return;
         canvas.focus();
         setGame(iwad.game);
+        const startSlot = episode ? 1 : playSlotIndex(slot, iwad.game);
         const built =
           coop?.wad ??
           (episode
@@ -474,12 +477,20 @@ function GameSession({
                 texturesOf(iwad),
               )
             : map &&
-              compileMap(
-                map,
-                engineSlot(indexSlot(1), iwad.game),
-                { par, music, sky, intertext },
+              compileEpisode(
+                [
+                  {
+                    slot: engineSlot(indexSlot(startSlot), iwad.game),
+                    map,
+                    par,
+                    music,
+                    sky,
+                    intertext,
+                    lumps,
+                  },
+                ],
+                iwad.game,
                 texturesOf(iwad),
-                lumps,
               ));
         client = startGameClient({
           iwad: { game: iwad.game, data: iwad.data },
@@ -489,7 +500,7 @@ function GameSession({
             complevel: built
               ? inspectWads([{ name: "map.wad", data: built }]).complevel
               : "vanilla",
-            warp: 1,
+            warp: startSlot,
           },
           sound: soundRef.current,
           screen,
@@ -505,18 +516,22 @@ function GameSession({
           // its own levels.
           onStatus: (next) => {
             const reached = statusIndex(iwad.game, next.episode, next.map);
-            const total = episode?.length ?? 1;
+            const lastSlot = episode ? episode.length : startSlot;
             // Text after the last map shows in the engine's finale, so the
             // game ends once the engine moves on past the maps played. An ending
             // map never leaves its finale and the last slot has nothing after
             // it, so there the game still ends at the tally.
             const lastText =
               Boolean(episode ? episode.at(-1)?.intertext : intertext) &&
-              total < slotCount(iwad.game) &&
-              !endsGame(engineSlot(indexSlot(total), iwad.game));
+              lastSlot < slotCount(iwad.game) &&
+              !endsGame(engineSlot(indexSlot(lastSlot), iwad.game));
             if (next.inLevel && netStarted) {
-              const limit = files ? lastLevel : total;
-              if (limit !== undefined && reached > limit) {
+              const past = files
+                ? lastLevel !== undefined && reached > lastLevel
+                : episode
+                  ? reached > episode.length
+                  : reached !== startSlot;
+              if (past) {
                 finish();
                 return;
               }
@@ -538,7 +553,7 @@ function GameSession({
               setBetween(null);
             }
             if (reachedLevel && !next.inLevel && !files) {
-              if (reached >= total && !lastText) {
+              if ((!episode || reached >= episode.length) && !lastText) {
                 finish();
                 return;
               }
@@ -546,7 +561,7 @@ function GameSession({
               // last map's tally runs on its own, since no level follows it.
               if (
                 episode &&
-                reached < total &&
+                reached < episode.length &&
                 advanceTimer.current === undefined &&
                 !next.inFinale
               ) {
@@ -628,6 +643,7 @@ function GameSession({
     map,
     lumps,
     files,
+    slot,
     episode,
     screen,
     width,

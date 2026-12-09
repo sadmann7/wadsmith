@@ -26,7 +26,12 @@ import {
   saveName,
   skillNames,
 } from "@/lib/engine/coop";
-import { defaultGame, engineSlot, indexSlot } from "@/lib/engine/game";
+import {
+  defaultGame,
+  engineSlot,
+  indexSlot,
+  playSlotIndex,
+} from "@/lib/engine/game";
 import { texturesOf } from "@/lib/engine/iwad";
 import {
   type LinkState,
@@ -43,7 +48,7 @@ import {
 } from "@/lib/engine/room";
 import { deathmatchStarts } from "@/lib/map/catalog";
 import { getIsOffline } from "@/lib/offline";
-import { compileMap } from "@/lib/wad/compile";
+import { compileEpisode } from "@/lib/wad/compile";
 
 import type { CoopSession } from "./play-panel";
 
@@ -173,21 +178,22 @@ export function PlayTogether({
     const name = settings.name.trim();
     if (name) saveName(name);
     hostRef.current = { name: name || "Player 1", players: settings.players };
+    const game = iwad?.game ?? defaultGame;
+    const playSlot = engineSlot(indexSlot(playSlotIndex(slot, game)), game);
     gameRef.current = {
       map,
       mode: settings.mode,
       skill: settings.skill,
-      wad: compileMap(
-        map,
-        engineSlot(indexSlot(1), iwad?.game ?? defaultGame),
-        { par, music, sky, intertext },
+      wad: compileEpisode(
+        [{ slot: playSlot, map, par, music, sky, intertext }],
+        game,
         iwad ? texturesOf(iwad) : undefined,
       ),
       title,
       slot,
       par,
       intertext,
-      game: iwad?.game.id ?? defaultGame.id,
+      game: game.id,
     };
     setPlayers([
       {
