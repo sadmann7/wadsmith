@@ -207,6 +207,7 @@ import {
   parseMapFile,
   serializeMap,
   storageProblem,
+  unsavedEdit,
 } from "@/lib/map/storage";
 import {
   describeSurface,
@@ -781,10 +782,16 @@ export function EditorScreen({
   };
 
   const commit = (next: GameMap, group?: string) => {
+    const refusal = unsavedEdit(mapRef.current, next);
+    if (refusal) {
+      setNotice(refusal);
+      return false;
+    }
     // The person's own edit ends what a browser agent was doing.
     agentSession.endRequest();
     history.record(mapRef.current, next, { group });
     showMap(next);
+    return true;
   };
 
   const restore = (next: GameMap | undefined) => {
@@ -4078,8 +4085,7 @@ export function EditorScreen({
               to,
               replacing.kind,
             );
-            if (replaced.count === 0) return;
-            commit(replaced.map);
+            if (replaced.count === 0 || !commit(replaced.map)) return;
             setNotice(
               `Replaced ${replacing.from} with ${to} in ${replaced.count} ${replaced.count === 1 ? "place" : "places"}.`,
             );
