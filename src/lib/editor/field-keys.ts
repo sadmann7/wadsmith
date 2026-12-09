@@ -7,12 +7,17 @@ export function mapKeys() {
   return !document.activeElement?.closest(typeaheadLists);
 }
 
+const editableRoles = new Set(["textbox", "searchbox", "spinbutton"]);
+
 export function notTyping() {
   const focused = document.activeElement;
+  if (!(focused instanceof HTMLElement)) return true;
+  if (focused.closest('[role="dialog"], [role="alertdialog"]')) return false;
+  const role = focused.getAttribute("role");
   return !(
-    focused instanceof HTMLElement &&
-    (focused.isContentEditable ||
-      /^(INPUT|TEXTAREA|SELECT)$/.test(focused.tagName))
+    focused.isContentEditable ||
+    /^(INPUT|TEXTAREA|SELECT)$/.test(focused.tagName) ||
+    (role !== null && editableRoles.has(role))
   );
 }
 

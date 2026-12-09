@@ -13,7 +13,10 @@ import { testMap } from "@/lib/map/test-map";
 
 import { type CoopSession, GameView } from "./play-panel";
 
-vi.mock("@/lib/engine/game-client", () => ({ startGameClient: vi.fn() }));
+vi.mock("@/lib/engine/game-client", () => ({
+  engineLoadMessage: (message: string) => message,
+  startGameClient: vi.fn(),
+}));
 vi.mock("@/lib/engine/iwad", () => ({
   loadIwad: () =>
     Promise.resolve({
@@ -22,7 +25,7 @@ vi.mock("@/lib/engine/iwad", () => ({
       own: false,
       resources: [],
     }),
-  texturesOf: () => [],
+  texturesOf: () => undefined,
 }));
 vi.mock("@/lib/wad/inspect", () => ({
   inspectWads: () => ({ complevel: "vanilla" }),
@@ -34,9 +37,12 @@ type ClientOptions = Parameters<typeof startGameClient>[0];
 
 let root: Root | null = null;
 let options: ClientOptions | null = null;
+let setCheatsSpy = vi.fn();
 let now = 0;
 
 beforeEach(() => {
+  window.sessionStorage.clear();
+  setCheatsSpy = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     {} as CanvasRenderingContext2D,
   );
@@ -45,7 +51,7 @@ beforeEach(() => {
     options = next;
     return {
       setHeld: () => {},
-      setCheats: () => {},
+      setCheats: setCheatsSpy,
       setSound: () => {},
       key: () => {},
       receive: () => {},
@@ -195,6 +201,45 @@ it("tells a guest that Esc leaves a finished game", async () => {
   );
 });
 
+it("keeps god mode and no clipping across solo runs and toggles them without restarting", async () => {
+  const startCalls = vi.mocked(startGameClient);
+  startCalls.mockClear();
+  await renderSolo();
+  expect(startCalls).toHaveBeenCalledTimes(1);
+
+  const god = defined(
+    document.querySelector<HTMLButtonElement>('button[aria-label="God mode"]'),
+  );
+  const noclip = defined(
+    document.querySelector<HTMLButtonElement>(
+      'button[aria-label="No clipping"]',
+    ),
+  );
+  React.act(() => god.click());
+  React.act(() => noclip.click());
+
+  expect(startCalls).toHaveBeenCalledTimes(1);
+  expect(setCheatsSpy).toHaveBeenLastCalledWith({ god: true, noclip: true });
+
+  React.act(() => root?.unmount());
+  options = null;
+  setCheatsSpy.mockClear();
+
+  await renderSolo();
+  expect(startCalls).toHaveBeenCalledTimes(2);
+  expect(setCheatsSpy).toHaveBeenCalledWith({ god: true, noclip: true });
+  expect(
+    document
+      .querySelector('button[aria-label="God mode"]')
+      ?.getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(
+    document
+      .querySelector('button[aria-label="No clipping"]')
+      ?.getAttribute("aria-pressed"),
+  ).toBe("true");
+});
+
 function gameCanvas() {
   return defined(document.querySelector("canvas"));
 }
@@ -239,26 +284,6 @@ function network(gameTic: number, lagging = 0): NetworkState {
   };
 }
 
-function coopSession(role: CoopSession["role"]): CoopSession {
-  return {
-    role,
-    peer: role === "host" ? 1 : 2,
-    mode: "coop",
-    skill: "medium",
-    wad: new Uint8Array(),
-    send: () => {},
-    listen: () => {},
-    players: () => 2,
-    roster: () => [
-      { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
-      { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
-    ],
-    announceStall: () => {},
-    listenStall: () => {},
-    onServerReady: () => {},
-  };
-}
-
 async function renderCoop(
   role: CoopSession["role"],
   onExit: () => void = () => {},
@@ -285,6 +310,26 @@ async function renderCoop(
   return defined(options);
 }
 
+function coopSession(role: CoopSession["role"]): CoopSession {
+  return {
+    role,
+    peer: role === "host" ? 1 : 2,
+    mode: "coop",
+    skill: "medium",
+    wad: new Uint8Array(),
+    send: () => {},
+    listen: () => {},
+    players: () => 2,
+    roster: () => [
+      { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
+      { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
+    ],
+    announceStall: () => {},
+    listenStall: () => {},
+    onServerReady: () => {},
+  };
+}
+
 function report(client: ClientOptions, next: GameStatus, state: NetworkState) {
   React.act(() => {
     client.network?.onState(state);
@@ -296,4 +341,27 @@ function waitingText() {
   return [...document.querySelectorAll("[role=status]")]
     .map((element) => element.textContent)
     .filter((text) => text?.startsWith("Waiting for"));
+}
+
+async function renderSolo() {
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  React.act(() =>
+    root?.render(
+      <GameView
+        map={testMap}
+        title="Test"
+        slot="MAP01"
+        par={null}
+        onExit={() => {}}
+        onAddNote={() => {}}
+        onEditSpot={() => {}}
+      />,
+    ),
+  );
+  await React.act(async () => {
+    await vi.waitFor(() => expect(options).not.toBeNull());
+  });
+  return defined(options);
 }

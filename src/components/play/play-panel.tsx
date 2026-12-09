@@ -63,6 +63,7 @@ const savedSound = createLocalStorage("wadsmith:sound");
 const savedResolution = createLocalStorage("wadsmith:resolution");
 const savedWidescreen = createLocalStorage("wadsmith:widescreen");
 const savedCrosshair = createLocalStorage("wadsmith:crosshair");
+const sessionCheatsKey = "wadsmith:cheats";
 
 export type PlayerSpot = Point & { angle: number };
 
@@ -144,7 +145,7 @@ export function GameView({
   const [fullscreen, setFullscreen] = React.useState(false);
   const [sound, setSound] = React.useState(loadSound);
   const [screen, setScreen] = React.useState(loadScreen);
-  const [cheats, setCheats] = React.useState(noCheats);
+  const [cheats, setCheats] = React.useState(loadSessionCheats);
   const [crosshair, setCrosshair] = React.useState(
     () => savedCrosshair.get() !== "off",
   );
@@ -192,7 +193,10 @@ export function GameView({
           saveScreen(next);
         }}
         cheats={cheats}
-        onCheatsChange={setCheats}
+        onCheatsChange={(next) => {
+          setCheats(next);
+          saveSessionCheats(next);
+        }}
         crosshair={crosshair}
         onCrosshairChange={(next) => {
           setCrosshair(next);
@@ -235,6 +239,28 @@ function loadScreen(): Screen {
     resolution: savedResolution.get() === "classic" ? "classic" : "high",
     widescreen: savedWidescreen.get() !== "off",
   };
+}
+
+function loadSessionCheats(): Cheats {
+  try {
+    const raw = window.sessionStorage.getItem(sessionCheatsKey);
+    if (!raw) return noCheats;
+    const saved = JSON.parse(raw);
+    return {
+      god: saved?.god === true,
+      noclip: saved?.noclip === true,
+    };
+  } catch {
+    return noCheats;
+  }
+}
+
+function saveSessionCheats(cheats: Cheats) {
+  try {
+    window.sessionStorage.setItem(sessionCheatsKey, JSON.stringify(cheats));
+  } catch {
+    // Session storage can be blocked in restricted browsing modes.
+  }
 }
 
 const noteMessageMs = 2000;

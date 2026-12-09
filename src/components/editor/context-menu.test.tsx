@@ -141,6 +141,7 @@ async function render(map: GameMap, point: Point, recent: ThingPick[]) {
         onCommit={onCommit}
         onSelect={noop}
         onMoveCamera={noop}
+        onTurnCamera={noop}
         onShow={noop}
         onFindCamera={noop}
         onFitMap={noop}

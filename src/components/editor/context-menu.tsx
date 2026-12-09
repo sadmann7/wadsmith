@@ -210,6 +210,7 @@ interface MapContextMenuProps {
   onCommit: (map: GameMap, selection?: Selection) => void;
   onSelect: (selection: Selection) => void;
   onMoveCamera: (point: Point) => void;
+  onTurnCamera: (point: Point) => void;
   onShow: (target: MapTarget) => void;
   onFindCamera: () => void;
   onFitMap: () => void;
@@ -656,16 +657,31 @@ interface CameraItemProps extends BodyProps {
   point: Point | null;
 }
 
-function CameraItem({ map, keys, point, onMoveCamera }: CameraItemProps) {
+function CameraItem({
+  map,
+  keys,
+  point,
+  onMoveCamera,
+  onTurnCamera,
+}: CameraItemProps) {
   return (
-    <Item
-      icon={Video}
-      shortcut={keys.look}
-      disabled={!getCanStand(map, point)}
-      onSelect={() => point && onMoveCamera(point)}
-    >
-      Move camera here
-    </Item>
+    <>
+      <Item
+        icon={Video}
+        shortcut={keys.look}
+        disabled={!getCanStand(map, point)}
+        onSelect={() => point && onMoveCamera(point)}
+      >
+        Move camera here
+      </Item>
+      <Item
+        icon={Compass}
+        disabled={!point}
+        onSelect={() => point && onTurnCamera(point)}
+      >
+        Point camera here
+      </Item>
+    </>
   );
 }
 

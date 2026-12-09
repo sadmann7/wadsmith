@@ -136,6 +136,7 @@ interface SceneOptions {
   // How the view moves and draws, kept by the page so it outlasts the view.
   view?: SceneView;
   onViewChange?: (view: SceneView) => void;
+  nudgeTextures?: boolean;
   // What draws the picture, read once as the canvas attaches. WebGL falls
   // back to the column renderer where the browser can't run it.
   renderer?: SceneRendererKind;
@@ -214,6 +215,7 @@ const sceneEditor = definePrimitive({
     onSelectedChange: "callback",
     view: "value",
     onViewChange: "callback",
+    nudgeTextures: "boolean",
     renderer: "value",
   },
   controlled: ["map", "selected"],
@@ -1345,7 +1347,7 @@ const sceneEditor = definePrimitive({
           if (flood(aimed(), event)) event.preventDefault();
           return;
         }
-        if (moveTextures(event)) return;
+        if (context.options().nudgeTextures && moveTextures(event)) return;
         if (!event.repeat) {
           const { view } = store.get();
           if (pressed("sceneFly")) {
