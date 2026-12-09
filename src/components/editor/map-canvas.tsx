@@ -62,6 +62,7 @@ import {
   MapWire,
   MapWorld,
 } from "./map-editor";
+import { MapShapeLayer } from "./map-shapes";
 
 const worldSize = 65536;
 const gridGap = 6;
@@ -205,7 +206,7 @@ export const MapCanvas = React.memo(function MapCanvas({
   const major = Math.max(64, fine * 8);
 
   const shapes = (
-    <>
+    <MapShapeLayer>
       {paintOrder(map).map((sector) => (
         <MapSector
           key={sector.id}
@@ -231,20 +232,21 @@ export const MapCanvas = React.memo(function MapCanvas({
           data-trigger={wall.trigger}
         />
       ))}
-      {map.switches.flatMap((item) =>
-        item.door
-          ? [
-              <MapWire
-                key={item.id}
-                value={item.id}
-                from={`${switchKeyPrefix}${item.id}`}
-                to={`${doorKeyPrefix}${item.door}`}
-                className="map-wire"
-              />,
-            ]
-          : [],
-      )}
-    </>
+    </MapShapeLayer>
+  );
+
+  const wires = map.switches.flatMap((item) =>
+    item.door
+      ? [
+          <MapWire
+            key={item.id}
+            value={item.id}
+            from={`${switchKeyPrefix}${item.id}`}
+            to={`${doorKeyPrefix}${item.door}`}
+            className="map-wire"
+          />,
+        ]
+      : [],
   );
 
   const walked = trail?.paths.map((path, index) => (
@@ -426,7 +428,10 @@ export const MapCanvas = React.memo(function MapCanvas({
             height={worldSize}
             fill="url(#map-grid-major)"
           />
-          {shapes}
+        </svg>
+        {shapes}
+        <svg className="map-svg" width="1" height="1" aria-hidden="true">
+          {wires}
           {links.map(({ from, to }) => (
             <g key={`${from.x},${from.y},${to.x},${to.y}`}>
               <line

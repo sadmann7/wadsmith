@@ -630,19 +630,6 @@
     vector-effect: non-scaling-stroke;
   }
 
-  .map-wall {
-    stroke-width: 2;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .map-wall[data-portal] {
-    stroke-dasharray: 6 4;
-  }
-
-  .map-wall[data-detail] {
-    stroke-dasharray: 2 3;
-  }
-
   .map-draft {
     stroke-width: 2;
     vector-effect: non-scaling-stroke;
@@ -822,10 +809,6 @@
     transform: translate(-50%, -50%) scale(calc(1 / var(--canvas-zoom, 1)))
       rotate(var(--camera-angle, 0deg));
     cursor: grab;
-  }
-
-  .map-wall[data-selected] {
-    stroke-width: 4;
   }
 
   .side {
@@ -1287,11 +1270,6 @@
     stroke: var(--color-map-grid);
   }
 
-  .map-sector {
-    fill: var(--color-map-sector);
-    fill-rule: evenodd;
-  }
-
   .map-grid-major {
     stroke: color-mix(
       in oklab,
@@ -1300,46 +1278,7 @@
     );
   }
 
-  .map-sector[data-hover],
-  :where(.map[data-tool="select"]) .map-sector[data-grab] {
-    fill: color-mix(
-      in oklab,
-      var(--color-map-select) 8%,
-      var(--color-map-sector)
-    );
-  }
-
-  .map[data-mode="lines"] .map-sector[data-hover] {
-    fill: color-mix(
-      in oklab,
-      var(--color-map-portal) 22%,
-      var(--color-map-sector)
-    );
-  }
-
-  .map-sector[data-selected] {
-    fill: var(--color-map-select-fill);
-  }
-
-  .map-sector[data-active] {
-    fill: color-mix(
-      in oklab,
-      var(--color-map-select) 6%,
-      var(--color-map-select-fill)
-    );
-  }
-
-  .map-sector[data-door] {
-    fill: var(--color-map-sector-door);
-  }
-
-  .map-sector[data-sound="heard"],
   .sound-swatch[data-sound="heard"] {
-    fill: color-mix(
-      in oklab,
-      var(--color-primary) 34%,
-      var(--color-map-sector)
-    );
     background: color-mix(
       in oklab,
       var(--color-primary) 34%,
@@ -1347,13 +1286,7 @@
     );
   }
 
-  .map-sector[data-sound="muffled"],
   .sound-swatch[data-sound="muffled"] {
-    fill: color-mix(
-      in oklab,
-      var(--color-primary) 14%,
-      var(--color-map-sector)
-    );
     background: color-mix(
       in oklab,
       var(--color-primary) 14%,
@@ -1361,13 +1294,7 @@
     );
   }
 
-  .map-sector[data-sound="silent"],
   .sound-swatch[data-sound="silent"] {
-    fill: color-mix(
-      in oklab,
-      var(--color-background) 55%,
-      var(--color-map-sector)
-    );
     background: color-mix(
       in oklab,
       var(--color-background) 55%,
@@ -1392,49 +1319,6 @@
     outline-offset: 2px;
   }
 
-  .map-wall {
-    stroke: var(--color-map-wall);
-    stroke-width: 1.5;
-  }
-
-  .map-wall[data-portal] {
-    stroke: var(--color-map-portal);
-    stroke-dasharray: 5 4;
-  }
-
-  .map-wall[data-trigger] {
-    stroke-width: 2.5;
-  }
-
-  .map-wall[data-trigger="walk"] {
-    stroke: var(--color-map-walk);
-    stroke-dasharray: 8 4;
-  }
-
-  .map-wall[data-trigger="switch"] {
-    stroke: var(--color-map-switch);
-  }
-
-  .map-wall[data-trigger="shoot"] {
-    stroke: var(--color-map-shoot);
-    stroke-dasharray: 2 3;
-  }
-
-  .map-wall[data-hover] {
-    stroke: color-mix(
-      in oklab,
-      var(--color-primary) 65%,
-      var(--color-map-wall)
-    );
-    stroke-width: 2.5;
-  }
-
-  .map-wall[data-selected] {
-    stroke: var(--color-map-select);
-    stroke-dasharray: none;
-    stroke-width: 3;
-  }
-
   .map-draft {
     fill: color-mix(in oklab, var(--color-primary) 10%, transparent);
     stroke: var(--color-primary);
@@ -1449,26 +1333,12 @@
     pointer-events: none;
   }
 
-  .map-wall[data-snap] {
-    stroke: var(--color-primary);
-    stroke-width: 5;
-    filter: drop-shadow(0 0 3px var(--color-primary));
-  }
-
   .map[data-drop="blocked"] {
     cursor: not-allowed;
   }
 
   .map[data-copy]:not([data-drop="blocked"]) {
     cursor: copy;
-  }
-
-  .map[data-drop="blocked"] .map-wall[data-moving] {
-    stroke: var(--color-destructive);
-  }
-
-  .map[data-drop="blocked"] .map-sector[data-moving] {
-    fill: color-mix(in oklab, var(--color-destructive) 20%, transparent);
   }
 
   .map-marquee {
