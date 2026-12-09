@@ -358,6 +358,26 @@ function moversOf(map: GameMap): Movers {
       movers.candidates.set(start.id, [...list, { work }]);
     }
   }
+  for (const sector of map.sectors) {
+    if (!sector.lift || sector.door) continue;
+    const list = movers.candidates.get(sector.id) ?? [];
+    movers.candidates.set(sector.id, [
+      ...list,
+      {
+        work: (room) => {
+          const beside = movers.around.get(room.id) ?? [];
+          let target = room.floor;
+          for (const other of beside) target = Math.min(target, other.floor);
+          if (room.lift?.low !== undefined) {
+            target = Math.min(target, room.lift.low);
+          }
+          return target < room.floor
+            ? new Map([[room.id, { floor: target, drops: true }]])
+            : still;
+        },
+      },
+    ]);
+  }
   moversCache.set(map, movers);
   return movers;
 }

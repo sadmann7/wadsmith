@@ -5,6 +5,7 @@ import { defined } from "@/lib/defined";
 import type {
   DoorSettings,
   GameMap,
+  LiftSettings,
   LineSettings,
   LineSide,
   MapSwitch,
@@ -52,6 +53,24 @@ export const defaultDoor: DoorSettings = {
   closes: true,
   texture: "BIGDOOR2",
 };
+
+export const defaultLift: LiftSettings = {
+  trigger: "use",
+  repeat: true,
+};
+
+export function liftLowestNeighbor(map: GameMap, sector: Sector) {
+  const owners = wallOwners(map);
+  let lowest: number | null = null;
+  for (const { from, to } of sectorEdges(sector)) {
+    for (const other of owners.get(wallKey(from, to)) ?? []) {
+      if (other !== sector) {
+        lowest = lowest === null ? other.floor : Math.min(lowest, other.floor);
+      }
+    }
+  }
+  return lowest;
+}
 
 export function snap(value: number, grid = gridSize) {
   return Math.round(value / grid) * grid;
@@ -544,7 +563,10 @@ export function setRoomDoor(
   id: string,
   door: DoorSettings | undefined,
 ): GameMap {
-  const updated = updateSector(map, id, { door });
+  const updated = updateSector(map, id, {
+    door,
+    ...(door ? { lift: undefined } : {}),
+  });
   if (door) return updated;
   return {
     ...updated,
@@ -552,6 +574,52 @@ export function setRoomDoor(
       item.door === id ? { ...item, door: null } : item,
     ),
   };
+}
+
+export function setRoomLift(
+  map: GameMap,
+  id: string,
+  lift: LiftSettings | undefined,
+): GameMap {
+  const sector = map.sectors.find((item) => item.id === id);
+  if (!sector) return map;
+  if (!lift) {
+    return {
+      ...updateSector(map, id, { lift: undefined }),
+      switches: map.switches.map((item) =>
+        item.door === id ? { ...item, door: null } : item,
+      ),
+    };
+  }
+  const patch: Partial<Omit<Sector, "id" | "vertices">> = {
+    lift,
+    door: undefined,
+  };
+  if (!sector.lift) {
+    const owners = wallOwners(map);
+    const neighbors: Sector[] = [];
+    for (const { from, to } of sectorEdges(sector)) {
+      for (const other of owners.get(wallKey(from, to)) ?? []) {
+        if (other !== sector && !neighbors.includes(other)) {
+          neighbors.push(other);
+        }
+      }
+    }
+    if (neighbors.length > 0) {
+      const lowest = Math.min(...neighbors.map((other) => other.floor));
+      const highest = Math.max(...neighbors.map((other) => other.floor));
+      if (sector.floor <= lowest && highest > sector.floor) {
+        patch.floor = highest;
+        if (sector.ceiling <= highest) {
+          patch.ceiling = Math.max(
+            ...neighbors.map((other) => other.ceiling),
+            highest + 128,
+          );
+        }
+      }
+    }
+  }
+  return updateSector(map, id, patch);
 }
 
 export function updateSwitch(

@@ -171,6 +171,74 @@ it("keeps a room's special number and tag in Advanced", () => {
   const advanced = advancedSection();
   expect(advanced.textContent).toContain("Special number");
   expect(advanced.textContent).toContain("Tag");
+  expect(document.body.textContent).toContain("Works as a lift");
+});
+
+it("shows lift trigger and height fields when a room works as a lift", () => {
+  const liftRoom = {
+    ...room,
+    floor: 128,
+    ceiling: 256,
+    lift: { trigger: "use" as const, repeat: true },
+  };
+  render(
+    <SectorInspector
+      map={{
+        ...withLevel("vanilla"),
+        sectors: [liftRoom, ...testMap.sectors.slice(1)],
+      }}
+      sector={liftRoom}
+      assets={assets}
+      onChange={() => {}}
+    />,
+  );
+  expect(document.body.textContent).toContain("Triggered by");
+  expect(document.body.textContent).toContain("Works");
+  expect(document.body.textContent).toContain("Moves fast");
+  expect(
+    document.querySelector('[aria-label="Low"]')?.getAttribute("role"),
+  ).toBe("spinbutton");
+  expect(
+    document.querySelector('[aria-label="High"]')?.getAttribute("role"),
+  ).toBe("spinbutton");
+});
+
+it("keeps Closes again on when a door opens with a switch", async () => {
+  const changes: unknown[] = [];
+  render(
+    <MapFocusContext value={() => {}}>
+      <SectorInspector
+        map={withLevel("vanilla")}
+        sector={{
+          ...room,
+          door: { opensBy: "use", closes: true, texture: "BIGDOOR2" },
+        }}
+        assets={assets}
+        onChange={(patch) => changes.push(patch)}
+      />
+    </MapFocusContext>,
+  );
+  const trigger = [
+    ...document.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'),
+  ].find((item) => item.textContent === "Use");
+  if (!trigger) throw new Error("No Opens with select");
+  React.act(() => trigger.click());
+  await React.act(() => new Promise((done) => setTimeout(done, 50)));
+  const option = [...document.querySelectorAll('[role="option"]')].find(
+    (item) => item.textContent === "Switch",
+  );
+  if (!(option instanceof HTMLElement)) throw new Error("No Switch option");
+  React.act(() => option.click());
+  expect(changes).toEqual([
+    {
+      door: {
+        opensBy: "switch",
+        key: undefined,
+        closes: true,
+        texture: "BIGDOOR2",
+      },
+    },
+  ]);
 });
 
 it("hides Boom and MBF thing flags on a vanilla map", () => {
