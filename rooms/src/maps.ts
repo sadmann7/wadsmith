@@ -72,6 +72,7 @@ type Write =
 
 export class MapCopy extends DurableObject<MapsEnv> {
   private readonly limits = new WeakMap<WebSocket, ConnectionLimits>();
+  private readonly peerByMember = new Map<string, number>();
   // The map as last stored, kept while the object is awake so each edit
   // doesn't read and parse it again.
   private cached: { revision: number; map: Record<string, unknown> } | null =
@@ -170,6 +171,17 @@ export class MapCopy extends DurableObject<MapsEnv> {
         JSON.stringify({ type: "cursor", peer: editor.peer, at }),
         socket,
       );
+    } else if (data.type === "rename") {
+      const name =
+        typeof data.name === "string"
+          ? data.name.trim().slice(0, maxNameLength)
+          : "";
+      if (name === editor.name) return;
+      socket.serializeAttachment({ ...editor, name } satisfies Editor);
+      this.broadcast(
+        JSON.stringify({ type: "rename", peer: editor.peer, name }),
+        socket,
+      );
     }
   }
 
@@ -189,7 +201,6 @@ export class MapCopy extends DurableObject<MapsEnv> {
       return;
     }
     const others = this.editors().filter((item) => item.socket !== socket);
-    const peer = Math.max(0, ...others.map((item) => item.editor.peer)) + 1;
     const name =
       typeof data.name === "string"
         ? data.name.trim().slice(0, maxNameLength)
@@ -198,6 +209,24 @@ export class MapCopy extends DurableObject<MapsEnv> {
       typeof data.client === "string" && clientPattern.test(data.client)
         ? data.client
         : undefined;
+    const member =
+      typeof data.member === "string" && clientPattern.test(data.member)
+        ? data.member
+        : client;
+    const inUse = new Set(others.map((item) => item.editor.peer));
+    const remembered = member ? this.peerByMember.get(member) : undefined;
+    const isRememberedFree = remembered !== undefined && !inUse.has(remembered);
+    let peer = isRememberedFree ? remembered : 1;
+    if (!isRememberedFree) {
+      while (inUse.has(peer)) peer += 1;
+    }
+    if (member && remembered === undefined) {
+      if (this.peerByMember.size >= 64) {
+        const oldest = this.peerByMember.keys().next().value;
+        if (oldest) this.peerByMember.delete(oldest);
+      }
+      this.peerByMember.set(member, peer);
+    }
     const taken = new Set(others.map((item) => item.editor.suffix));
     let suffix =
       typeof data.suffix === "string" && suffixPattern.test(data.suffix)
