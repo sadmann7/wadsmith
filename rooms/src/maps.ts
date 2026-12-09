@@ -220,6 +220,11 @@ export class MapCopy extends DurableObject<MapsEnv> {
       if (item.socket === socket) return false;
       if (client && item.editor.client === client) {
         replacedPeer = item.editor.peer;
+        item.socket.serializeAttachment({
+          ...item.editor,
+          peer: 0,
+          name: "",
+        } satisfies Editor);
         item.socket.close(1000, "Reconnected.");
         return false;
       }

@@ -398,14 +398,41 @@ describe("live editing", () => {
 
     const bBack = await live(id);
     bBack.socket.send(
-      JSON.stringify({ type: "hello", secret, name: "Bo", member: memberB }),
+      JSON.stringify({
+        type: "hello",
+        secret,
+        name: "Bo",
+        client: "1".repeat(24),
+        member: memberB,
+      }),
     );
     expect(await bBack.next()).toMatchObject({ type: "welcome", peer: 2 });
     expect(await a.next()).toEqual({ type: "join", peer: 2, name: "Bo" });
 
+    // Reconnecting before the stale socket closes keeps peer 2 and emits no leave.
+    const bReconnect = await live(id);
+    bReconnect.socket.send(
+      JSON.stringify({
+        type: "hello",
+        secret,
+        name: "Bo",
+        client: "1".repeat(24),
+        member: memberB,
+      }),
+    );
+    expect(await bReconnect.next()).toMatchObject({ type: "welcome", peer: 2 });
+    expect(await bBack.closed).toBe(1000);
+    expect(await a.next()).toEqual({ type: "join", peer: 2, name: "Bo" });
+    bReconnect.socket.send(JSON.stringify({ type: "cursor", x: 12, y: 34 }));
+    expect(await a.next()).toEqual({
+      type: "cursor",
+      peer: 2,
+      at: { x: 12, y: 34 },
+    });
+
     a.socket.close();
     c.socket.close();
-    bBack.socket.close();
+    bReconnect.socket.close();
   });
 });
 
