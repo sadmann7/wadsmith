@@ -2187,12 +2187,8 @@ function doorOpener({ opensBy, key }: DoorSettings) {
   return opensBy === "use" && key ? key : opensBy;
 }
 
-function openerPatch(
-  value: string,
-): Pick<DoorSettings, "opensBy" | "key"> & { closes?: boolean } {
-  if (value === "switch")
-    return { opensBy: value, key: undefined, closes: false };
-  return value === "use"
+function openerPatch(value: string): Pick<DoorSettings, "opensBy" | "key"> {
+  return value === "use" || value === "switch"
     ? { opensBy: value, key: undefined }
     : { opensBy: "use", key: value as KeyColor };
 }
