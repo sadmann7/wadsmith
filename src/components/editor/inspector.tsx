@@ -490,7 +490,7 @@ export function RoomsInspector({
               }}
             />
             <ToggleField
-              label="Close again"
+              label="Closes again"
               checked={door("closes") === true}
               onChange={(closes) => onDoor({ closes })}
             />
