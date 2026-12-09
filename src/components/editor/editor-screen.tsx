@@ -537,10 +537,16 @@ export function EditorScreen({
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [notice, setNotice] = React.useState("");
   const [refusal, setRefusal] = React.useState<{
-    notice: string;
     status: string;
     at: number;
   } | null>(null);
+  const refusedNotice = React.useRef("");
+  const clearRefusal = React.useCallback(() => {
+    const refused = refusedNotice.current;
+    refusedNotice.current = "";
+    setRefusal(null);
+    if (refused) setNotice((current) => (current === refused ? "" : current));
+  }, []);
   // A dialog opened from a room's menu keeps what the menu worked on, which
   // the selection alone may not say once the menu has closed.
   const [transforming, setTransforming] = React.useState<string[] | null>(null);
@@ -780,10 +786,7 @@ export function EditorScreen({
   const doors = map.sectors.filter((item) => item.door);
 
   const showMap = (next: GameMap) => {
-    if (refusal) {
-      setNotice((current) => (current === refusal.notice ? "" : current));
-      setRefusal(null);
-    }
+    clearRefusal();
     mapRef.current = next;
     setMap(next);
     onSave(next);
@@ -793,9 +796,9 @@ export function EditorScreen({
   const commit = (next: GameMap, group?: string) => {
     const refused = unsavedEdit(mapRef.current, next);
     if (refused) {
+      refusedNotice.current = refused;
       setNotice(refused);
       setRefusal({
-        notice: refused,
         status: storageProblem(mapRef.current)
           ? "Too big to save. Remove some first."
           : "Too big to save, so nothing changed.",
@@ -2003,13 +2006,14 @@ export function EditorScreen({
       watchExternal((next) => {
         // The steps were taken on a map that is gone now.
         history.clear();
+        clearRefusal();
         mapRef.current = next;
         setMap(next);
         setSelection([]);
         setSurface(null);
         syncUndoable();
       }),
-    [history, syncUndoable, watchExternal],
+    [clearRefusal, history, syncUndoable, watchExternal],
   );
 
   // Someone else's edit, or a new name, lands on the map as it stands,
@@ -2017,6 +2021,7 @@ export function EditorScreen({
   const showPatch = (patch: MapPatch) => {
     const next = applyPatch(mapRef.current, patch);
     camera.keep(next);
+    clearRefusal();
     mapRef.current = next;
     setMap(next);
     onSave(next, { remote: true });
@@ -3904,12 +3909,7 @@ export function EditorScreen({
           <p className="status-hint">
             <strong>{modeNames[mapMode]}</strong>
             {refusal ? (
-              <span
-                key={refusal.at}
-                role="alert"
-                className="text-destructive"
-                title={refusal.notice}
-              >
+              <span key={refusal.at} role="alert" className="text-destructive">
                 {refusal.status}
               </span>
             ) : tool === "select" ? (
