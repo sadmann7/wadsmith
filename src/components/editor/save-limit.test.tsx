@@ -32,6 +32,9 @@ it("refuses a person's edit that would take the map past what it keeps", async (
   expect(notices()).toContain(
     "That would make the map too big to save, so nothing changed. The map would have 20,008 corners, more than the 20,000 Wadsmith can keep.",
   );
+  expect(statusAlert()).toBe(
+    "Nothing changed: that would make the map too big to save.",
+  );
 }, 60000);
 
 it("takes only removals on a map already past what it keeps", async () => {
@@ -43,10 +46,15 @@ it("takes only removals on a map already past what it keeps", async () => {
   expect(notices()).toContain(
     "The map is too big to save, so nothing changed. The map has 20,001 corners, more than the 20,000 Wadsmith can keep. Remove some first.",
   );
+  expect(statusAlert()).toBe(
+    "Nothing changed: the map is too big to save. Remove some first.",
+  );
   await press("Delete");
   expect(onSave).toHaveBeenCalledTimes(1);
   const [saved] = onSave.mock.calls[0] as [GameMap];
   expect(Object.keys(saved.vertices).length).toBeLessThan(20001);
+  expect(notices().join()).not.toMatch("too big");
+  expect(statusAlert()).toBeUndefined();
 }, 60000);
 
 function crowded(count: number): GameMap {
@@ -58,6 +66,10 @@ function crowded(count: number): GameMap {
     ...testMap,
     vertices: { ...testMap.vertices, ...Object.fromEntries(spare) },
   };
+}
+
+function statusAlert() {
+  return document.querySelector(".status-hint [role=alert]")?.textContent;
 }
 
 function notices() {

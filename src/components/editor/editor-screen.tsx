@@ -536,6 +536,11 @@ export function EditorScreen({
   } | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [notice, setNotice] = React.useState("");
+  const [refusal, setRefusal] = React.useState<{
+    notice: string;
+    status: string;
+    at: number;
+  } | null>(null);
   // A dialog opened from a room's menu keeps what the menu worked on, which
   // the selection alone may not say once the menu has closed.
   const [transforming, setTransforming] = React.useState<string[] | null>(null);
@@ -775,6 +780,10 @@ export function EditorScreen({
   const doors = map.sectors.filter((item) => item.door);
 
   const showMap = (next: GameMap) => {
+    if (refusal) {
+      setNotice((current) => (current === refusal.notice ? "" : current));
+      setRefusal(null);
+    }
     mapRef.current = next;
     setMap(next);
     onSave(next);
@@ -782,9 +791,16 @@ export function EditorScreen({
   };
 
   const commit = (next: GameMap, group?: string) => {
-    const refusal = unsavedEdit(mapRef.current, next);
-    if (refusal) {
-      setNotice(refusal);
+    const refused = unsavedEdit(mapRef.current, next);
+    if (refused) {
+      setNotice(refused);
+      setRefusal({
+        notice: refused,
+        status: storageProblem(mapRef.current)
+          ? "Nothing changed: the map is too big to save. Remove some first."
+          : "Nothing changed: that would make the map too big to save.",
+        at: performance.now(),
+      });
       return false;
     }
     // The person's own edit ends what a browser agent was doing.
@@ -3887,7 +3903,16 @@ export function EditorScreen({
         <footer className="status-bar" data-agent-hidden>
           <p className="status-hint">
             <strong>{modeNames[mapMode]}</strong>
-            {tool === "select" ? (
+            {refusal ? (
+              <span
+                key={refusal.at}
+                role="alert"
+                className="text-destructive"
+                title={refusal.notice}
+              >
+                {refusal.status}
+              </span>
+            ) : tool === "select" ? (
               <GrabHint
                 grabs={grabs}
                 map={map}
