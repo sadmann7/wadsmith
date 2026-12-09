@@ -19,7 +19,11 @@ import {
   triggersFor,
   usedFromFront,
 } from "./lines";
-import { describeSurface, paintSurface, surfaceKey } from "./surfaces";
+import {
+  describeSurface,
+  parseSurface,
+  surfaceKey,
+} from "./surfaces";
 
 const skyFlat = "F_SKY1";
 
@@ -142,14 +146,45 @@ export function describeWalls(map: GameMap, walls: string[]): WallsLook {
 }
 
 export function paintWalls(map: GameMap, walls: string[], texture: string) {
-  return walls.reduce(
-    (next, wall) =>
-      wallSurfaces(next, wall).reduce(
-        (painted, key) => paintSurface(painted, key, texture),
-        next,
-      ),
-    map,
-  );
+  const owners = wallOwners(map);
+  const byId = new Map(map.sectors.map((sector) => [sector.id, sector]));
+  const overrides = new Map<string, Record<string, string>>();
+  let lines: Record<string, LineSettings> | null = null;
+  for (const wall of walls) {
+    for (const key of wallSurfaces(map, wall)) {
+      const surface = parseSurface(key);
+      if (surface?.kind !== "wall") continue;
+      if (surface.part !== "middle" && owners.get(surface.wall)?.[1]) {
+        lines ??= { ...map.lines };
+        const current = lines[surface.wall] ?? {};
+        const side = current.sides?.[surface.sector] ?? {};
+        lines[surface.wall] = {
+          ...current,
+          sides: {
+            ...current.sides,
+            [surface.sector]: { ...side, [surface.part]: texture },
+          },
+        };
+      } else {
+        const sector = byId.get(surface.sector);
+        if (!sector) continue;
+        const next = overrides.get(sector.id) ?? { ...sector.wallOverrides };
+        next[surface.wall] = texture;
+        overrides.set(sector.id, next);
+      }
+    }
+  }
+  if (!lines && overrides.size === 0) return map;
+  return {
+    ...map,
+    ...(lines && { lines }),
+    ...(overrides.size > 0 && {
+      sectors: map.sectors.map((sector) => {
+        const wallOverrides = overrides.get(sector.id);
+        return wallOverrides ? { ...sector, wallOverrides } : sector;
+      }),
+    }),
+  };
 }
 
 // Changes every side of each wall, whichever room it faces.
@@ -158,9 +193,10 @@ export function updateWallSides(
   walls: string[],
   patch: (side: LineSide) => LineSide,
 ) {
+  const owners = wallOwners(map);
   return walls.reduce(
     (next, wall) =>
-      [...new Set(wallOwners(next).get(wall) ?? [])].reduce(
+      [...new Set(owners.get(wall) ?? [])].reduce(
         (changed, room) =>
           updateLineSide(
             changed,
