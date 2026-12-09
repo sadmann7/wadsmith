@@ -2499,6 +2499,22 @@ export const mapEditor = definePrimitive({
         style: api.viewport.style(state),
       })),
     }),
+    shapes: slot({
+      selects: selects<MapEditorState, unknown, {}>({
+        ...readsNothing,
+        tool: whole,
+        editMode: whole,
+        snapWalls: whole,
+        dropBlocked: whole,
+        copying: whole,
+      }),
+      attrs: (state) => ({
+        "data-tool": state.tool,
+        "data-mode": state.editMode,
+        ...dropAttrs(state),
+      }),
+      live: live<MapEditorState, unknown, {}>(dropAttrs),
+    }),
     sector: slot<SectorProps>({
       props: {
         value: "string",
@@ -3305,6 +3321,7 @@ function cameraStyle(state: MapEditorState) {
 const parts = createParts(mapEditor, {
   root: "div",
   world: "div",
+  shapes: "svg",
   sector: "path",
   wall: "line",
   ghost: "path",
@@ -3325,6 +3342,7 @@ const parts = createParts(mapEditor, {
 
 export const MapEditor = parts.Root;
 export const MapWorld = parts.World;
+export const MapShapes = parts.Shapes;
 // Thousands of these render on a big map and an edit changes a few, so each
 // renders again only when its own props change.
 export const MapSector = React.memo(parts.Sector);
