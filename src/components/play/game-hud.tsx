@@ -162,7 +162,11 @@ export function GameTopBar({
         : "Solo";
   return (
     <header className="flex h-[48px] min-w-0 items-center gap-4 border-b border-border bg-card px-3 text-foreground max-[640px]:gap-2">
-      <Button className="shrink-0" onClick={onExit}>
+      <Button
+        className="shrink-0"
+        aria-keyshortcuts={fullscreen ? undefined : "Escape"}
+        onClick={onExit}
+      >
         <ArrowLeft size={14} aria-hidden="true" />
         <span>
           Exit
@@ -173,7 +177,11 @@ export function GameTopBar({
             </span>
           ) : null}
         </span>
-        {fullscreen ? null : <Kbd className="max-[640px]:hidden">Esc</Kbd>}
+        {fullscreen ? null : (
+          <Kbd aria-hidden="true" className="max-[640px]:hidden">
+            Esc
+          </Kbd>
+        )}
       </Button>
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <span className="shrink-0 font-mono text-xs text-muted-foreground max-[480px]:hidden">
@@ -262,7 +270,7 @@ export function GameTopBar({
             <button
               type="button"
               className={`${iconButtonClass} text-sm font-medium aria-pressed:text-primary`}
-              aria-label="Widescreen"
+              aria-label="16:9 widescreen"
               aria-pressed={screen.widescreen}
               title={`${screen.widescreen ? "16:9" : "4:3"}, restarts the level`}
               onClick={() =>
@@ -274,7 +282,7 @@ export function GameTopBar({
             <button
               type="button"
               className={`${iconButtonClass} text-sm font-medium aria-pressed:text-primary`}
-              aria-label="Double resolution"
+              aria-label="2× double resolution"
               aria-pressed={screen.resolution === "high"}
               title={`${size.width}×${size.height}, restarts the level`}
               onClick={() =>
@@ -625,21 +633,27 @@ export function GameHud({
               type="button"
               className={buttonClass}
               disabled={!inLevel}
+              aria-keyshortcuts="N"
               onClick={onOpenNote}
             >
               <span className="@max-xl:hidden">Leave a note</span>
               <span className="hidden @max-xl:inline">Note</span>
-              <Kbd className="@max-xl:hidden">N</Kbd>
+              <Kbd aria-hidden="true" className="@max-xl:hidden">
+                N
+              </Kbd>
             </button>
             <button
               type="button"
               className={buttonClass}
               disabled={!inLevel}
+              aria-keyshortcuts="F2"
               onClick={onEditSpot}
             >
               <span className="@max-xl:hidden">Edit this spot</span>
               <span className="hidden @max-xl:inline">Edit</span>
-              <Kbd className="@max-xl:hidden">F2</Kbd>
+              <Kbd aria-hidden="true" className="@max-xl:hidden">
+                F2
+              </Kbd>
             </button>
           </div>
           {map && status && inLevel && !automap ? (

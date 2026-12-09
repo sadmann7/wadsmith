@@ -92,7 +92,7 @@ export function MapSwitcher({
         >
           <span className="flex-none font-mono text-xs text-muted-foreground">
             {current?.slot}
-          </span>
+          </span>{" "}
           <strong className="max-w-[240px] min-w-0 truncate text-base font-semibold">
             {current?.name}
           </strong>
