@@ -3885,7 +3885,9 @@ export function EditorScreen({
         <footer className="status-bar" data-agent-hidden>
           <p className="status-hint">
             <strong>{modeNames[mapMode]}</strong>
-            {tool === "select" ? (
+            {onlineNotice ? (
+              <span className="text-warning">{onlineNotice}</span>
+            ) : tool === "select" ? (
               <GrabHint
                 grabs={grabs}
                 map={map}

@@ -158,6 +158,14 @@ it("hides the panel from the top bar and remembers it", async () => {
   expect(panel().hidden).toBe(false);
 });
 
+it("keeps an online notice in the status bar while the panel is hidden", async () => {
+  const notice = "Reconnecting to the online copy. Edits wait here until then.";
+  await render(testMap, () => null, notice);
+  await click(panelToggle());
+  expect(panel().hidden).toBe(true);
+  expect(document.querySelector(".status-hint")?.textContent).toContain(notice);
+});
+
 it("toggles the panel with Ctrl+\\ and the sidebar with Ctrl+Shift+\\", async () => {
   const drawers: NavigationDrawer[] = [];
   await render(testMap, (drawer) => {
@@ -269,6 +277,7 @@ async function pick(modeKey: string) {
 async function render(
   map: GameMap = testMap,
   navigation: (drawer: NavigationDrawer) => React.ReactNode = () => null,
+  onlineNotice: string | null = null,
 ) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -281,6 +290,7 @@ async function render(
         slot="MAP01"
         par={null}
         saveStatus="saved"
+        onlineNotice={onlineNotice}
         onSave={() => {}}
         watchExternal={() => () => {}}
         onOpenEpisodes={() => {}}
