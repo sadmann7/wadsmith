@@ -154,10 +154,10 @@ describe("the wadsmith MCP server", () => {
     expect(disk.has("kept.json")).toBe(false);
 
     const over = start(crowded(20001));
-    const kept = over.call("updateRoom", { room: "Arena", light: 96 });
-    expect(kept.failed).toBe(false);
-    expect(kept.text).toMatch(
-      /The map isn't saving\. The map has 20,001 things/,
+    const changed = over.call("updateRoom", { room: "Arena", light: 96 });
+    expect(changed.failed).toBe(true);
+    expect(changed.text).toMatch(
+      /too big to save, so nothing changed\. The map has 20,001 things/,
     );
     const save = over.call("saveMap", { path: "big.json" });
     expect(save.failed).toBe(true);

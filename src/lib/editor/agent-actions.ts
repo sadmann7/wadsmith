@@ -87,11 +87,7 @@ import {
   joinRooms,
   removeCorner,
 } from "@/lib/map/reshape";
-import {
-  addedStorageProblem,
-  storageProblem,
-  wordLimit,
-} from "@/lib/map/storage";
+import { storageProblem, unsavedEdit, wordLimit } from "@/lib/map/storage";
 import { describeSurface, paintSurface } from "@/lib/map/surfaces";
 import { countTexture, replaceTexture } from "@/lib/map/texture-tools";
 import { freedoomNames } from "@/lib/map/textures";
@@ -1925,12 +1921,8 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
       `That would break the map, so nothing changed. ${problems(left).join(" ")}`,
     );
   }
-  const added = addedStorageProblem(before, map);
-  if (added) {
-    throw new Error(
-      `That would make the map too big to save, so nothing changed. ${added}`,
-    );
-  }
+  const refusal = unsavedEdit(before, map);
+  if (refusal) throw new Error(refusal);
   return {
     map,
     fixed,
