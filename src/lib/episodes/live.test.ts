@@ -271,6 +271,25 @@ describe("live editing in the browser", () => {
     expect(ana.seen.dropped).toEqual(["changed"]);
   });
 
+  it("says at once that the network is gone, and sends edits as it returns", async () => {
+    const server = fakeServer(testMap);
+    const network = fakeNetwork();
+    const ana = server.join("Ana", testMap, { network });
+    const bo = server.join("Bo");
+    await ready(server);
+    server.deafen(ana);
+    server.hold(ana);
+    network.go(false);
+    expect(ana.connected.at(-1)).toBe(false);
+    ana.edit((map) => updateSector(map, "sector-3", { floor: 56 }));
+    await vi.advanceTimersByTimeAsync(9000);
+    network.go(true);
+    await ready(server);
+    expect(ana.connected.at(-1)).toBe(true);
+    expect(bo.map.sectors[2].floor).toBe(56);
+    expect(ana.live.idle).toBe(true);
+  });
+
   it("keeps a link to a server that doesn't answer pings", async () => {
     const server = fakeServer(testMap);
     const ana = server.join("Ana", testMap, { isPongless: true });
@@ -556,7 +575,17 @@ function fakeServer(start: GameMap) {
   };
 
   // A browser editing the map, with the map its editor shows.
-  const join = (name: string, from = start, { isPongless = false } = {}) => {
+  const join = (
+    name: string,
+    from = start,
+    {
+      isPongless = false,
+      network = null,
+    }: {
+      isPongless?: boolean;
+      network?: ReturnType<typeof fakeNetwork> | null;
+    } = {},
+  ) => {
     let local = from;
     let current: FakeSocket | null = null;
     const seenBy = {
@@ -570,12 +599,18 @@ function fakeServer(start: GameMap) {
       secret: "s",
       name,
       map: from,
+      network,
       connect: () => {
         const socket = new FakeSocket();
         socket.isPongless = isPongless;
         current = socket;
-        // Opens on the next turn, like a real socket.
+        // Opens on the next turn, like a real socket, or fails then while
+        // the browser is offline.
         queueMicrotask(() => {
+          if (network?.isOffline) {
+            socket.close(1006);
+            return;
+          }
           socket.readyState = WebSocket.OPEN;
           socket.dispatchEvent(new Event("open"));
         });
@@ -646,4 +681,16 @@ function fakeServer(start: GameMap) {
       return map;
     },
   };
+}
+
+// The browser's own word on its network, as the window gives it.
+function fakeNetwork() {
+  const network = Object.assign(new EventTarget(), {
+    isOffline: false,
+    go(isOnline: boolean) {
+      network.isOffline = !isOnline;
+      network.dispatchEvent(new Event(isOnline ? "online" : "offline"));
+    },
+  });
+  return network;
 }
