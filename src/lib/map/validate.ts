@@ -218,6 +218,7 @@ function inspectAnew(map: GameMap, context: CheckContext): Inspection {
       issues.push({
         id: `range:${id}`,
         message: "A corner is too far from the map center.",
+        detail: `${id} is at (${point.x}, ${point.y}), past ±${coordinateLimit}.`,
       });
     }
   }
