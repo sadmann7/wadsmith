@@ -98,8 +98,6 @@ const lowHealth = 25;
 const panelClass = "pointer-events-auto rounded-[3px] bg-card/90";
 const buttonClass = `${panelClass} flex items-center gap-2 border-0 px-3 py-2 text-foreground hover:bg-muted`;
 const noticeClass = "m-0 rounded-[3px] bg-void/50 px-2.5 py-1 text-xs";
-const iconButtonClass =
-  "flex size-[30px] items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-muted-foreground hover:bg-muted hover:text-foreground";
 
 export function formatTime(tics: number) {
   const seconds = Math.floor(tics / ticsPerSecond);
@@ -323,6 +321,9 @@ interface TopBarButtonProps {
   onClick: React.MouseEventHandler<HTMLButtonElement>;
   children: React.ReactNode;
 }
+
+const iconButtonClass =
+  "flex size-[30px] items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-muted-foreground hover:bg-muted hover:text-foreground";
 
 function TopBarButton({
   label,
