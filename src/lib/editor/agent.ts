@@ -27,13 +27,38 @@ const bridge = createAgent({
 
 // A step's args that aren't a list fail in the bridge with a message about
 // spreading, so they get a plain answer here.
+let activeDirectActs = 0;
+
+const webmcpAgent: typeof bridge = {
+  ...bridge,
+  act: (input, options) => runAct(input, options, false),
+};
+
 export const agent: typeof bridge = {
   ...bridge,
-  act: (input, options) => {
-    const step = (input?.steps ?? []).findIndex(
-      (item) => item?.args != null && !Array.isArray(item.args),
-    );
-    if (step < 0) return withDialogError(input, bridge.act(input, options));
+  act: (input, options) => runAct(input, options, true),
+};
+
+// Runs a map action for the person at the keyboard.
+export function actForPerson(action: string, args: unknown[]) {
+  pageCalls.add(args);
+  return webmcpAgent.act({ steps: [{ ref: "Map", action, args }] });
+}
+
+// A hot reload runs this again, and the old tools hold the old session.
+(window as { unregisterMapTools?: () => void }).unregisterMapTools?.();
+const unregister = registerMapTools(webmcpAgent);
+Object.assign(window, { agent, unregisterMapTools: unregister });
+
+function runAct(
+  input: Parameters<typeof bridge.act>[0],
+  options: Parameters<typeof bridge.act>[1],
+  isDirect: boolean,
+) {
+  const step = (input?.steps ?? []).findIndex(
+    (item) => item?.args != null && !Array.isArray(item.args),
+  );
+  if (step >= 0) {
     const { action, args } = input.steps[step];
     return Promise.resolve({
       ok: false,
@@ -45,19 +70,15 @@ export const agent: typeof bridge = {
       appeared: [],
       values: {},
     });
-  },
-};
-
-// Runs a map action for the person at the keyboard.
-export function actForPerson(action: string, args: unknown[]) {
-  pageCalls.add(args);
-  return agent.act({ steps: [{ ref: "Map", action, args }] });
+  }
+  const acting = withDialogError(input, bridge.act(input, options));
+  if (!isDirect) return acting;
+  activeDirectActs += 1;
+  return acting.finally(() => {
+    activeDirectActs -= 1;
+    if (activeDirectActs === 0) agentSession.finishCall();
+  });
 }
-
-// A hot reload runs this again, and the old tools hold the old session.
-(window as { unregisterMapTools?: () => void }).unregisterMapTools?.();
-const unregister = registerMapTools(agent);
-Object.assign(window, { agent, unregisterMapTools: unregister });
 
 // The bridge's own answer while a dialog is open says the map takes nothing,
 // which leaves an agent stuck, so it names the dialog instead.

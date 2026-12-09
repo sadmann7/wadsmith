@@ -149,9 +149,12 @@ export function createAgentSession({
         Boolean(step.confirm) ||
         (getIsAgentAskFirst(step.action, step.args) && !askFirstAllowed);
       if (!ask) {
-        pending = getIsAgentRead(step.action)
-          ? null
-          : { action: step.action, args: step.args, at: now() };
+        if (getIsAgentRead(step.action)) {
+          pending = null;
+          if (state.status === "working") settleLater();
+          return true;
+        }
+        pending = { action: step.action, args: step.args, at: now() };
         set({ status: "working" });
         settleLater();
         return true;
@@ -223,8 +226,16 @@ export function createAgentSession({
       return true;
     },
     stop,
+    // Clears the working indicator once a direct window.agent.act() resolves,
+    // keeping the recorded request trail available for Undo all and dismissal.
+    finishCall() {
+      pending = null;
+      clearTimeout(busyTimer);
+      if (state.status === "working") set({ status: "idle" });
+    },
     // Whether a call came in just now, so more of the same request may follow.
-    getIsCalling: () => now() - lastAt < callGapMs,
+    getIsCalling: () =>
+      state.status === "working" && now() - lastAt < callGapMs,
     // Empties the trail after Undo all took it back, keeping the request.
     clearTrail() {
       setRequest({ steps: [], todo: [], at: null });

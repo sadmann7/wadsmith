@@ -67,8 +67,20 @@ describe("an agent session", () => {
     const session = createAgentSession();
     expect(session.record("placeThing", [], summary)).toBe(false);
     void session.allow(step("describeMap"));
+    expect(session.getSnapshot().status).toBe("idle");
     expect(session.currentRequest()).toBeNull();
     expect(session.record("describeMap", [], summary)).toBe(false);
+  });
+
+  it("clears the working indicator when a direct act call finishes", () => {
+    const session = createAgentSession({ busyMs: 15_000, requestGapMs: 60_000 });
+    expect(session.allow(step("updateRoom", ["a"]))).toBe(true);
+    expect(session.record("updateRoom", [], summary, 1)).toBe(true);
+    expect(session.getSnapshot().status).toBe("working");
+    session.finishCall();
+    expect(session.getSnapshot().status).toBe("idle");
+    expect(session.getSnapshot().request?.steps).toHaveLength(1);
+    expect(session.getIsCalling()).toBe(false);
   });
 
   it("asks before taking something away", async () => {
