@@ -151,6 +151,7 @@ import {
   setLinesTarget,
   setLineTarget,
   setRoomDoor,
+  setRoomLift,
   setRoomWalls,
   shiftRooms,
   switchKeyPrefix,
@@ -786,7 +787,7 @@ export function EditorScreen({
   const selectedSwitch = map.switches.find((item) =>
     selection.includes(`${switchKeyPrefix}${item.id}`),
   );
-  const doors = map.sectors.filter((item) => item.door);
+  const doors = map.sectors.filter((item) => item.door || item.lift);
 
   const showMap = (next: GameMap) => {
     clearRefusal();
@@ -2324,7 +2325,7 @@ export function EditorScreen({
     room: sector
       ? {
           name: sector.name,
-          meta: `${sector.door ? "Door" : "Sector"} · ${sectorLoops(sector).flatMap(loopEdges).length} walls`,
+          meta: `${sector.door ? "Door" : sector.lift ? "Lift" : "Sector"} · ${sectorLoops(sector).flatMap(loopEdges).length} walls`,
         }
       : undefined,
   });
@@ -3849,9 +3850,15 @@ export function EditorScreen({
                                   patch.door.texture,
                                 )
                               : setRoomDoor(map, sector.id, patch.door)
-                            : patch.wallTexture
-                              ? setRoomWalls(map, sector.id, patch.wallTexture)
-                              : updateSector(map, sector.id, patch),
+                            : "lift" in patch
+                              ? setRoomLift(map, sector.id, patch.lift)
+                              : patch.wallTexture
+                                ? setRoomWalls(
+                                    map,
+                                    sector.id,
+                                    patch.wallTexture,
+                                  )
+                                : updateSector(map, sector.id, patch),
                           `sector:${sector.id}`,
                         )
                       }

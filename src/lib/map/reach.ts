@@ -371,7 +371,9 @@ function getIsPlayerTeleport(kind: LineActionKind) {
 // Stairs build on from the tagged room through rooms with the same floor, and
 // a donut moves the ring around the tagged room, so both reach past the tag.
 function movingRooms(map: GameMap) {
-  const moving = new Set<Sector>();
+  const moving = new Set<Sector>(
+    map.sectors.filter((sector) => Boolean(sector.lift)),
+  );
   const tagged = (tag: number) =>
     map.sectors.filter((sector) => sector.tag === tag);
   const around = new Map<Sector, Sector[]>();

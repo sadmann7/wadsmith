@@ -5,6 +5,8 @@ import type {
   DoorSettings,
   GameMap,
   KeyColor,
+  LiftSettings,
+  LiftTrigger,
   LineActionKind,
   LineSettings,
   LineSide,
@@ -83,8 +85,10 @@ import {
 import { atLeast } from "@/lib/map/complevel";
 import {
   defaultDoor,
+  defaultLift,
   freeTag,
   gridSize,
+  liftLowestNeighbor,
   type RoomNumber,
 } from "@/lib/map/edit";
 import { containerOf } from "@/lib/map/geometry";
@@ -162,7 +166,7 @@ export function SectorInspector({
   assets,
   onChange,
 }: SectorInspectorProps) {
-  const { door } = sector;
+  const { door, lift } = sector;
   const level = map.complevel ?? "vanilla";
   const special = sectorSpecialOf(sector);
   const boom = atLeast(level, "boom") || special > vanillaSectorTypes;
@@ -288,6 +292,23 @@ export function SectorInspector({
             assets={assets}
             light={sector.light}
             onChange={(next) => onChange({ door: next })}
+          />
+        ) : null}
+      </InspectorSection>
+      <InspectorSection title="Lift">
+        <ToggleField
+          label="Works as a lift"
+          checked={Boolean(lift)}
+          onChange={(checked) =>
+            onChange({ lift: checked ? defaultLift : undefined })
+          }
+        />
+        {lift ? (
+          <LiftFields
+            map={map}
+            sector={sector}
+            lift={lift}
+            onChange={onChange}
           />
         ) : null}
       </InspectorSection>
@@ -575,6 +596,14 @@ export function LineInspector({
       : [];
   });
   const opensDoor = back?.door?.opensBy === "use";
+  const lowersLift =
+    !detail &&
+    !front.door &&
+    !back?.door &&
+    (back?.lift?.trigger === "use" ||
+      (front.lift?.trigger === "use" && settings.front === front.id) ||
+      back?.lift?.trigger === "walk" ||
+      front.lift?.trigger === "walk");
   const roomWall = fields.find(
     ({ info, texture }) =>
       info.paints === "wall" &&
@@ -709,7 +738,10 @@ export function LineInspector({
       <InspectorSection title="Action">
         {line.wiredSwitch ? (
           <p className="text-muted-foreground">
-            The switch on this line opens its door.
+            The switch on this line{" "}
+            {map.sectors.find((item) => item.id === line.mapSwitch?.door)?.lift
+              ? "lowers its lift."
+              : "opens its door."}
           </p>
         ) : (
           <>
@@ -733,7 +765,11 @@ export function LineInspector({
                   : []),
                 {
                   value: "none",
-                  label: opensDoor ? "From door settings" : "Nothing",
+                  label: opensDoor
+                    ? "From door settings"
+                    : lowersLift
+                      ? "From lift settings"
+                      : "Nothing",
                 },
               ]}
               groups={[
@@ -1883,6 +1919,80 @@ function DoorFields({
         whole
         onChange={(texture) => onChange({ ...door, texture })}
       />
+    </>
+  );
+}
+
+const liftTriggers: Choice[] = [
+  { value: "use", label: "Use" },
+  { value: "walk", label: "Walk over" },
+  { value: "switch", label: "Switch" },
+];
+const liftRepeats: Choice[] = [
+  { value: "repeat", label: "Every time" },
+  { value: "once", label: "Once" },
+];
+
+interface LiftFieldsProps {
+  map: GameMap;
+  sector: Sector;
+  lift: LiftSettings;
+  onChange: (patch: Partial<Sector>) => void;
+}
+
+function LiftFields({ map, sector, lift, onChange }: LiftFieldsProps) {
+  const lowest = liftLowestNeighbor(map, sector);
+  const low = lift.low ?? lowest ?? sector.floor;
+  return (
+    <>
+      <ChoiceField
+        label="Triggered by"
+        value={lift.trigger}
+        items={liftTriggers}
+        onChange={(value) =>
+          onChange({ lift: { ...lift, trigger: value as LiftTrigger } })
+        }
+      />
+      <ChoiceField
+        label="Works"
+        value={lift.repeat ? "repeat" : "once"}
+        items={liftRepeats}
+        onChange={(value) =>
+          onChange({ lift: { ...lift, repeat: value === "repeat" } })
+        }
+      />
+      <ToggleField
+        label="Moves fast"
+        checked={Boolean(lift.fast)}
+        onChange={(fast) =>
+          onChange({ lift: { ...lift, fast: fast || undefined } })
+        }
+      />
+      <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+        <NumberSetting
+          label="Low"
+          value={low}
+          step={8}
+          min={-1024}
+          max={1024}
+          onChange={(next) =>
+            onChange({
+              lift: {
+                ...lift,
+                low: lowest !== null && next === lowest ? undefined : next,
+              },
+            })
+          }
+        />
+        <NumberSetting
+          label="High"
+          value={sector.floor}
+          step={8}
+          min={-1024}
+          max={1024}
+          onChange={(floor) => onChange({ floor })}
+        />
+      </div>
     </>
   );
 }

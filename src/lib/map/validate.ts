@@ -214,7 +214,7 @@ function inspectAnew(map: GameMap, context: CheckContext): Inspection {
     validateNeighbors(map, issues);
     validateDoors(map, issues, warnings, lineActions(), openedTags());
     validateLines(map, issues, warnings, lineActions());
-    validateLifts(map, warnings, lineActions());
+    validateLifts(map, issues, warnings, lineActions());
     layers.rooms = issues.map((issue) => issue.id);
   }
   validateLevels(map, issues, warnings, issues.length === 0);
@@ -889,10 +889,16 @@ function validateDoors(
     }
     if (!item.door) {
       if (!map.lines?.[wallKey(item.from, item.to)]?.action) {
-        add("switch-unwired", "connect it to a door or give it an action.");
+        add(
+          "switch-unwired",
+          "connect it to a door, lift, or give it an action.",
+        );
       }
-    } else if (!map.sectors.find((sector) => sector.id === item.door)?.door) {
-      add("switch-target", "the room it opens is not a door.");
+    } else {
+      const target = map.sectors.find((sector) => sector.id === item.door);
+      if (!target?.door && !target?.lift) {
+        add("switch-target", "the room it opens is not a door or lift.");
+      }
     }
   }
 }
@@ -1215,7 +1221,7 @@ interface LiftTrigger {
   tag: number;
   front: Sector;
   back: Sector | null;
-  settings: GameMap["lines"] extends Record<string, infer T> | undefined
+  settings?: GameMap["lines"] extends Record<string, infer T> | undefined
     ? T
     : never;
 }
@@ -1224,12 +1230,14 @@ const maxStep = 24;
 
 function validateLifts(
   map: GameMap,
+  issues: MapIssue[],
   warnings: MapIssue[],
   actions: LineActions,
 ) {
   const owners = wallOwners(map);
   const triggers = collectLiftTriggers(map, actions, owners);
-  if (triggers.length === 0) return;
+  const hasLiftRooms = map.sectors.some((sector) => sector.lift);
+  if (triggers.length === 0 && !hasLiftRooms) return;
 
   const byTag = new Map<number, LiftTrigger[]>();
   const direct = new Map<Sector, LiftTrigger[]>();
@@ -1246,6 +1254,7 @@ function validateLifts(
   }
 
   const adjacent = buildAdjacency(owners);
+  const roomTriggers = collectLiftRoomTriggers(map, adjacent);
   const teleports = collectTeleports(map, owners);
   const tagged = new Map<number, Sector[]>();
   for (const sector of map.sectors) {
@@ -1268,28 +1277,62 @@ function validateLifts(
     const sectorTriggers = [
       ...(sector.tag ? (byTag.get(sector.tag) ?? []) : []),
       ...(direct.get(sector) ?? []),
+      ...(roomTriggers.get(sector) ?? []),
     ];
-    if (sectorTriggers.length === 0) continue;
+    const add = (kind: string, message: string, list: MapIssue[] = warnings) =>
+      list.push({
+        id: `${kind}:${sector.id}`,
+        message: `${sector.name}: ${message}`,
+        target: sector.id,
+      });
+
+    if (sector.lift?.trigger === "switch" && sectorTriggers.length === 0) {
+      add("lift-unwired", "connect a switch to lower this lift.", issues);
+    }
+
+    if (sectorTriggers.length === 0 && !sector.lift) continue;
 
     const allNeighbors = [
       ...new Set((adjacent.get(sector) ?? []).map(({ other }) => other)),
     ];
+    const lowestNeighbor =
+      allNeighbors.length > 0
+        ? Math.min(...allNeighbors.map((other) => other.floor))
+        : null;
+    if (
+      sector.lift?.low !== undefined &&
+      lowestNeighbor !== null &&
+      sector.lift.low > lowestNeighbor
+    ) {
+      add(
+        "lift-low",
+        `lowers to the lowest room beside it (${lowestNeighbor}), not ${sector.lift.low}. Lower Low or raise the rooms beside it.`,
+      );
+    }
+
     const links = (adjacent.get(sector) ?? []).filter(
       ({ wall }) => !getBlocksPlayer(map, map.lines?.[wall]),
     );
     const neighborSectors = [...new Set(links.map(({ other }) => other))];
     if (neighborSectors.length === 0) continue;
 
-    const perpetual = sectorTriggers.every((item) => item.perpetual);
+    const perpetual =
+      sectorTriggers.length > 0 &&
+      sectorTriggers.every((item) => item.perpetual);
     const { low, high } = liftRange(sector, allNeighbors, sectorTriggers);
-    if (high <= low) continue;
+    if (high <= low) {
+      if (sector.lift) {
+        add(
+          "lift-flat",
+          "its High height must be above its Low height for the lift to move.",
+        );
+      }
+      continue;
+    }
 
-    const add = (kind: string, message: string) =>
-      warnings.push({
-        id: `${kind}:${sector.id}`,
-        message: `${sector.name}: ${message}`,
-        target: sector.id,
-      });
+    if (sectorTriggers.length === 0 && sector.lift?.trigger !== "walk") {
+      continue;
+    }
 
     if (sector.ceiling - high < playerHeight) {
       add(
@@ -1370,6 +1413,29 @@ function validateLifts(
     const lowerNeighbors = neighborSectors.filter(
       (other) => other.floor < high,
     );
+    const steepLowers = lowerNeighbors.filter(
+      (other) => other.floor < high - maxStep,
+    );
+    if (
+      sector.lift?.trigger === "walk" &&
+      steepLowers.length > 0 &&
+      !getHasLowerLiftTrigger(
+        map,
+        sector,
+        steepLowers,
+        sectorTriggers,
+        adjacent,
+        teleports,
+        tagged,
+        canStep,
+      )
+    ) {
+      add(
+        "lift-walk",
+        "players below can't walk onto it to call it. Use Use or a switch.",
+      );
+    }
+    if (sectorTriggers.length === 0) continue;
     const canDropBack = lowerNeighbors.some((other) => topReached.has(other));
     const hasTopTrigger =
       perpetual || getHasTopTrigger(map, sectorTriggers, topReached, canStep);
@@ -1502,7 +1568,139 @@ function liftRange(
       low = Math.min(low, ...neighbors.map((other) => other.ceiling));
     }
   }
+  if (sector.lift) {
+    low = Math.min(low, ...neighbors.map((other) => other.floor));
+    if (sector.lift.low !== undefined) {
+      low = Math.min(low, sector.lift.low);
+    }
+  }
   return { low, high };
+}
+
+function collectLiftRoomTriggers(
+  map: GameMap,
+  adjacent: Map<Sector, { wall: string; other: Sector }[]>,
+) {
+  const bySector = new Map<Sector, LiftTrigger[]>();
+  const sectorsById = new Map(map.sectors.map((sector) => [sector.id, sector]));
+  for (const sector of map.sectors) {
+    const { lift } = sector;
+    if (!lift || sector.door) continue;
+    const found: LiftTrigger[] = [];
+    if (lift.trigger === "use" || lift.trigger === "walk") {
+      for (const { wall, other } of adjacent.get(sector) ?? []) {
+        if (other.door) continue;
+        const settings = map.lines?.[wall];
+        if (settings?.shut || settings?.action || settings?.raw?.special) {
+          continue;
+        }
+        if (lift.trigger === "use") {
+          if (other.lift?.trigger === "use" && settings?.front !== sector.id) {
+            continue;
+          }
+          const front = settings?.front === sector.id ? sector : other;
+          const back = front === sector ? other : sector;
+          found.push({
+            wall,
+            trigger: "switch",
+            repeat: lift.repeat,
+            perpetual: false,
+            targetMode: "lowest-floor",
+            tag: 0,
+            front,
+            back,
+            settings,
+          });
+        } else if (
+          !getBlocksPlayer(map, settings) &&
+          other.floor >= sector.floor - maxStep
+        ) {
+          found.push({
+            wall,
+            trigger: "walk",
+            repeat: lift.repeat,
+            perpetual: false,
+            targetMode: "lowest-floor",
+            tag: 0,
+            front: other,
+            back: sector,
+            settings,
+          });
+        }
+      }
+    }
+    for (const item of map.switches) {
+      if (item.door !== sector.id) continue;
+      const front = sectorsById.get(item.sector);
+      if (!front) continue;
+      const wall = wallKey(item.from, item.to);
+      found.push({
+        wall,
+        trigger: "switch",
+        repeat: lift.repeat,
+        perpetual: false,
+        targetMode: "lowest-floor",
+        tag: 0,
+        front,
+        back: null,
+        settings: map.lines?.[wall],
+      });
+    }
+    if (found.length > 0) bySector.set(sector, found);
+  }
+  return bySector;
+}
+
+function getHasLowerLiftTrigger(
+  map: GameMap,
+  lift: Sector,
+  steepLowers: Sector[],
+  triggers: LiftTrigger[],
+  adjacent: Map<Sector, { wall: string; other: Sector }[]>,
+  teleports: Map<Sector, number[]>,
+  tagged: Map<number, Sector[]>,
+  canStep: (from: Sector, to: Sector, wall: string) => boolean,
+) {
+  const reached = new Set<Sector>(steepLowers);
+  const queue = [...steepLowers];
+  for (const current of queue) {
+    for (const { wall, other } of adjacent.get(current) ?? []) {
+      if (
+        other !== lift &&
+        !reached.has(other) &&
+        canStep(current, other, wall)
+      ) {
+        reached.add(other);
+        queue.push(other);
+      }
+    }
+    for (const tag of teleports.get(current) ?? []) {
+      for (const dest of tagged.get(tag) ?? []) {
+        if (dest !== lift && !reached.has(dest)) {
+          reached.add(dest);
+          queue.push(dest);
+        }
+      }
+    }
+  }
+  return triggers.some((item) => {
+    if (item.trigger === "switch" || item.trigger === "door") {
+      return reached.has(item.front);
+    }
+    if (item.trigger === "walk") {
+      if (!item.back || getBlocksPlayer(map, item.settings)) return false;
+      if (item.front === item.back) return reached.has(item.front);
+      return (
+        reached.has(item.front) &&
+        reached.has(item.back) &&
+        (canStep(item.front, item.back, item.wall) ||
+          canStep(item.back, item.front, item.wall))
+      );
+    }
+    return (
+      reached.has(item.front) || (item.back !== null && reached.has(item.back))
+    );
+  });
 }
 
 function buildAdjacency(owners: Map<string, Sector[]>) {
@@ -1543,6 +1741,9 @@ function movingSectors(
   for (const line of Object.values(map.lines ?? {})) {
     if (line.action || !line.raw?.special || line.raw.tag <= 0) continue;
     for (const sector of tagged.get(line.raw.tag) ?? []) moving.add(sector);
+  }
+  for (const sector of map.sectors) {
+    if (sector.lift) moving.add(sector);
   }
   return moving;
 }
