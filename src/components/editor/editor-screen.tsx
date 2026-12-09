@@ -797,8 +797,8 @@ export function EditorScreen({
       setRefusal({
         notice: refused,
         status: storageProblem(mapRef.current)
-          ? "Nothing changed: the map is too big to save. Remove some first."
-          : "Nothing changed: that would make the map too big to save.",
+          ? "Too big to save. Remove some first."
+          : "Too big to save, so nothing changed.",
         at: performance.now(),
       });
       return false;
