@@ -48,12 +48,25 @@ export function storageProblem(map: GameMap) {
   return over ? tooMany(over[0], over[1]) : null;
 }
 
-export function addedStorageProblem(before: GameMap, after: GameMap) {
+// Why an edit can't land, or null when it can. Past what a map can keep, an
+// edit has to remove some before anything else, or it would be lost on reload.
+export function unsavedEdit(before: GameMap, after: GameMap) {
+  if (before === after) return null;
   const was = new Map(itemCounts(before));
-  const over = itemCounts(after).find(
+  const now = itemCounts(after);
+  const grown = now.find(
     ([items, count]) => count > maxItems && count > (was.get(items) ?? 0),
   );
-  return over ? tooMany(over[0], over[1], "would have") : null;
+  if (grown) {
+    return `That would make the map too big to save, so nothing changed. ${tooMany(grown[0], grown[1], "would have")}`;
+  }
+  const left = new Map(now);
+  const isRemoving = [...was].some(
+    ([items, count]) => count > maxItems && (left.get(items) ?? 0) < count,
+  );
+  const stuck = now.find(([, count]) => count > maxItems);
+  if (!stuck || isRemoving) return null;
+  return `The map is too big to save, so nothing changed. ${tooMany(stuck[0], stuck[1])} Remove some first.`;
 }
 
 export function parseMap(value: unknown): GameMap {

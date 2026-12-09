@@ -207,6 +207,7 @@ import {
   parseMapFile,
   serializeMap,
   storageProblem,
+  unsavedEdit,
 } from "@/lib/map/storage";
 import {
   describeSurface,
@@ -535,6 +536,17 @@ export function EditorScreen({
   } | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [notice, setNotice] = React.useState("");
+  const [refusal, setRefusal] = React.useState<{
+    status: string;
+    at: number;
+  } | null>(null);
+  const refusedNotice = React.useRef("");
+  const clearRefusal = React.useCallback(() => {
+    const refused = refusedNotice.current;
+    refusedNotice.current = "";
+    setRefusal(null);
+    if (refused) setNotice((current) => (current === refused ? "" : current));
+  }, []);
   // A dialog opened from a room's menu keeps what the menu worked on, which
   // the selection alone may not say once the menu has closed.
   const [transforming, setTransforming] = React.useState<string[] | null>(null);
@@ -774,6 +786,7 @@ export function EditorScreen({
   const doors = map.sectors.filter((item) => item.door);
 
   const showMap = (next: GameMap) => {
+    clearRefusal();
     mapRef.current = next;
     setMap(next);
     onSave(next);
@@ -781,10 +794,23 @@ export function EditorScreen({
   };
 
   const commit = (next: GameMap, group?: string) => {
+    const refused = unsavedEdit(mapRef.current, next);
+    if (refused) {
+      refusedNotice.current = refused;
+      setNotice(refused);
+      setRefusal({
+        status: storageProblem(mapRef.current)
+          ? "Too big to save. Remove some first."
+          : "Too big to save, so nothing changed.",
+        at: performance.now(),
+      });
+      return false;
+    }
     // The person's own edit ends what a browser agent was doing.
     agentSession.endRequest();
     history.record(mapRef.current, next, { group });
     showMap(next);
+    return true;
   };
 
   const restore = (next: GameMap | undefined) => {
@@ -875,8 +901,7 @@ export function EditorScreen({
       return;
     }
     setNotice("");
-    commit(pasted.map);
-    selectPasted(pasted.keys);
+    if (commit(pasted.map)) selectPasted(pasted.keys);
   };
 
   // Under the pointer when it is over the map, and in the middle of the view
@@ -918,10 +943,7 @@ export function EditorScreen({
       return;
     }
     const copies = duplicateThings(map, selectedThingIds);
-    if (copies.ids.length === 0) return;
-    agentSession.endRequest();
-    history.record(map, copies.map);
-    showMap(copies.map);
+    if (copies.ids.length === 0 || !commit(copies.map)) return;
     selectPasted(copies.ids.map((id) => `${thingKeyPrefix}${id}`));
   };
 
@@ -959,7 +981,7 @@ export function EditorScreen({
         .filter(Boolean)
         .join(" "),
     );
-    commit(next);
+    if (!commit(next)) return;
     // Corners that met others on the way are gone, and so are the walls and
     // rooms they ended.
     setSelection(
@@ -1138,8 +1160,7 @@ export function EditorScreen({
       return false;
     }
     setNotice("");
-    commit(next);
-    return true;
+    return commit(next);
   };
 
   const flipSelection = (walls: string[], sides: boolean) => {
@@ -1177,7 +1198,7 @@ export function EditorScreen({
       return;
     }
     setNotice("");
-    commit(joined.map);
+    if (!commit(joined.map)) return;
     setSurface(null);
     setSelection([]);
     setActiveSector(joined.id);
@@ -1985,13 +2006,14 @@ export function EditorScreen({
       watchExternal((next) => {
         // The steps were taken on a map that is gone now.
         history.clear();
+        clearRefusal();
         mapRef.current = next;
         setMap(next);
         setSelection([]);
         setSurface(null);
         syncUndoable();
       }),
-    [history, syncUndoable, watchExternal],
+    [clearRefusal, history, syncUndoable, watchExternal],
   );
 
   // Someone else's edit, or a new name, lands on the map as it stands,
@@ -1999,6 +2021,7 @@ export function EditorScreen({
   const showPatch = (patch: MapPatch) => {
     const next = applyPatch(mapRef.current, patch);
     camera.keep(next);
+    clearRefusal();
     mapRef.current = next;
     setMap(next);
     onSave(next, { remote: true });
@@ -3678,7 +3701,7 @@ export function EditorScreen({
                                 null,
                                 grid,
                               );
-                              commit(added.map);
+                              if (!commit(added.map)) return;
                               setSurface(null);
                               setSelection([`${switchKeyPrefix}${added.id}`]);
                             }
@@ -3885,7 +3908,11 @@ export function EditorScreen({
         <footer className="status-bar" data-agent-hidden>
           <p className="status-hint">
             <strong>{modeNames[mapMode]}</strong>
-            {onlineNotice ? (
+            {refusal ? (
+              <span key={refusal.at} role="alert" className="text-destructive">
+                {refusal.status}
+              </span>
+            ) : onlineNotice ? (
               <span className="text-warning">{onlineNotice}</span>
             ) : tool === "select" ? (
               <GrabHint
@@ -4044,8 +4071,7 @@ export function EditorScreen({
           if (open && target) selectTarget(target);
         }}
         onCommit={(next, selected) => {
-          commit(next);
-          if (selected) applyMenuSelection(selected);
+          if (commit(next) && selected) applyMenuSelection(selected);
         }}
         onSelect={applyMenuSelection}
         onMoveCamera={(point) => camera.moveTo(map, point)}
@@ -4080,8 +4106,7 @@ export function EditorScreen({
               to,
               replacing.kind,
             );
-            if (replaced.count === 0) return;
-            commit(replaced.map);
+            if (replaced.count === 0 || !commit(replaced.map)) return;
             setNotice(
               `Replaced ${replacing.from} with ${to} in ${replaced.count} ${replaced.count === 1 ? "place" : "places"}.`,
             );

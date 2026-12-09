@@ -987,12 +987,10 @@ describe("agent actions", () => {
     expect(() => runAgentAction(over, "addNote", [120, 170, "Extra"])).toThrow(
       "20,002 notes",
     );
-    const light = runAgentAction(over, "updateRoom", [
-      { room: "Arena", light: 96 },
-    ]);
-    expect(light.map.sectors[2].light).toBe(96);
-    expect(light.todo[0]).toBe(
-      "The map isn't saving. The map has 20,001 notes, more than the 20,000 Wadsmith can keep. Remove some so it saves again.",
+    expect(() =>
+      runAgentAction(over, "updateRoom", [{ room: "Arena", light: 96 }]),
+    ).toThrow(
+      "The map is too big to save, so nothing changed. The map has 20,001 notes, more than the 20,000 Wadsmith can keep. Remove some first.",
     );
     expect(
       runAgentAction(full, "updateRoom", [{ room: "Arena", light: 96 }]).todo,

@@ -15,13 +15,13 @@ import {
 } from "./edit";
 import { blankMap } from "./starter-map";
 import {
-  addedStorageProblem,
   loadSavedMap,
   parseMap,
   parseMapFile,
   saveMap,
   serializeMap,
   storageProblem,
+  unsavedEdit,
 } from "./storage";
 import { testMap } from "./test-map";
 import { validateMap } from "./validate";
@@ -245,16 +245,30 @@ describe("map files", () => {
     expect(() => parseMap(map)).toThrow(problem);
   });
 
-  it("names an edit that adds to a count past what it can keep", () => {
+  it("refuses an edit that would leave the map past what it can keep", () => {
     const full = crowded(20000);
     const over = crowded(20001);
-    expect(addedStorageProblem(full, full)).toBeNull();
-    expect(addedStorageProblem(full, over)).toBe(
-      "The map would have 20,001 things, more than the 20,000 Wadsmith can keep.",
+    const renamed = { ...over, name: "Renamed" };
+    expect(unsavedEdit(full, { ...full, name: "Renamed" })).toBeNull();
+    expect(unsavedEdit(full, over)).toBe(
+      "That would make the map too big to save, so nothing changed. The map would have 20,001 things, more than the 20,000 Wadsmith can keep.",
     );
-    expect(addedStorageProblem(over, over)).toBeNull();
-    expect(addedStorageProblem(over, full)).toBeNull();
-    expect(addedStorageProblem(over, crowded(20002))).toMatch("20,002 things");
+    expect(unsavedEdit(over, over)).toBeNull();
+    expect(unsavedEdit(over, renamed)).toBe(
+      "The map is too big to save, so nothing changed. The map has 20,001 things, more than the 20,000 Wadsmith can keep. Remove some first.",
+    );
+    expect(unsavedEdit(over, full)).toBeNull();
+    expect(unsavedEdit(crowded(20002), over)).toBeNull();
+    expect(unsavedEdit(over, crowded(20002))).toMatch("20,002 things");
+    const vertices = Object.fromEntries(
+      Array.from({ length: 20001 }, (_, index) => [
+        `v${index}`,
+        { x: index, y: 0 },
+      ]),
+    );
+    expect(
+      unsavedEdit({ ...over, vertices }, { ...full, vertices }),
+    ).toBeNull();
   });
 
   it("lists a map too big to keep in the map check", () => {
