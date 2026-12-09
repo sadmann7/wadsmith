@@ -267,28 +267,6 @@ function button(name: string) {
   );
 }
 
-function network(gameTic: number, lagging = 0): NetworkState {
-  return {
-    connected: true,
-    waitingPlayers: 2,
-    playersInGame: 2,
-    gameTic,
-    consolePlayer: 0,
-    scores: [1, 2].map((peer, slot) => ({
-      slot,
-      peer,
-      frags: 0,
-      deaths: 0,
-      kills: 0,
-      items: 0,
-      secrets: 0,
-      x: 0,
-      y: 0,
-    })),
-    lagging,
-  };
-}
-
 function coopSession(role: CoopSession["role"]): CoopSession {
   return {
     role,
@@ -346,4 +324,26 @@ function waitingText() {
   return [...document.querySelectorAll("[role=status]")]
     .map((element) => element.textContent)
     .filter((text) => text?.startsWith("Waiting for"));
+}
+
+function network(gameTic: number, lagging = 0): NetworkState {
+  return {
+    connected: true,
+    waitingPlayers: 2,
+    playersInGame: 2,
+    gameTic,
+    consolePlayer: 0,
+    scores: [1, 2].map((peer, slot) => ({
+      slot,
+      peer,
+      frags: 0,
+      deaths: 0,
+      kills: 0,
+      items: 0,
+      secrets: 0,
+      x: 0,
+      y: 0,
+    })),
+    lagging,
+  };
 }

@@ -345,9 +345,8 @@ function GameSession({
   const mouseFire = React.useRef(new MouseFire());
   const soundRef = React.useRef(sound);
   const noteTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-  const leftNoticeTimer = React.useRef<ReturnType<typeof setTimeout>>(
-    undefined,
-  );
+  const leftNoticeTimer =
+    React.useRef<ReturnType<typeof setTimeout>>(undefined);
   const leaveGame = React.useEffectEvent(onExit);
   const reportRun = React.useEffectEvent((run: PlaytestRun) => onRun?.(run));
   const recorderRef = React.useRef<RunRecorder | null>(null);

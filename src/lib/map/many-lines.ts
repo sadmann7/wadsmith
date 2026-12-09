@@ -19,11 +19,7 @@ import {
   triggersFor,
   usedFromFront,
 } from "./lines";
-import {
-  describeSurface,
-  parseSurface,
-  surfaceKey,
-} from "./surfaces";
+import { describeSurface, parseSurface, surfaceKey } from "./surfaces";
 
 const skyFlat = "F_SKY1";
 
