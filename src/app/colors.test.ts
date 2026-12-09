@@ -76,6 +76,12 @@ describe("color tokens", () => {
     expect(declared(scope)).toEqual(declared(theme));
   });
 
+  it("sets the text color where the page stays dark", () => {
+    const start = css.indexOf(".game-stage,\n.scene {");
+    const scope = css.slice(start, css.indexOf("\n}", start));
+    expect(scope).toMatch(/^\s*color: var\(--color-foreground\);$/m);
+  });
+
   it("uses only defined color variables", () => {
     const used = [...sources.map(({ text }) => text), css].flatMap((text) => [
       ...text.matchAll(/var\(--color-([\w-]+)/g),
