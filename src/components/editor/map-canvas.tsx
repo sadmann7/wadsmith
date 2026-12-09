@@ -358,13 +358,18 @@ export const MapCanvas = React.memo(function MapCanvas({
   const ports = (
     <>
       {map.sectors
-        .filter((sector) => sector.door)
+        .filter(
+          (sector) =>
+            sector.door ||
+            (sector.lift &&
+              (sector.lift.trigger === "switch" || map.switches.length > 0)),
+        )
         .map((sector) => (
           <MapPort
             key={sector.id}
             value={`${doorKeyPrefix}${sector.id}`}
             className="map-port map-door"
-            aria-label={`Door: ${sector.name}`}
+            aria-label={`${sector.lift ? "Lift" : "Door"}: ${sector.name}`}
             title={sector.name}
           />
         ))}

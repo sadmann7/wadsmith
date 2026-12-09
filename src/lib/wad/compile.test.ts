@@ -62,6 +62,7 @@ import {
   setDoorTexture,
   setLineTarget,
   setRoomDoor,
+  setRoomLift,
   snapCorners,
   snapPoint,
   splitWall,
@@ -1500,6 +1501,242 @@ describe("validateMap", () => {
       ],
     };
     expect(liftWarnings(withMidHeightSide)).toEqual([]);
+  });
+
+  it("compiles a lift room with matching specials, auto tag, custom low, and headroom checks", () => {
+    const baseLiftMap: GameMap = {
+      name: "Lift room",
+      vertices: {
+        v1: { x: 0, y: 0 },
+        v2: { x: 96, y: 0 },
+        v3: { x: 160, y: 0 },
+        v4: { x: 256, y: 0 },
+        v5: { x: 256, y: 192 },
+        v6: { x: 0, y: 192 },
+        v7: { x: 96, y: -64 },
+        v8: { x: 160, y: -64 },
+        v9: { x: 0, y: -192 },
+        v10: { x: 256, y: -192 },
+        v11: { x: 256, y: -64 },
+        v12: { x: 0, y: -64 },
+      },
+      sectors: [
+        {
+          id: "room-1",
+          name: "Room 1",
+          vertices: ["v1", "v2", "v3", "v4", "v5", "v6"],
+          floor: 0,
+          ceiling: 256,
+          light: 176,
+          floorTexture: "FLOOR4_8",
+          ceilingTexture: "CEIL3_5",
+          wallTexture: "STARTAN3",
+        },
+        {
+          id: "lift",
+          name: "Room 4",
+          vertices: ["v7", "v8", "v3", "v2"],
+          floor: 128,
+          ceiling: 256,
+          light: 176,
+          floorTexture: "FLAT20",
+          ceilingTexture: "CEIL3_5",
+          wallTexture: "PLAT1",
+        },
+        {
+          id: "ledge",
+          name: "Room 5",
+          vertices: ["v9", "v10", "v11", "v8", "v7", "v12"],
+          floor: 128,
+          ceiling: 256,
+          light: 176,
+          floorTexture: "FLOOR4_8",
+          ceilingTexture: "CEIL3_5",
+          wallTexture: "STARTAN3",
+        },
+      ],
+      things: [{ id: "player-1", kind: "player", x: 128, y: 96, angle: 90 }],
+      switches: [],
+    };
+    const sectorTagsOf = (map: GameMap) => {
+      const data = lump(map, "SECTORS");
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      const result: { floor: number; tag: number }[] = [];
+      for (let offset = 0; offset < data.byteLength; offset += 26) {
+        result.push({
+          floor: view.getInt16(offset, true),
+          tag: view.getInt16(offset + 24, true),
+        });
+      }
+      return result;
+    };
+    const linedefFor = (map: GameMap, wall: string) =>
+      defined(linesOf(map).find(({ line }) => line.wall === wall));
+
+    const useRepeat = setRoomLift(baseLiftMap, "lift", {
+      trigger: "use",
+      repeat: true,
+    });
+    expect(validateMap(useRepeat)).toEqual([]);
+    expect(inspectMap(useRepeat).warnings).toEqual([]);
+    expect(parseMapFile(serializeMap(useRepeat))).toEqual(useRepeat);
+    const useTag = sectorTagsOf(useRepeat)[1].tag;
+    expect(useTag).toBeGreaterThan(0);
+    expect(linedefFor(useRepeat, wallKey("v2", "v3"))).toMatchObject({
+      special: 62,
+      tag: useTag,
+    });
+    expect(linedefFor(useRepeat, wallKey("v2", "v3")).line.frontSector).toBe(0);
+
+    const cases = [
+      { lift: { trigger: "use" as const, repeat: false }, special: 21 },
+      {
+        lift: { trigger: "use" as const, repeat: true, fast: true },
+        special: 123,
+      },
+      {
+        lift: { trigger: "use" as const, repeat: false, fast: true },
+        special: 122,
+      },
+      { lift: { trigger: "walk" as const, repeat: true }, special: 88 },
+      { lift: { trigger: "walk" as const, repeat: false }, special: 10 },
+      {
+        lift: { trigger: "walk" as const, repeat: true, fast: true },
+        special: 120,
+      },
+      {
+        lift: { trigger: "walk" as const, repeat: false, fast: true },
+        special: 121,
+      },
+    ];
+    for (const item of cases) {
+      const map = setRoomLift(baseLiftMap, "lift", item.lift);
+      const tag = sectorTagsOf(map)[1].tag;
+      expect(linedefFor(map, wallKey("v2", "v3"))).toMatchObject({
+        special: item.special,
+        tag,
+      });
+    }
+
+    const unwiredSwitch = setRoomLift(baseLiftMap, "lift", {
+      trigger: "switch",
+      repeat: true,
+    });
+    expect(validateMap(unwiredSwitch).map((issue) => issue.id)).toContain(
+      "lift-unwired:lift",
+    );
+
+    const wiredSwitch = defined(
+      addSwitchInRoom(unwiredSwitch, "room-1", "lift"),
+    );
+    expect(validateMap(wiredSwitch.map)).toEqual([]);
+    const switchTag = sectorTagsOf(wiredSwitch.map)[1].tag;
+    const switchLine = defined(
+      wiredSwitch.map.switches.find((item) => item.id === wiredSwitch.id),
+    );
+    expect(
+      linedefFor(wiredSwitch.map, wallKey(switchLine.from, switchLine.to)),
+    ).toMatchObject({
+      special: 62,
+      tag: switchTag,
+    });
+    expect(linedefFor(wiredSwitch.map, wallKey("v2", "v3")).special).toBe(0);
+
+    const trappedSwitchLift = updateSectorCeiling(
+      wiredSwitch.map,
+      "room-1",
+      128,
+    );
+    expect(
+      inspectMap(trappedSwitchLift)
+        .warnings.map((issue) => issue.id)
+        .filter((id) => id.startsWith("lift-")),
+    ).toEqual(["lift-headroom:lift", "lift-trap:lift"]);
+    expect(
+      inspectMap(updateSectorCeiling(trappedSwitchLift, "room-1", 256))
+        .warnings,
+    ).toEqual([]);
+
+    const trappedUseLift = updateSectorCeiling(useRepeat, "ledge", 160);
+    expect(
+      inspectMap(trappedUseLift)
+        .warnings.map((issue) => issue.id)
+        .filter((id) => id.startsWith("lift-")),
+    ).toEqual(["lift-headroom:lift"]);
+
+    const customLow = setRoomLift(baseLiftMap, "lift", {
+      trigger: "use",
+      repeat: true,
+      low: -64,
+    });
+    const customSectors = sectorTagsOf(customLow);
+    expect(customSectors).toHaveLength(4);
+    expect(customSectors[3]).toEqual({ floor: -64, tag: 0 });
+    expect(inspectMap(customLow).warnings).toEqual([]);
+
+    const highLow = setRoomLift(baseLiftMap, "lift", {
+      trigger: "use",
+      repeat: true,
+      low: 64,
+    });
+    expect(inspectMap(highLow).warnings.map((issue) => issue.id)).toContain(
+      "lift-low:lift",
+    );
+
+    const viaAgent = runAgentAction(baseLiftMap, "makeLift", {
+      room: "Room 4",
+      trigger: "walk",
+      repeat: false,
+    });
+    expect(viaAgent.map.sectors[1].lift).toEqual({
+      trigger: "walk",
+      repeat: false,
+    });
+    expect(
+      inspectMap(viaAgent.map)
+        .warnings.map((issue) => issue.id)
+        .filter((id) => id.startsWith("lift-")),
+    ).toEqual(["lift-walk:lift"]);
+    expect(
+      inspectMap(updateSector(viaAgent.map, "room-1", { floor: 104 }))
+        .warnings.map((issue) => issue.id)
+        .filter((id) => id.startsWith("lift-")),
+    ).toEqual([]);
+    expect(
+      inspectMap(defined(addSwitchInRoom(viaAgent.map, "ledge", "lift")).map)
+        .warnings.map((issue) => issue.id)
+        .filter((id) => id.startsWith("lift-")),
+    ).toEqual(["lift-walk:lift"]);
+    const walkWithLowerSwitch = defined(
+      addSwitchInRoom(viaAgent.map, "room-1", "lift"),
+    ).map;
+    expect(
+      inspectMap(walkWithLowerSwitch)
+        .warnings.map((issue) => issue.id)
+        .filter((id) => id.startsWith("lift-")),
+    ).toEqual([]);
+    expect(() =>
+      runAgentAction(walkWithLowerSwitch, "removeDoor", { room: "Room 4" }),
+    ).toThrow(/not a door/);
+    expect(() =>
+      runAgentAction(
+        setRoomDoor(baseLiftMap, "lift", {
+          opensBy: "switch",
+          closes: false,
+          texture: "BIGDOOR2",
+        }),
+        "removeLift",
+        { room: "Room 4" },
+      ),
+    ).toThrow(/not a lift/);
+
+    const withRawTagOnly = updateLine(useRepeat, wallKey("v2", "v3"), {
+      raw: { special: 0, tag: 5 },
+    });
+    expect(linedefFor(withRawTagOnly, wallKey("v2", "v3"))).toMatchObject({
+      special: 62,
+      tag: sectorTagsOf(withRawTagOnly)[1].tag,
+    });
   });
 
   it("warns about a door the player can't fit through", () => {

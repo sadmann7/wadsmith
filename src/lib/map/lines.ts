@@ -5,6 +5,7 @@ import type {
   DoorSettings,
   GameMap,
   KeyColor,
+  LiftSettings,
   LineAction,
   LineActionKind,
   LineTrigger,
@@ -588,6 +589,19 @@ export function switchDoorSpecial(door: DoorSettings) {
   );
 }
 
+export function liftRoomSpecial(
+  lift: Pick<LiftSettings, "trigger" | "repeat" | "fast">,
+) {
+  return defined(
+    lineSpecial({
+      kind: lift.fast ? "lift-fast" : "lift",
+      trigger: lift.trigger === "walk" ? "walk" : "switch",
+      repeat: lift.repeat,
+      tag: 0,
+    }),
+  );
+}
+
 export function newLineAction(
   sides: LineSides,
   kind: LineActionKind,
@@ -617,7 +631,10 @@ export function describeLine(map: GameMap, wall: string, sectorId: string) {
     mapSwitch,
     wiredSwitch: Boolean(
       mapSwitch &&
-      map.sectors.find((sector) => sector.id === mapSwitch.door)?.door,
+      map.sectors.find(
+        (sector) =>
+          sector.id === mapSwitch.door && Boolean(sector.door || sector.lift),
+      ),
     ),
   };
 }
