@@ -27,13 +27,14 @@ import * as React from "react";
 
 import type { ProblemScope } from "@/lib/editor/selection-problems";
 import type { LivePeer } from "@/lib/episodes/live";
-import type { FindKind } from "@/lib/map/similar";
 import type {
   GameMap,
+  LineActionKind,
   MapNote,
   Point,
   Sector,
   ThingCategory,
+  ThingKind,
 } from "@/lib/map/types";
 
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
@@ -182,7 +183,7 @@ import {
   wallKey,
   wallOwners,
 } from "@/lib/map/geometry";
-import { describeLine, getIsTeleport } from "@/lib/map/lines";
+import { describeLine, getIsTeleport, lineActions } from "@/lib/map/lines";
 import { lineLinks, type MapLink, sectorLinks } from "@/lib/map/links";
 import { gradient, gradientEnds, type SurfaceLook } from "@/lib/map/look";
 import {
@@ -199,6 +200,12 @@ import {
 } from "@/lib/map/playtest";
 import { joinRooms } from "@/lib/map/reshape";
 import { type DrawShape, polygonSides } from "@/lib/map/shapes";
+import {
+  type FindKind,
+  findWallSurfaces,
+  replaceFound,
+  type ReplaceKind,
+} from "@/lib/map/similar";
 import { soundReach } from "@/lib/map/sound";
 import { standingSpot } from "@/lib/map/standing";
 import {
@@ -554,6 +561,12 @@ export function EditorScreen({
   // the selection alone may not say once the menu has closed.
   const [transforming, setTransforming] = React.useState<string[] | null>(null);
   const [finding, setFinding] = React.useState(false);
+  const [foundSelection, setFoundSelection] = React.useState<{
+    keys: string[];
+    sector: string | null;
+    notice: string;
+    surfaces: string[] | null;
+  } | null>(null);
   const [curving, setCurving] = React.useState<string[] | null>(null);
   const [stairs, setStairs] = React.useState<string[] | null>(null);
   const [replacing, setReplacing] = React.useState<{
@@ -839,6 +852,15 @@ export function EditorScreen({
     .filter((key) => key.startsWith(wallKeyPrefix))
     .map((key) => key.slice(wallKeyPrefix.length))
     .filter((wall) => wall.split("|").every((id) => map.vertices[id]));
+  const activeFound =
+    foundSelection &&
+    foundSelection.keys.length === selection.length &&
+    foundSelection.keys.every((key, index) => key === selection[index]) &&
+    (foundSelection.keys.length > 0 || foundSelection.sector === activeSector)
+      ? foundSelection
+      : null;
+  const matchedWallSurfaces = activeFound?.surfaces ?? null;
+  const shownNotice = notice || activeFound?.notice || "";
 
   // The rooms and things the selection stands for, which copy, cut, paste
   // and the transforms work on.
@@ -1098,10 +1120,9 @@ export function EditorScreen({
   );
 
   // What a search found, selected in the mode that works on it.
-  const selectFound = (kind: FindKind, keys: string[]) => {
-    setNotice(
-      `Selected ${keys.length} ${keys.length === 1 ? "match" : "matches"}.`,
-    );
+  const selectFound = (kind: FindKind, keys: string[], value: string) => {
+    const foundNotice = `Selected ${keys.length} ${keys.length === 1 ? "match" : "matches"}.`;
+    setNotice("");
     if (kind === "wall" || kind === "action") {
       setEditMode("lines");
       const [first] = keys;
@@ -1114,6 +1135,12 @@ export function EditorScreen({
       );
       setActiveSector(owner?.id ?? null);
       setSelection(keys);
+      setFoundSelection({
+        keys,
+        sector: owner?.id ?? null,
+        notice: foundNotice,
+        surfaces: kind === "wall" ? findWallSurfaces(map, value) : null,
+      });
       return;
     }
     setSurface(null);
@@ -1121,17 +1148,79 @@ export function EditorScreen({
       setEditMode("things");
       setActiveSector(null);
       setSelection(keys);
+      setFoundSelection({
+        keys,
+        sector: null,
+        notice: foundNotice,
+        surfaces: null,
+      });
       return;
     }
     setEditMode("sectors");
     // One room on its own is the active room, which the inspector edits.
     if (keys.length === 1) {
+      const sectorId = keys[0].slice(roomKeyPrefix.length);
       setSelection([]);
-      setActiveSector(keys[0].slice(roomKeyPrefix.length));
+      setActiveSector(sectorId);
+      setFoundSelection({
+        keys: [],
+        sector: sectorId,
+        notice: foundNotice,
+        surfaces: null,
+      });
       return;
     }
     setActiveSector(null);
     setSelection(keys);
+    setFoundSelection({
+      keys,
+      sector: null,
+      notice: foundNotice,
+      surfaces: null,
+    });
+  };
+  const applyFindReplace = (kind: ReplaceKind, from: string, to: string) => {
+    const replaced = replaceFound(map, kind, from, to);
+    if (replaced.surfaces === 0 || !commit(replaced.map)) return;
+    setFoundSelection(null);
+    const labelOf = (value: string) => {
+      if (kind === "thing") {
+        if (value.startsWith("custom:")) {
+          const type = Number(value.slice("custom:".length));
+          return customThings.get(type)?.name ?? `Thing ${type}`;
+        }
+        return thingCatalog[value as ThingKind]?.label ?? value;
+      }
+      if (kind === "action") {
+        if (value === "none") return "Nothing";
+        if (value.startsWith("raw:")) return `Special ${value.slice(4)}`;
+        return lineActions[value as LineActionKind]?.label ?? value;
+      }
+      return value;
+    };
+    const unit =
+      kind === "wall"
+        ? replaced.surfaces === 1
+          ? "surface"
+          : "surfaces"
+        : kind === "floor"
+          ? replaced.surfaces === 1
+            ? "floor"
+            : "floors"
+          : kind === "ceiling"
+            ? replaced.surfaces === 1
+              ? "ceiling"
+              : "ceilings"
+            : kind === "thing"
+              ? replaced.items === 1
+                ? "thing"
+                : "things"
+              : replaced.items === 1
+                ? "line"
+                : "lines";
+    setNotice(
+      `Replaced ${labelOf(from)} with ${labelOf(to)} on ${replaced.surfaces} ${unit}.`,
+    );
   };
   useShortcut(
     shortcutKeys.clearSelection,
@@ -2883,7 +2972,7 @@ export function EditorScreen({
                   Invert selection
                 </MenuItem>
                 <MenuItem value="find" shortcut={shortcutKeys.find}>
-                  Find and select…
+                  Find and replace…
                 </MenuItem>
               </MenuContent>
             </Menu>
@@ -3439,9 +3528,9 @@ export function EditorScreen({
                       {onlineNotice}
                     </p>
                   ) : null}
-                  {notice ? (
+                  {shownNotice ? (
                     <p className="agent-log" role="status">
-                      {notice}
+                      {shownNotice}
                     </p>
                   ) : null}
                   {fileError ? (
@@ -3599,9 +3688,9 @@ export function EditorScreen({
                       {onlineNotice}
                     </p>
                   ) : null}
-                  {notice ? (
+                  {shownNotice ? (
                     <p className="agent-log" role="status">
-                      {notice}
+                      {shownNotice}
                     </p>
                   ) : null}
                   {fileError ? (
@@ -3648,9 +3737,21 @@ export function EditorScreen({
                     <LinesInspector
                       map={map}
                       walls={selectedWalls}
+                      onlySurfaces={matchedWallSurfaces}
                       assets={assets}
-                      onPaint={(texture) =>
-                        commit(paintWalls(map, selectedWalls, texture))
+                      onPaint={(texture, part) =>
+                        commit(
+                          paintWalls(
+                            map,
+                            selectedWalls,
+                            texture,
+                            part
+                              ? { part }
+                              : matchedWallSurfaces
+                                ? { only: matchedWallSurfaces }
+                                : undefined,
+                          ),
+                        )
                       }
                       onOffset={(key, value, shift) =>
                         commit(
@@ -4182,8 +4283,10 @@ export function EditorScreen({
       {finding ? (
         <FindDialog
           map={map}
+          assets={assets}
           custom={customThings}
           onSelect={selectFound}
+          onReplace={applyFindReplace}
           onClose={() => setFinding(false)}
         />
       ) : null}
