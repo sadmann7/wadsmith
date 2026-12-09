@@ -260,6 +260,15 @@ describe("map files", () => {
     expect(unsavedEdit(over, full)).toBeNull();
     expect(unsavedEdit(crowded(20002), over)).toBeNull();
     expect(unsavedEdit(over, crowded(20002))).toMatch("20,002 things");
+    const vertices = Object.fromEntries(
+      Array.from({ length: 20001 }, (_, index) => [
+        `v${index}`,
+        { x: index, y: 0 },
+      ]),
+    );
+    expect(
+      unsavedEdit({ ...over, vertices }, { ...full, vertices }),
+    ).toBeNull();
   });
 
   it("lists a map too big to keep in the map check", () => {

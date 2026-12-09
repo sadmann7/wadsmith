@@ -882,8 +882,7 @@ export function EditorScreen({
       return;
     }
     setNotice("");
-    commit(pasted.map);
-    selectPasted(pasted.keys);
+    if (commit(pasted.map)) selectPasted(pasted.keys);
   };
 
   // Under the pointer when it is over the map, and in the middle of the view
@@ -925,10 +924,7 @@ export function EditorScreen({
       return;
     }
     const copies = duplicateThings(map, selectedThingIds);
-    if (copies.ids.length === 0) return;
-    agentSession.endRequest();
-    history.record(map, copies.map);
-    showMap(copies.map);
+    if (copies.ids.length === 0 || !commit(copies.map)) return;
     selectPasted(copies.ids.map((id) => `${thingKeyPrefix}${id}`));
   };
 
@@ -966,7 +962,7 @@ export function EditorScreen({
         .filter(Boolean)
         .join(" "),
     );
-    commit(next);
+    if (!commit(next)) return;
     // Corners that met others on the way are gone, and so are the walls and
     // rooms they ended.
     setSelection(
@@ -1145,8 +1141,7 @@ export function EditorScreen({
       return false;
     }
     setNotice("");
-    commit(next);
-    return true;
+    return commit(next);
   };
 
   const flipSelection = (walls: string[], sides: boolean) => {
@@ -1184,7 +1179,7 @@ export function EditorScreen({
       return;
     }
     setNotice("");
-    commit(joined.map);
+    if (!commit(joined.map)) return;
     setSurface(null);
     setSelection([]);
     setActiveSector(joined.id);
@@ -3685,7 +3680,7 @@ export function EditorScreen({
                                 null,
                                 grid,
                               );
-                              commit(added.map);
+                              if (!commit(added.map)) return;
                               setSurface(null);
                               setSelection([`${switchKeyPrefix}${added.id}`]);
                             }
@@ -4049,8 +4044,7 @@ export function EditorScreen({
           if (open && target) selectTarget(target);
         }}
         onCommit={(next, selected) => {
-          commit(next);
-          if (selected) applyMenuSelection(selected);
+          if (commit(next) && selected) applyMenuSelection(selected);
         }}
         onSelect={applyMenuSelection}
         onMoveCamera={(point) => camera.moveTo(map, point)}

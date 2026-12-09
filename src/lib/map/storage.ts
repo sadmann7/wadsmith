@@ -53,15 +53,19 @@ export function storageProblem(map: GameMap) {
 export function unsavedEdit(before: GameMap, after: GameMap) {
   if (before === after) return null;
   const was = new Map(itemCounts(before));
-  const over = itemCounts(after).filter(([, count]) => count > maxItems);
-  const grown = over.find(([items, count]) => count > (was.get(items) ?? 0));
+  const now = itemCounts(after);
+  const grown = now.find(
+    ([items, count]) => count > maxItems && count > (was.get(items) ?? 0),
+  );
   if (grown) {
     return `That would make the map too big to save, so nothing changed. ${tooMany(grown[0], grown[1], "would have")}`;
   }
-  const [stuck] = over;
-  if (!stuck || over.some(([items, count]) => count < (was.get(items) ?? 0))) {
-    return null;
-  }
+  const left = new Map(now);
+  const isRemoving = [...was].some(
+    ([items, count]) => count > maxItems && (left.get(items) ?? 0) < count,
+  );
+  const stuck = now.find(([, count]) => count > maxItems);
+  if (!stuck || isRemoving) return null;
   return `The map is too big to save, so nothing changed. ${tooMany(stuck[0], stuck[1])} Remove some first.`;
 }
 
