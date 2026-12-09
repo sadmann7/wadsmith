@@ -850,7 +850,6 @@
   }
 
   .scene {
-    color: var(--color-foreground);
     cursor: default;
   }
 
