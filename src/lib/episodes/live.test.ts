@@ -290,6 +290,21 @@ describe("live editing in the browser", () => {
     expect(ana.live.idle).toBe(true);
   });
 
+  it("stops hearing the network once the link closes", async () => {
+    const server = fakeServer(testMap);
+    const network = fakeNetwork();
+    const ana = server.join("Ana", testMap, { network });
+    await ready(server);
+    const socket = ana.socket;
+    ana.live.close();
+    const heard = ana.connected.length;
+    network.go(false);
+    network.go(true);
+    await ready(server);
+    expect(ana.socket).toBe(socket);
+    expect(ana.connected).toHaveLength(heard);
+  });
+
   it("keeps a link to a server that doesn't answer pings", async () => {
     const server = fakeServer(testMap);
     const ana = server.join("Ana", testMap, { isPongless: true });
