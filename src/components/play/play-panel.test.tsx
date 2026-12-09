@@ -56,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   React.act(() => root?.unmount());
   root = null;
   options = null;
@@ -193,6 +194,55 @@ it("tells a guest that Esc leaves a finished game", async () => {
   expect(gameCanvas().getAttribute("aria-label")).toMatch(
     /pressing it again leaves the game\.$/,
   );
+});
+
+it("tells the host by name when a co-op guest leaves", async () => {
+  let roster = [
+    { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
+    { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
+  ];
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  React.act(() =>
+    root?.render(
+      <GameView
+        map={testMap}
+        title="Test"
+        slot="MAP01"
+        par={null}
+        coop={{ ...coopSession("host"), roster: () => roster }}
+        onExit={() => {}}
+      />,
+    ),
+  );
+  await React.act(async () => {
+    await vi.waitFor(() => expect(options).not.toBeNull());
+  });
+  vi.useFakeTimers();
+  const client = defined(options);
+  report(client, status, network(10));
+  // The room drops the guest from the roster before the engine reports it.
+  roster = [{ peer: 1, name: "Host", ready: true, progress: 1, ping: null }];
+  const afterLeave: NetworkState = {
+    ...network(20),
+    playersInGame: 1,
+    scores: [network(20).scores[0]],
+  };
+  report(client, status, afterLeave);
+  expect(
+    [...document.querySelectorAll('[role="status"]')].map(
+      (element) => element.textContent,
+    ),
+  ).toContain("Guest left the game.");
+  React.act(() => {
+    vi.advanceTimersByTime(5000);
+  });
+  expect(
+    [...document.querySelectorAll('[role="status"]')].map(
+      (element) => element.textContent,
+    ),
+  ).not.toContain("Guest left the game.");
 });
 
 function gameCanvas() {
