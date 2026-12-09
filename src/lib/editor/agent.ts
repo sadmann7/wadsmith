@@ -25,8 +25,6 @@ const bridge = createAgent({
   },
 });
 
-// A step's args that aren't a list fail in the bridge with a message about
-// spreading, so they get a plain answer here.
 const webmcpAgent: typeof bridge = {
   ...bridge,
   act: (input, options) => runAct(input, options, false),
@@ -50,6 +48,8 @@ Object.assign(window, { agent, unregisterMapTools: unregister });
 
 let activeDirectActs = 0;
 
+// A step's args that aren't a list fail in the bridge with a message about
+// spreading, so they get a plain answer here.
 function runAct(
   input: Parameters<typeof bridge.act>[0],
   options: Parameters<typeof bridge.act>[1],

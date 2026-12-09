@@ -234,8 +234,7 @@ export function createAgentSession({
       if (state.status === "working") set({ status: "idle" });
     },
     // Whether a call came in just now, so more of the same request may follow.
-    getIsCalling: () =>
-      state.status === "working" && now() - lastAt < callGapMs,
+    getIsCalling: () => now() - lastAt < callGapMs,
     // Empties the trail after Undo all took it back, keeping the request.
     clearTrail() {
       setRequest({ steps: [], todo: [], at: null });

@@ -237,7 +237,7 @@ function inspectAnew(map: GameMap, context: CheckContext): Inspection {
       if (length > maxWallLength) {
         issues.push({
           id: `line-range:${key}`,
-          message: `${sector.name}: wall ${key} is ${Math.round(length)} units long, over the ${maxWallLength}-unit limit.`,
+          message: `${sector.name}: a wall is ${Math.ceil(length)} units long, over the ${maxWallLength}-unit limit.`,
           detail: "Split the wall or move its corners closer.",
           target: key,
         });

@@ -73,13 +73,20 @@ describe("an agent session", () => {
   });
 
   it("clears the working indicator when a direct act call finishes", () => {
-    const session = createAgentSession({ busyMs: 15_000, requestGapMs: 60_000 });
+    const session = createAgentSession({
+      busyMs: 15_000,
+      requestGapMs: 60_000,
+    });
     expect(session.allow(step("updateRoom", ["a"]))).toBe(true);
     expect(session.record("updateRoom", [], summary, 1)).toBe(true);
     expect(session.getSnapshot().status).toBe("working");
     session.finishCall();
     expect(session.getSnapshot().status).toBe("idle");
     expect(session.getSnapshot().request?.steps).toHaveLength(1);
+    expect(session.getIsCalling()).toBe(true);
+    session.stop();
+    expect(session.allow(step("addRoom", ["b"]))).toBe(false);
+    vi.advanceTimersByTime(3000);
     expect(session.getIsCalling()).toBe(false);
   });
 

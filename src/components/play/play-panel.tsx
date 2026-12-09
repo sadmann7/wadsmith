@@ -852,6 +852,7 @@ function GameSession({
     }
     const typing = (event.target as Element).closest?.("form");
     if (event.code === "Escape") {
+      if (event.defaultPrevented) return;
       event.preventDefault();
       if (noteSpot) closeNote();
       else if (captureRef.current.mode === "locked") document.exitPointerLock();
