@@ -577,12 +577,12 @@ export function doorSpecial(door: DoorSettings, level: Complevel) {
   );
 }
 
-export function switchDoorSpecial(door: DoorSettings) {
+export function switchDoorSpecial(door: DoorSettings, repeat = true) {
   return defined(
     lineSpecial({
       kind: doorKind(door),
       trigger: "switch",
-      repeat: true,
+      repeat,
       tag: 0,
     }),
   );

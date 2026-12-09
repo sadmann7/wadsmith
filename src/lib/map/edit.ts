@@ -322,6 +322,49 @@ export function freeTag(map: GameMap) {
   return tag;
 }
 
+const compiledTagsCache = new WeakMap<GameMap, Map<string, number>>();
+
+// The tag each room compiles to: its own tag, or the lowest free number when a
+// switch is wired to it.
+export function compiledSectorTags(map: GameMap): Map<string, number> {
+  const cached = compiledTagsCache.get(map);
+  if (cached) return cached;
+  const used = new Set<number>();
+  for (const sector of map.sectors) {
+    if (sector.tag) used.add(sector.tag);
+  }
+  if (map.lines) {
+    for (const key in map.lines) {
+      if (!Object.hasOwn(map.lines, key)) continue;
+      const line = map.lines[key];
+      const tag = line.action?.tag ?? line.raw?.tag;
+      if (tag) used.add(tag);
+    }
+  }
+  const wired = new Set<string>();
+  for (const item of map.switches) {
+    if (item.door) wired.add(item.door);
+  }
+  const tags = new Map<string, number>();
+  let next = 1;
+  for (const sector of map.sectors) {
+    if (sector.tag) {
+      tags.set(sector.id, sector.tag);
+      continue;
+    }
+    if (!wired.has(sector.id)) {
+      tags.set(sector.id, 0);
+      continue;
+    }
+    while (used.has(next)) next += 1;
+    used.add(next);
+    tags.set(sector.id, next);
+    next += 1;
+  }
+  compiledTagsCache.set(map, tags);
+  return tags;
+}
+
 export const roomLimits = {
   floor: { min: -1024, max: 1024 },
   ceiling: { min: -1024, max: 2048 },
@@ -644,33 +687,69 @@ export function addSwitch(
     to: wall.to,
     texture: "SW1STRTN",
   };
-  if (length < switchWidth + gridSize * 2) {
+  if (length < switchWidth + gridSize) {
     return { id, map: { ...map, switches: [...map.switches, item] } };
   }
 
   const unit = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+  const rawAlong = (point.x - a.x) * unit.x + (point.y - a.y) * unit.y;
   const along = Math.max(
-    switchWidth / 2 + gridSize,
-    Math.min(
-      length - switchWidth / 2 - gridSize,
-      (point.x - a.x) * unit.x + (point.y - a.y) * unit.y,
-    ),
+    switchWidth / 2,
+    Math.min(length - switchWidth / 2, rawAlong),
   );
-  // The cut stays within the switch's margins, which a coarse grid would
-  // carry it past.
-  const cornerAt = (distance: number) =>
-    snapPoint(
+  let startDist = along - switchWidth / 2;
+  let endDist = along + switchWidth / 2;
+  if (startDist < gridSize) {
+    startDist = 0;
+    endDist = switchWidth;
+  } else if (length - endDist < gridSize) {
+    endDist = length;
+    startDist = length - switchWidth;
+  }
+  const step = Math.min(grid, gridSize);
+  const snapOnWall = (distance: number) => {
+    if (distance <= 0 || distance >= length) return null;
+    const snapped = snapPoint(
       { x: a.x + unit.x * distance, y: a.y + unit.y * distance },
-      Math.min(grid, gridSize),
+      step,
     );
+    const proj = (snapped.x - a.x) * unit.x + (snapped.y - a.y) * unit.y;
+    if (proj < gridSize / 2 || length - proj < gridSize / 2) return null;
+    if (
+      (snapped.x === a.x && snapped.y === a.y) ||
+      (snapped.x === b.x && snapped.y === b.y)
+    ) {
+      return null;
+    }
+    return snapped;
+  };
+  const firstPos = snapOnWall(startDist);
+  const secondPos = snapOnWall(endDist);
+  if (
+    (!firstPos && !secondPos) ||
+    (firstPos &&
+      secondPos &&
+      firstPos.x === secondPos.x &&
+      firstPos.y === secondPos.y)
+  ) {
+    return { id, map: { ...map, switches: [...map.switches, item] } };
+  }
   const vertices = { ...map.vertices };
-  const first = nextId("v", Object.keys(vertices));
-  vertices[first] = cornerAt(along - switchWidth / 2);
-  const second = nextId("v", Object.keys(vertices));
-  vertices[second] = cornerAt(along + switchWidth / 2);
+  let first = wall.from;
+  if (firstPos) {
+    first = nextId("v", Object.keys(vertices));
+    vertices[first] = firstPos;
+  }
+  let second = wall.to;
+  if (secondPos) {
+    second = nextId("v", Object.keys(vertices));
+    vertices[second] = secondPos;
+  }
   const key = wallKey(wall.from, wall.to);
   const line = map.lines?.[key];
   const remainder = line && withoutUnset({ ...line, action: undefined });
+  const hasBefore = first !== wall.from;
+  const hasAfter = second !== wall.to;
 
   return {
     id,
@@ -681,9 +760,9 @@ export function addSwitch(
         ? withoutUnset({
             ...map.lines,
             [key]: undefined,
-            [wallKey(wall.from, first)]: remainder,
+            ...(hasBefore ? { [wallKey(wall.from, first)]: remainder } : {}),
             [wallKey(first, second)]: line.action && { action: line.action },
-            [wallKey(second, wall.to)]: remainder,
+            ...(hasAfter ? { [wallKey(second, wall.to)]: remainder } : {}),
           })
         : map.lines,
       // Every outline along the wall splits with it, so a pillar a room was
@@ -700,10 +779,18 @@ export function addSwitch(
           loop.flatMap((vertex, index) => {
             const next = loop[(index + 1) % loop.length];
             if (vertex === wall.from && next === wall.to) {
-              return [vertex, first, second];
+              return [
+                vertex,
+                ...(hasBefore ? [first] : []),
+                ...(hasAfter ? [second] : []),
+              ];
             }
             if (vertex === wall.to && next === wall.from) {
-              return [vertex, second, first];
+              return [
+                vertex,
+                ...(hasAfter ? [second] : []),
+                ...(hasBefore ? [first] : []),
+              ];
             }
             return [vertex];
           });
@@ -715,8 +802,8 @@ export function addSwitch(
           wallOverrides: painted
             ? {
                 ...sector.wallOverrides,
-                [wallKey(wall.from, first)]: painted,
-                [wallKey(second, wall.to)]: painted,
+                ...(hasBefore ? { [wallKey(wall.from, first)]: painted } : {}),
+                ...(hasAfter ? { [wallKey(second, wall.to)]: painted } : {}),
               }
             : sector.wallOverrides,
         };

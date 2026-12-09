@@ -469,7 +469,10 @@ export const agentActions: AgentAction[] = [
               wall: key,
               rooms: [...new Set(owners.map((owner) => owner.id))],
               ...settings,
-              ...(mapSwitch && { switch: mapSwitch.id }),
+              ...(mapSwitch && {
+                switch: mapSwitch.id,
+                ...(mapSwitch.once && { once: true }),
+              }),
             },
           ];
         }),
@@ -1355,15 +1358,28 @@ export const agentActions: AgentAction[] = [
     name: "addDoorSwitch",
     description:
       "Puts a switch on a room's longest free wall and wires it to a door. Answers with the switch's id and its wall.",
-    params: [room("The room the switch goes in."), doorParam()],
+    params: [
+      room("The room the switch goes in."),
+      doorParam(),
+      optional({
+        name: "once",
+        type: "boolean",
+        description:
+          "True for a one-time switch (S1), false for repeatable (SR). Repeatable when left out.",
+      }),
+    ],
     run: (map, args, context) => {
       const source = findRoom(map, args.room);
       const target = findDoor(map, args.door);
       const texture = switchTexture(args, context);
+      const once = flag(args, "once");
       const added = addSwitchInRoom(map, source.id, target.id);
       if (!added) throw new Error(`${source.name} has no free wall.`);
       return {
-        map: updateSwitch(added.map, added.id, { texture }),
+        map: updateSwitch(added.map, added.id, {
+          texture,
+          ...(once ? { once: true } : {}),
+        }),
         result: placedSwitch(added.map, added.id),
       };
     },
@@ -1381,9 +1397,16 @@ export const agentActions: AgentAction[] = [
         description:
           "The switch's texture, one of the switches listCatalog of walls names. The first of them when left out.",
       }),
+      optional({
+        name: "once",
+        type: "boolean",
+        description:
+          "True for a one-time switch (S1), false for repeatable (SR). Repeatable when left out.",
+      }),
     ],
     run: (map, args, context) => {
       const texture = switchTexture(args, context);
+      const once = flag(args, "once");
       const key = findWall(map, args.wall);
       const free = freeWallAt(map, key);
       if (!free) {
@@ -1399,7 +1422,10 @@ export const agentActions: AgentAction[] = [
         door?.id ?? null,
       );
       return {
-        map: updateSwitch(added.map, added.id, { texture }),
+        map: updateSwitch(added.map, added.id, {
+          texture,
+          ...(once ? { once: true } : {}),
+        }),
         result: placedSwitch(added.map, added.id),
       };
     },
@@ -1410,12 +1436,22 @@ export const agentActions: AgentAction[] = [
     params: [
       { name: "switch", type: "string", description: "The switch's id." },
       optional(doorParam()),
-    ],
-    run: (map, args) => ({
-      map: updateSwitch(map, findSwitch(map, args.switch), {
-        door: args.door === undefined ? null : findDoor(map, args.door).id,
+      optional({
+        name: "once",
+        type: "boolean",
+        description:
+          "True for a one-time switch (S1), false for repeatable (SR).",
       }),
-    }),
+    ],
+    run: (map, args) => {
+      const once = flag(args, "once");
+      return {
+        map: updateSwitch(map, findSwitch(map, args.switch), {
+          door: args.door === undefined ? null : findDoor(map, args.door).id,
+          ...(once !== undefined ? { once: once || undefined } : {}),
+        }),
+      };
+    },
   },
   {
     name: "removeSwitch",

@@ -292,6 +292,7 @@ export interface MapSwitch {
   to: string;
   texture: string;
   door: string | null;
+  once?: boolean;
 }
 
 // When in a playtest a note was left: the run's id and the level's time in

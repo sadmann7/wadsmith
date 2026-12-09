@@ -20,6 +20,7 @@ import {
 import { sectorSpecialOf } from "@/lib/map/boom";
 import { doorTrackTexture, thingCatalog } from "@/lib/map/catalog";
 import { higherLevel } from "@/lib/map/complevel";
+import { compiledSectorTags } from "@/lib/map/edit";
 import { formatLimitMessage, formatLimits } from "@/lib/map/format-limits";
 import {
   engineOrder,
@@ -261,9 +262,9 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
     sideCount += 1;
     return sideCount - 1;
   };
-  const tags = sectorTags(map, sectors);
-  const doorTag = (id: string) =>
-    tags[sectors.findIndex((sector) => sector.id === id)];
+  const tagsBySector = compiledSectorTags(map);
+  const tags = sectors.map((sector) => tagsBySector.get(sector.id) ?? 0);
+  const doorTag = (id: string) => tagsBySector.get(id) ?? 0;
   const switches = new Map(
     map.switches.map((item) => [wallKey(item.from, item.to), item]),
   );
@@ -324,7 +325,7 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       if (item && settings?.lowerFixed !== false) flags |= lineLowerUnpegged;
       if (item && target?.door) {
         wired = true;
-        special = switchDoorSpecial(target.door);
+        special = switchDoorSpecial(target.door, !item.once);
         tag = doorTag(target.id);
       }
       front = writeSide(
@@ -532,24 +533,6 @@ function thingFlags(thing: Thing) {
     (thing.notCoop ? thingNotCoop : 0) |
     (enemy && thing.friendly ? thingFriendly : 0)
   );
-}
-
-// A switch's door gets a tag no line or sector in the map has chosen.
-function sectorTags(map: GameMap, sectors: Sector[]) {
-  const used = new Set([
-    ...sectors.map((sector) => sector.tag ?? 0),
-    ...Object.values(map.lines ?? {}).map(
-      (line) => line.action?.tag ?? line.raw?.tag ?? 0,
-    ),
-  ]);
-  return sectors.map((sector, index) => {
-    if (sector.tag) return sector.tag;
-    if (!map.switches.some((item) => item.door === sector.id)) return 0;
-    let tag = index + 1;
-    while (used.has(tag)) tag += 1;
-    used.add(tag);
-    return tag;
-  });
 }
 
 const lineBlocksEnemies = 0x0002;

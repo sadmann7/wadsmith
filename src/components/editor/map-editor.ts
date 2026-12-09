@@ -153,7 +153,12 @@ interface MapEditorOptions {
   editMode?: EditMode;
   // A wall picked as the one the inspector shows, with every wall now
   // selected alongside it.
-  onWallSelect?: (sector: string, wall: string, selection: string[]) => void;
+  onWallSelect?: (
+    sector: string,
+    wall: string,
+    selection: string[],
+    point?: Point,
+  ) => void;
   onViewChange?: (status: MapViewStatus) => void;
   // What a drag from the pointer would move, or null when it would box in.
   onGrabChange?: (grab: MapGrab | null) => void;
@@ -1479,6 +1484,7 @@ export const mapEditor = definePrimitive({
     const pickWalls = (
       walls: string[],
       primary: { wall: string; sector: string } | null,
+      point?: Point,
     ) => {
       const { map, highlightedWall, activeSector } = store.get();
       const keys = walls.map((wall) => `${wallKeyPrefix}${wall}`);
@@ -1495,7 +1501,14 @@ export const mapEditor = definePrimitive({
           : (before ??
             (last && owner ? { wall: last, sector: owner.id } : null));
       if (shown) {
-        context.options().onWallSelect?.(shown.sector, shown.wall, keys);
+        context
+          .options()
+          .onWallSelect?.(
+            shown.sector,
+            shown.wall,
+            keys,
+            shown === primary ? point : undefined,
+          );
       }
     };
 
@@ -2129,7 +2142,7 @@ export const mapEditor = definePrimitive({
           if (editMode === "lines") {
             const walls = selectedWalls();
             if (!walls.includes(wall.wall) || walls.length === 1) {
-              pickWalls([wall.wall], wall);
+              pickWalls([wall.wall], wall, at);
             }
           }
           carried = wallDrag(wall.wall);
@@ -2271,14 +2284,14 @@ export const mapEditor = definePrimitive({
                 ? [...walls, highlightedWall]
                 : walls;
             if (!event.shiftKey) {
-              pickWalls([wall.wall], wall);
+              pickWalls([wall.wall], wall, at);
               return;
             }
             const next = current.includes(wall.wall)
               ? current.filter((item) => item !== wall.wall)
               : [...current, wall.wall];
             if (next.length === 0) select([]);
-            else pickWalls(next, next.includes(wall.wall) ? wall : null);
+            else pickWalls(next, next.includes(wall.wall) ? wall : null, at);
           } else {
             select(
               [],
