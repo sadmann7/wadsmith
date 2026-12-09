@@ -21,13 +21,11 @@ interface LiveNameDialogProps {
 
 export function LiveNameDialog({ onSave, onClose }: LiveNameDialogProps) {
   const [name, setName] = React.useState("");
+  const inputRef = React.useRef<HTMLInputElement>(null);
   const trimmed = name.trim();
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!trimmed) {
-      onClose();
-      return;
-    }
+    if (!trimmed) return;
     onSave(trimmed);
   };
   return (
@@ -37,13 +35,16 @@ export function LiveNameDialog({ onSave, onClose }: LiveNameDialogProps) {
         if (!open) onClose();
       }}
     >
-      <DialogContent className="w-[400px]">
+      <DialogContent
+        className="w-[400px]"
+        initialFocus={() => inputRef.current}
+      >
         <form onSubmit={submit}>
           <DialogHeader>
             <div className="min-w-0">
               <DialogTitle>Your name</DialogTitle>
               <DialogDescription>
-                Shown on your pointer while editing together.
+                Shown on your pointer while editing.
               </DialogDescription>
             </div>
             <DialogCloseButton />
@@ -52,7 +53,7 @@ export function LiveNameDialog({ onSave, onClose }: LiveNameDialogProps) {
             <Field>
               <FieldLabel>Name</FieldLabel>
               <Input
-                autoFocus
+                ref={inputRef}
                 maxLength={maxNameLength}
                 placeholder="e.g. Alex"
                 value={name}

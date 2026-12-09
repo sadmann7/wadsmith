@@ -556,12 +556,21 @@ export function setRoomDoor(
   map: GameMap,
   id: string,
   door: DoorSettings | undefined,
+  options?: { rename?: boolean },
 ): GameMap {
   const sector = map.sectors.find((item) => item.id === id);
   const name =
-    sector && door && !sector.door && defaultRoomName.test(sector.name)
+    options?.rename &&
+    sector &&
+    door &&
+    !sector.door &&
+    defaultRoomName.test(sector.name)
       ? `Door ${nextSectorNumber(map.sectors, "Door")}`
-      : sector && !door && sector.door && defaultDoorName.test(sector.name)
+      : options?.rename &&
+          sector &&
+          !door &&
+          sector.door &&
+          defaultDoorName.test(sector.name)
         ? `Room ${nextSectorNumber(map.sectors, "Room")}`
         : undefined;
   const updated = updateSector(map, id, {

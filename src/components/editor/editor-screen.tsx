@@ -1462,8 +1462,8 @@ export function EditorScreen({
           making
             ? room.door
               ? next
-              : setRoomDoor(next, room.id, defaultDoor)
-            : setRoomDoor(next, room.id, undefined),
+              : setRoomDoor(next, room.id, defaultDoor, { rename: true })
+            : setRoomDoor(next, room.id, undefined, { rename: true }),
         map,
       ),
       making
@@ -3801,10 +3801,14 @@ export function EditorScreen({
                             if (change === true) {
                               return room.door
                                 ? next
-                                : setRoomDoor(next, room.id, defaultDoor);
+                                : setRoomDoor(next, room.id, defaultDoor, {
+                                    rename: true,
+                                  });
                             }
                             if (change === false) {
-                              return setRoomDoor(next, room.id, undefined);
+                              return setRoomDoor(next, room.id, undefined, {
+                                rename: true,
+                              });
                             }
                             if (!room.door) return next;
                             const opened = setRoomDoor(next, room.id, {
@@ -3845,11 +3849,15 @@ export function EditorScreen({
                             ? patch.door &&
                               patch.door.texture !== sector.door?.texture
                               ? setDoorTexture(
-                                  setRoomDoor(map, sector.id, patch.door),
+                                  setRoomDoor(map, sector.id, patch.door, {
+                                    rename: true,
+                                  }),
                                   sector.id,
                                   patch.door.texture,
                                 )
-                              : setRoomDoor(map, sector.id, patch.door)
+                              : setRoomDoor(map, sector.id, patch.door, {
+                                  rename: true,
+                                })
                             : patch.wallTexture
                               ? setRoomWalls(map, sector.id, patch.wallTexture)
                               : updateSector(map, sector.id, patch),

@@ -381,6 +381,34 @@ describe("agent actions", () => {
     expect(door({ opensBy: "switch", closes: true })?.closes).toBe(true);
   });
 
+  it("keeps a default room name after makeDoor so later agent steps still find it", () => {
+    const { map } = build(blank, [
+      [
+        "addRoom",
+        [
+          [
+            { x: 0, y: 0 },
+            { x: 256, y: 0 },
+            { x: 256, y: 256 },
+            { x: 0, y: 256 },
+          ],
+        ],
+      ],
+      ["addConnectedRoom", ["Room 1", "east", 24]],
+      ["makeDoor", ["Room 2", "switch"]],
+      ["addConnectedRoom", ["Room 2", "east", 256]],
+      ["addDoorSwitch", ["Room 1", "Room 2"]],
+    ]);
+    expect(map.sectors.map((sector) => sector.name)).toEqual([
+      "Room 1",
+      "Room 2",
+      "Room 3",
+    ]);
+    expect(map.sectors[1].door?.opensBy).toBe("switch");
+    expect(map.switches).toHaveLength(1);
+    expect(map.switches[0].door).toBe(map.sectors[1].id);
+  });
+
   it("dresses a door in any wall texture the game has", () => {
     const { map } = runAgentAction(testMap, "makeDoor", [
       "Arena door",

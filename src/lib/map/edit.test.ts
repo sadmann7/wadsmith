@@ -208,10 +208,16 @@ describe("newRoomLooks heights", () => {
     });
   });
 
-  it("numbers doors separately so the second real room stays Room 2", () => {
+  it("numbers doors separately when renaming so the second real room stays Room 2", () => {
     const first = addRoom(blank, box(0, 0, 128, 128));
     const second = addRoom(first.map, box(128, 0, 144, 128));
-    const withDoor = setRoomDoor(second.map, second.id, defaultDoor);
+    const keptName = setRoomDoor(second.map, second.id, defaultDoor);
+    expect(keptName.sectors.find((s) => s.id === second.id)?.name).toBe(
+      "Room 2",
+    );
+    const withDoor = setRoomDoor(second.map, second.id, defaultDoor, {
+      rename: true,
+    });
     expect(withDoor.sectors.find((s) => s.id === second.id)?.name).toBe(
       "Door 1",
     );
@@ -220,11 +226,15 @@ describe("newRoomLooks heights", () => {
       "Room 2",
     );
     const custom = addRoom(withDoor, box(0, 128, 128, 256), { name: "Vault" });
-    const customDoor = setRoomDoor(custom.map, custom.id, defaultDoor);
+    const customDoor = setRoomDoor(custom.map, custom.id, defaultDoor, {
+      rename: true,
+    });
     expect(customDoor.sectors.find((s) => s.id === custom.id)?.name).toBe(
       "Vault",
     );
-    const unDoor = setRoomDoor(third.map, second.id, undefined);
+    const unDoor = setRoomDoor(third.map, second.id, undefined, {
+      rename: true,
+    });
     expect(unDoor.sectors.find((s) => s.id === second.id)?.name).toBe("Room 3");
   });
 });

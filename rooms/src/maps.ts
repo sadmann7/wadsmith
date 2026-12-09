@@ -40,6 +40,8 @@ interface Editor {
   since: number;
   // Names one browser's link across its reconnects.
   client?: string;
+  // Names one browser across reloads so rejoining keeps its peer number.
+  member?: string;
   // Ends the ids this browser makes, unlike any other editor's.
   suffix?: string;
 }
@@ -200,7 +202,6 @@ export class MapCopy extends DurableObject<MapsEnv> {
       socket.close(refusedCode, "This link can't edit the map.");
       return;
     }
-    const others = this.editors().filter((item) => item.socket !== socket);
     const name =
       typeof data.name === "string"
         ? data.name.trim().slice(0, maxNameLength)
@@ -213,12 +214,25 @@ export class MapCopy extends DurableObject<MapsEnv> {
       typeof data.member === "string" && clientPattern.test(data.member)
         ? data.member
         : client;
+    // Close any stale socket from the same connection that hasn't noticed a drop.
+    let replacedPeer: number | undefined;
+    const others = this.editors().filter((item) => {
+      if (item.socket === socket) return false;
+      if (client && item.editor.client === client) {
+        replacedPeer = item.editor.peer;
+        item.socket.close(1000, "Reconnected.");
+        return false;
+      }
+      return true;
+    });
     const inUse = new Set(others.map((item) => item.editor.peer));
-    const remembered = member ? this.peerByMember.get(member) : undefined;
+    const reserved = new Set(this.peerByMember.values());
+    const remembered =
+      replacedPeer ?? (member ? this.peerByMember.get(member) : undefined);
     const isRememberedFree = remembered !== undefined && !inUse.has(remembered);
     let peer = isRememberedFree ? remembered : 1;
     if (!isRememberedFree) {
-      while (inUse.has(peer)) peer += 1;
+      while (inUse.has(peer) || reserved.has(peer)) peer += 1;
     }
     if (member && remembered === undefined) {
       if (this.peerByMember.size >= 64) {
@@ -238,6 +252,7 @@ export class MapCopy extends DurableObject<MapsEnv> {
       name,
       since: Date.now(),
       client,
+      member,
       suffix,
     } satisfies Editor);
     // The welcome carries the map as it stands, so the link starts from what
