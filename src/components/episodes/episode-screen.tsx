@@ -203,6 +203,9 @@ const saveFailure = "Your browser couldn't save that change.";
 
 let preparing: ReturnType<typeof openPreparedStore> | null = null;
 
+const reconnectingNotice =
+  "Reconnecting to the online copy. Edits wait here until then.";
+
 export function EpisodeScreen() {
   const [store, setStore] = React.useState<EpisodeStore | null>(null);
   const [episodes, setEpisodes] = React.useState<Episode[]>([]);
@@ -570,11 +573,7 @@ export function EpisodeScreen() {
           settle(active, mapId);
         },
         onConnected: (connected) =>
-          setCloudProblem(
-            connected
-              ? null
-              : "Reconnecting to the online copy. Edits wait here until then.",
-          ),
+          setCloudProblem(connected ? null : reconnectingNotice),
         onRefused: () => {
           if (live.current?.link !== link) return;
           live.current = null;
@@ -1740,6 +1739,9 @@ export function EpisodeScreen() {
           watchRemote={watchRemote}
           peers={peers}
           onlineNotice={cloudProblem ?? cloudNote}
+          connectionNotice={
+            cloudProblem === reconnectingNotice ? cloudProblem : null
+          }
           onPointer={(at) => live.current?.link.cursor(at)}
           onOpenEpisodes={() =>
             void whenSaved(() => {

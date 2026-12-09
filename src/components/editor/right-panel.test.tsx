@@ -158,6 +158,21 @@ it("hides the panel from the top bar and remembers it", async () => {
   expect(panel().hidden).toBe(false);
 });
 
+it("keeps the reconnecting notice in the status bar while the panel is hidden", async () => {
+  const notice = "Reconnecting to the online copy. Edits wait here until then.";
+  await render(testMap, () => null, { online: notice, connection: notice });
+  await click(panelToggle());
+  expect(panel().hidden).toBe(true);
+  expect(statusHint()).toContain(notice);
+});
+
+it("leaves other online notices out of the status bar", async () => {
+  const notice = "The version not kept was saved as MAP03.";
+  await render(testMap, () => null, { online: notice, connection: null });
+  expect(panel().textContent).toContain(notice);
+  expect(statusHint()).not.toContain(notice);
+});
+
 it("toggles the panel with Ctrl+\\ and the sidebar with Ctrl+Shift+\\", async () => {
   const drawers: NavigationDrawer[] = [];
   await render(testMap, (drawer) => {
@@ -226,6 +241,10 @@ function sectionTrigger(title: string) {
   );
 }
 
+function statusHint() {
+  return document.querySelector(".status-hint")?.textContent ?? "";
+}
+
 function inspectHint() {
   return document.querySelector<HTMLButtonElement>(".inspect-hint");
 }
@@ -269,6 +288,10 @@ async function pick(modeKey: string) {
 async function render(
   map: GameMap = testMap,
   navigation: (drawer: NavigationDrawer) => React.ReactNode = () => null,
+  notices: { online: string | null; connection: string | null } = {
+    online: null,
+    connection: null,
+  },
 ) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -281,6 +304,8 @@ async function render(
         slot="MAP01"
         par={null}
         saveStatus="saved"
+        onlineNotice={notices.online}
+        connectionNotice={notices.connection}
         onSave={() => {}}
         watchExternal={() => () => {}}
         onOpenEpisodes={() => {}}

@@ -45,6 +45,8 @@ interface LiveOptions extends LiveEvents {
   // The map as this browser shows it when the link opens.
   map: GameMap;
   connect?: (url: string) => WebSocket;
+  // Where the browser says it went offline or came back.
+  network?: EventTarget | null;
 }
 
 const cursorEveryMs = 100;
@@ -76,6 +78,7 @@ export function openLiveMap({
   name,
   map,
   connect = (address) => new WebSocket(address),
+  network = typeof window === "undefined" ? null : window,
   ...events
 }: LiveOptions) {
   // Names this browser to the server across reconnects, so an edit sent
@@ -308,6 +311,26 @@ export function openLiveMap({
     post({ type: "patch", id: sent, patch });
   };
 
+  // The browser knows of a lost network at once, well before pings go
+  // unanswered, and a link that comes back needn't wait out the backoff.
+  const offline = () => {
+    const opened = socket;
+    if (!opened) return;
+    lost(opened, 1006);
+    opened.close();
+  };
+  const online = () => {
+    if (stopped || welcomed) return;
+    const waiting = socket;
+    socket = null;
+    waiting?.close();
+    clearTimeout(retry);
+    attempts = 0;
+    open();
+  };
+  network?.addEventListener("offline", offline);
+  network?.addEventListener("online", online);
+
   setIdSuffix(suffix);
   open();
 
@@ -356,6 +379,8 @@ export function openLiveMap({
     },
     close() {
       stopped = true;
+      network?.removeEventListener("offline", offline);
+      network?.removeEventListener("online", online);
       clearTimeout(retry);
       clearTimeout(cursorTimer);
       clearTimeout(pinger);
