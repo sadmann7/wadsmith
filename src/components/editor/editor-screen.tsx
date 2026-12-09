@@ -396,6 +396,8 @@ interface AppProps {
   peers?: LivePeer[];
   // What happened with the map's online copy that the person should know.
   onlineNotice?: string | null;
+  // The part of onlineNotice that lasts until the link is back.
+  connectionNotice?: string | null;
   onPointer?: (at: Point | null) => void;
   onOpenEpisodes: () => void;
   navigation: (drawer: NavigationDrawer) => React.ReactNode;
@@ -454,6 +456,7 @@ export function EditorScreen({
   watchRemote,
   peers,
   onlineNotice,
+  connectionNotice,
   onPointer,
   onOpenEpisodes,
   navigation,
@@ -3912,8 +3915,8 @@ export function EditorScreen({
               <span key={refusal.at} role="alert" className="text-destructive">
                 {refusal.status}
               </span>
-            ) : onlineNotice ? (
-              <span className="text-warning">{onlineNotice}</span>
+            ) : connectionNotice ? (
+              <span className="text-warning">{connectionNotice}</span>
             ) : tool === "select" ? (
               <GrabHint
                 grabs={grabs}
