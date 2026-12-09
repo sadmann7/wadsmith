@@ -4239,6 +4239,7 @@ export function EditorScreen({
               return `Couldn't build the map. ${(error as Error).message}`;
             }
             setBuilding(false);
+            setNotice(`Downloaded ${fileName}.`);
             return null;
           }}
           onShow={(issue) => {

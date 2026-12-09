@@ -1690,6 +1690,7 @@ export function EpisodeScreen() {
         "application/octet-stream",
       );
       setBuildingEpisode(null);
+      setMessage(`Downloaded ${fileName}.`);
       return null;
     } catch (error) {
       return `Couldn't build the episode. ${(error as Error).message}`;
