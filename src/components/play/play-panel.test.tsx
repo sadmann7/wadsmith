@@ -7,24 +7,31 @@ import type { NetworkState } from "@/lib/engine/doom-worker";
 import type { GameStatus } from "@/lib/engine/runtime";
 
 import { defined } from "@/lib/defined";
-import { defaultGame } from "@/lib/engine/game";
+import { defaultGame, type GameInfo, games } from "@/lib/engine/game";
 import { startGameClient } from "@/lib/engine/game-client";
 import { testMap } from "@/lib/map/test-map";
+import { readLumps } from "@/lib/wad/inspect";
 
 import { type CoopSession, GameView } from "./play-panel";
 
-vi.mock("@/lib/engine/game-client", () => ({ startGameClient: vi.fn() }));
+let mockGame: GameInfo = defaultGame;
+
+vi.mock("@/lib/engine/game-client", () => ({
+  startGameClient: vi.fn(),
+  engineLoadMessage: (message: string) => message,
+}));
 vi.mock("@/lib/engine/iwad", () => ({
   loadIwad: () =>
     Promise.resolve({
-      game: defaultGame,
+      game: mockGame,
       data: new Uint8Array(),
       own: false,
       resources: [],
     }),
-  texturesOf: () => [],
+  texturesOf: () => undefined,
 }));
-vi.mock("@/lib/wad/inspect", () => ({
+vi.mock("@/lib/wad/inspect", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wad/inspect")>()),
   inspectWads: () => ({ complevel: "vanilla" }),
 }));
 
@@ -56,9 +63,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   React.act(() => root?.unmount());
   root = null;
   options = null;
+  mockGame = defaultGame;
   now = 0;
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -195,6 +204,91 @@ it("tells a guest that Esc leaves a finished game", async () => {
   );
 });
 
+it("tells the host by name when a co-op guest leaves", async () => {
+  let roster = [
+    { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
+    { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
+  ];
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  React.act(() =>
+    root?.render(
+      <GameView
+        map={testMap}
+        title="Test"
+        slot="MAP01"
+        par={null}
+        coop={{ ...coopSession("host"), roster: () => roster }}
+        onExit={() => {}}
+      />,
+    ),
+  );
+  await React.act(async () => {
+    await vi.waitFor(() => expect(options).not.toBeNull());
+  });
+  vi.useFakeTimers();
+  const client = defined(options);
+  report(client, status, network(10));
+  // The room drops the guest from the roster before the engine reports it.
+  roster = [{ peer: 1, name: "Host", ready: true, progress: 1, ping: null }];
+  const afterLeave: NetworkState = {
+    ...network(20),
+    playersInGame: 1,
+    scores: [network(20).scores[0]],
+  };
+  report(client, status, afterLeave);
+  expect(
+    [...document.querySelectorAll('[role="status"]')].map(
+      (element) => element.textContent,
+    ),
+  ).toContain("Guest left the game.");
+  React.act(() => {
+    vi.advanceTimersByTime(5000);
+  });
+  expect(
+    [...document.querySelectorAll('[role="status"]')].map(
+      (element) => element.textContent,
+    ),
+  ).not.toContain("Guest left the game.");
+});
+
+it("compiles a solo playtest in the map's own slot and warps to it", async () => {
+  const client = await renderSolo("MAP12", "Blue Lift");
+  expect(client.files.warp).toBe(12);
+  const lumps = readLumps({ name: "map.wad", data: client.files.wads[0] });
+  expect(lumps[0]?.name).toBe("MAP12");
+  const umapinfo = new TextDecoder("latin1").decode(
+    defined(lumps.find((lump) => lump.name === "UMAPINFO")).data,
+  );
+  expect(umapinfo).toContain("MAP MAP12");
+  expect(umapinfo).toContain('levelname = "Blue Lift"');
+
+  React.act(() => client.onStatus({ ...status, map: 12 }));
+  expect(document.body.textContent).not.toContain("Level complete");
+
+  React.act(() => client.onStatus({ ...status, inLevel: false, map: 12 }));
+  expect(document.body.textContent).toContain("Level complete");
+});
+
+it("finishes a secret-slot playtest with intertext when the engine moves to an earlier map", async () => {
+  const client = await renderSolo("MAP31", "Secret", "Next up.");
+  expect(client.files.warp).toBe(31);
+  React.act(() => client.onStatus({ ...status, map: 31 }));
+  React.act(() => client.onStatus({ ...status, inLevel: false, map: 31 }));
+  expect(document.body.textContent).not.toContain("Level complete");
+  React.act(() => client.onStatus({ ...status, inLevel: true, map: 16 }));
+  expect(document.body.textContent).toContain("Level complete");
+});
+
+it("compiles a Doom 1 playtest in the episode slot and warps to it", async () => {
+  mockGame = games.doom;
+  const client = await renderSolo("MAP10", "Deimos");
+  expect(client.files.warp).toBe(10);
+  const lumps = readLumps({ name: "map.wad", data: client.files.wads[0] });
+  expect(lumps[0]?.name).toBe("E2M1");
+});
+
 function gameCanvas() {
   return defined(document.querySelector("canvas"));
 }
@@ -217,6 +311,26 @@ function button(name: string) {
   );
 }
 
+function coopSession(role: CoopSession["role"]): CoopSession {
+  return {
+    role,
+    peer: role === "host" ? 1 : 2,
+    mode: "coop",
+    skill: "medium",
+    wad: new Uint8Array(),
+    send: () => {},
+    listen: () => {},
+    players: () => 2,
+    roster: () => [
+      { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
+      { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
+    ],
+    announceStall: () => {},
+    listenStall: () => {},
+    onServerReady: () => {},
+  };
+}
+
 function network(gameTic: number, lagging = 0): NetworkState {
   return {
     connected: true,
@@ -236,26 +350,6 @@ function network(gameTic: number, lagging = 0): NetworkState {
       y: 0,
     })),
     lagging,
-  };
-}
-
-function coopSession(role: CoopSession["role"]): CoopSession {
-  return {
-    role,
-    peer: role === "host" ? 1 : 2,
-    mode: "coop",
-    skill: "medium",
-    wad: new Uint8Array(),
-    send: () => {},
-    listen: () => {},
-    players: () => 2,
-    roster: () => [
-      { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
-      { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
-    ],
-    announceStall: () => {},
-    listenStall: () => {},
-    onServerReady: () => {},
   };
 }
 
@@ -296,4 +390,26 @@ function waitingText() {
   return [...document.querySelectorAll("[role=status]")]
     .map((element) => element.textContent)
     .filter((text) => text?.startsWith("Waiting for"));
+}
+
+async function renderSolo(slot: string, name: string, intertext?: string) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  React.act(() =>
+    root?.render(
+      <GameView
+        map={{ ...testMap, name }}
+        title={name}
+        slot={slot}
+        par={null}
+        intertext={intertext}
+        onExit={() => {}}
+      />,
+    ),
+  );
+  await React.act(async () => {
+    await vi.waitFor(() => expect(options).not.toBeNull());
+  });
+  return defined(options);
 }

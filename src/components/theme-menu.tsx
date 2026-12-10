@@ -24,7 +24,7 @@ export function ThemeSubmenu() {
           }}
         >
           {themes.map((theme) => (
-            <MenuRadioItem key={theme.value} value={theme.value}>
+            <MenuRadioItem key={theme.value} value={theme.value} closeOnSelect>
               {theme.label}
             </MenuRadioItem>
           ))}

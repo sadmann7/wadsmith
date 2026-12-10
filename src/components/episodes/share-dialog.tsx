@@ -50,7 +50,7 @@ export function ShareDialog({
       <DialogContent className="w-[520px]">
         <DialogHeader>
           <div className="flex min-w-0 items-baseline gap-2.5">
-            <DialogTitle>Keep online</DialogTitle>
+            <DialogTitle>Share</DialogTitle>
             <DialogDescription>{name}</DialogDescription>
           </div>
           <DialogCloseButton />
@@ -60,12 +60,14 @@ export function ShareDialog({
             <>
               {link.secret ? (
                 <LinkField
+                  heading="Edit together"
                   label="Edit link"
                   value={editLink(location.origin, link)}
-                  hint="Opens this map to edit on any device. Anyone with it can change the map, so keep it to yourself and people you trust."
+                  hint="Anyone with this link can edit the map live with you or open it on another device. Keep it to people you trust."
                 />
               ) : null}
               <LinkField
+                heading="Let someone copy it"
                 label="View link"
                 value={viewLink(location.origin, link)}
                 hint="Gives someone their own copy of the map. Their changes stay with them."
@@ -78,11 +80,30 @@ export function ShareDialog({
               ) : null}
             </>
           ) : (
-            <p className="m-0 text-sm text-muted-foreground">
-              Keep a copy of this map online, so it survives clearing this
-              browser and opens on another device from its link. Your IWAD stays
-              in this browser.
-            </p>
+            <div className="grid gap-3">
+              <p className="m-0 text-sm text-muted-foreground">
+                Put this map online to get two links. It also survives clearing
+                this browser; your IWAD stays here.
+              </p>
+              <dl className="m-0 grid gap-2.5 rounded-(--ui-radius) border border-border bg-muted/40 p-3 text-sm">
+                <div className="grid gap-0.5">
+                  <dt className="font-medium text-foreground">Edit together</dt>
+                  <dd className="m-0 text-muted-foreground">
+                    An edit link lets anyone with it edit this map live with
+                    you, or open it on another device.
+                  </dd>
+                </div>
+                <div className="grid gap-0.5">
+                  <dt className="font-medium text-foreground">
+                    Let someone copy it
+                  </dt>
+                  <dd className="m-0 text-muted-foreground">
+                    A view link gives someone their own copy. Their changes stay
+                    with them.
+                  </dd>
+                </div>
+              </dl>
+            </div>
           )}
           {error ? (
             <p className="m-0 text-sm text-destructive" role="alert">
@@ -92,7 +113,7 @@ export function ShareDialog({
         </div>
         <DialogFooter className="justify-between">
           {link ? (
-            <Button onClick={onStop}>Stop keeping it online here</Button>
+            <Button onClick={onStop}>Stop sharing here</Button>
           ) : (
             <span />
           )}
@@ -102,7 +123,7 @@ export function ShareDialog({
             </Button>
           ) : (
             <Button variant="primary" disabled={busy} onClick={share}>
-              {busy ? "Putting it online…" : "Put it online"}
+              {busy ? "Getting links…" : "Get links"}
             </Button>
           )}
         </DialogFooter>
@@ -112,24 +133,32 @@ export function ShareDialog({
 }
 
 interface LinkFieldProps {
+  heading: string;
   label: string;
   value: string;
   hint: string;
 }
 
-function LinkField({ label, value, hint }: LinkFieldProps) {
+function LinkField({ heading, label, value, hint }: LinkFieldProps) {
   const [copied, setCopied] = React.useState(false);
+  const inputId = React.useId();
+  const hintId = React.useId();
   return (
     <div className="grid gap-1.5">
+      <label htmlFor={inputId} className="text-sm font-medium text-foreground">
+        {heading}
+      </label>
       <div className="flex gap-2">
         <Input
+          id={inputId}
           className="min-w-0 flex-1 font-mono text-xs"
-          aria-label={label}
+          aria-describedby={hintId}
           readOnly
           value={value}
           onFocus={(event) => event.currentTarget.select()}
         />
         <Button
+          aria-label={copied ? `Copied ${label.toLowerCase()}` : undefined}
           onClick={() =>
             void navigator.clipboard
               ?.writeText(value)
@@ -144,7 +173,9 @@ function LinkField({ label, value, hint }: LinkFieldProps) {
           {copied ? "Copied" : `Copy ${label.toLowerCase()}`}
         </Button>
       </div>
-      <p className="m-0 text-sm text-muted-foreground">{hint}</p>
+      <p id={hintId} className="m-0 text-sm text-muted-foreground">
+        {hint}
+      </p>
     </div>
   );
 }

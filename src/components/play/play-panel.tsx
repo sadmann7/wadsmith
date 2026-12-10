@@ -13,6 +13,7 @@ import {
   engineSlot,
   type GameInfo,
   indexSlot,
+  playSlotIndex,
   slotCount,
   statusIndex,
   statusSlot,
@@ -49,7 +50,7 @@ import {
   type Skill,
 } from "@/lib/engine/runtime";
 import { RunRecorder } from "@/lib/engine/trail";
-import { compileEpisode, compileMap, type Lump } from "@/lib/wad/compile";
+import { compileEpisode, type Lump } from "@/lib/wad/compile";
 import { inspectWads } from "@/lib/wad/inspect";
 
 import { ExitConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
@@ -238,6 +239,7 @@ function loadScreen(): Screen {
 }
 
 const noteMessageMs = 2000;
+const leftNoticeMs = 5000;
 // Escape can reach the page just after it released the pointer.
 const escapeGraceMs = 300;
 const mouseFireSource = "mouse";
@@ -344,6 +346,8 @@ function GameSession({
   const mouseFire = React.useRef(new MouseFire());
   const soundRef = React.useRef(sound);
   const noteTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const leftNoticeTimer =
+    React.useRef<ReturnType<typeof setTimeout>>(undefined);
   const leaveGame = React.useEffectEvent(onExit);
   const reportRun = React.useEffectEvent((run: PlaytestRun) => onRun?.(run));
   const recorderRef = React.useRef<RunRecorder | null>(null);
@@ -355,6 +359,7 @@ function GameSession({
     (Point & { tic: number }) | null
   >(null);
   const [noteSaved, setNoteSaved] = React.useState(false);
+  const [leftNotice, setLeftNotice] = React.useState<string | null>(null);
   const [finished, setFinished] = React.useState(false);
   const [levelIndex, setLevelIndex] = React.useState(0);
   const [between, setBetween] = React.useState<GameStatus | null>(null);
@@ -363,10 +368,11 @@ function GameSession({
   const level = episode?.[levelIndex] ?? {
     map,
     title,
-    slot:
-      files && status
+    slot: files
+      ? status
         ? statusSlot(game, status.episode, status.map)
-        : engineSlot(slot, game),
+        : engineSlot(slot, game)
+      : engineSlot(indexSlot(playSlotIndex(slot, game)), game),
     par,
   };
   const [network, setNetwork] = React.useState<NetworkState | null>(null);
@@ -411,7 +417,13 @@ function GameSession({
     if (cheats.god || cheats.noclip) recorderRef.current?.markCheated();
   }, [cheats]);
 
-  React.useEffect(() => () => clearTimeout(noteTimer.current), []);
+  React.useEffect(
+    () => () => {
+      clearTimeout(noteTimer.current);
+      clearTimeout(leftNoticeTimer.current);
+    },
+    [],
+  );
 
   React.useEffect(() => {
     let stopped = false;
@@ -425,6 +437,11 @@ function GameSession({
     let lastGameTic = -1;
     let gameTicChangedAt = performance.now();
     let stalled: number[] = [];
+    const seenPeers = new Map<number, string>();
+    for (const player of coop?.roster() ?? []) {
+      if (player.peer !== coop?.peer) seenPeers.set(player.peer, player.name);
+    }
+    let activePeers = new Set<number>();
     let ending = false;
     // Only one map's playtest is recorded: an episode or a loaded WAD plays
     // maps the editor isn't showing.
@@ -462,6 +479,7 @@ function GameSession({
         if (stopped || !canvas || !context) return;
         canvas.focus();
         setGame(iwad.game);
+        const startSlot = episode ? 1 : playSlotIndex(slot, iwad.game);
         const built =
           coop?.wad ??
           (episode
@@ -474,12 +492,20 @@ function GameSession({
                 texturesOf(iwad),
               )
             : map &&
-              compileMap(
-                map,
-                engineSlot(indexSlot(1), iwad.game),
-                { par, music, sky, intertext },
+              compileEpisode(
+                [
+                  {
+                    slot: engineSlot(indexSlot(startSlot), iwad.game),
+                    map,
+                    par,
+                    music,
+                    sky,
+                    intertext,
+                    lumps,
+                  },
+                ],
+                iwad.game,
                 texturesOf(iwad),
-                lumps,
               ));
         client = startGameClient({
           iwad: { game: iwad.game, data: iwad.data },
@@ -489,7 +515,7 @@ function GameSession({
             complevel: built
               ? inspectWads([{ name: "map.wad", data: built }]).complevel
               : "vanilla",
-            warp: 1,
+            warp: startSlot,
           },
           sound: soundRef.current,
           screen,
@@ -505,18 +531,22 @@ function GameSession({
           // its own levels.
           onStatus: (next) => {
             const reached = statusIndex(iwad.game, next.episode, next.map);
-            const total = episode?.length ?? 1;
+            const lastSlot = episode ? episode.length : startSlot;
             // Text after the last map shows in the engine's finale, so the
             // game ends once the engine moves on past the maps played. An ending
             // map never leaves its finale and the last slot has nothing after
             // it, so there the game still ends at the tally.
             const lastText =
               Boolean(episode ? episode.at(-1)?.intertext : intertext) &&
-              total < slotCount(iwad.game) &&
-              !endsGame(engineSlot(indexSlot(total), iwad.game));
+              lastSlot < slotCount(iwad.game) &&
+              !endsGame(engineSlot(indexSlot(lastSlot), iwad.game));
             if (next.inLevel && netStarted) {
-              const limit = files ? lastLevel : total;
-              if (limit !== undefined && reached > limit) {
+              const past = files
+                ? lastLevel !== undefined && reached > lastLevel
+                : episode
+                  ? reached > episode.length
+                  : reached !== startSlot;
+              if (past) {
                 finish();
                 return;
               }
@@ -538,7 +568,7 @@ function GameSession({
               setBetween(null);
             }
             if (reachedLevel && !next.inLevel && !files) {
-              if (reached >= total && !lastText) {
+              if ((!episode || reached >= episode.length) && !lastText) {
                 finish();
                 return;
               }
@@ -546,7 +576,7 @@ function GameSession({
               // last map's tally runs on its own, since no level follows it.
               if (
                 episode &&
-                reached < total &&
+                reached < episode.length &&
                 advanceTimer.current === undefined &&
                 !next.inFinale
               ) {
@@ -572,6 +602,33 @@ function GameSession({
                 onState: (state) => {
                   setNetwork(state);
                   if (state.playersInGame > 1) netStarted = true;
+                  for (const player of coop.roster()) {
+                    if (player.peer !== coop.peer) {
+                      seenPeers.set(player.peer, player.name);
+                    }
+                  }
+                  const currentPeers = new Set(
+                    state.scores
+                      .map((score) => score.peer)
+                      .filter((peer) => peer !== coop.peer),
+                  );
+                  if (netStarted && !ending) {
+                    const departed = [...activePeers].filter(
+                      (peer) => !currentPeers.has(peer),
+                    );
+                    if (departed.length > 0) {
+                      const names = departed.map(
+                        (peer) => seenPeers.get(peer) ?? nameOf(coop, peer),
+                      );
+                      setLeftNotice(`${names.join(", ")} left the game.`);
+                      clearTimeout(leftNoticeTimer.current);
+                      leftNoticeTimer.current = setTimeout(
+                        () => setLeftNotice(null),
+                        leftNoticeMs,
+                      );
+                    }
+                  }
+                  activePeers = currentPeers;
                   if (coop.role !== "host") return;
                   if (ending && state.playersInGame <= 1) {
                     client?.stop();
@@ -628,6 +685,7 @@ function GameSession({
     map,
     lumps,
     files,
+    slot,
     episode,
     screen,
     width,
@@ -852,6 +910,7 @@ function GameSession({
     }
     const typing = (event.target as Element).closest?.("form");
     if (event.code === "Escape") {
+      if (event.defaultPrevented) return;
       event.preventDefault();
       if (noteSpot) closeNote();
       else if (captureRef.current.mode === "locked") document.exitPointerLock();
@@ -977,6 +1036,7 @@ function GameSession({
             noteOpen={noteSpot !== null}
             mouseMode={capture.mode}
             noteSaved={noteSaved}
+            leftNotice={leftNotice}
             finished={finished}
             audioUnavailable={audioUnavailable}
             onRestart={onRestart}

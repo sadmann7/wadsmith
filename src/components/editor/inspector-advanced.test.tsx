@@ -5,6 +5,7 @@ import { afterEach, expect, it } from "vitest";
 
 import type { Complevel, GameMap } from "@/lib/map/types";
 
+import { updateSector } from "@/lib/map/edit";
 import { sectorEdges, wallKey } from "@/lib/map/geometry";
 import { testMap } from "@/lib/map/test-map";
 import { createFlatAssets } from "@/lib/wad/assets";
@@ -171,6 +172,36 @@ it("keeps a room's special number and tag in Advanced", () => {
   const advanced = advancedSection();
   expect(advanced.textContent).toContain("Special number");
   expect(advanced.textContent).toContain("Tag");
+  expect(document.body.textContent).toContain("Works as a lift");
+});
+
+it("shows lift trigger and height fields when a room works as a lift", () => {
+  const liftRoom = {
+    ...room,
+    floor: 128,
+    ceiling: 256,
+    lift: { trigger: "use" as const, repeat: true },
+  };
+  render(
+    <SectorInspector
+      map={{
+        ...withLevel("vanilla"),
+        sectors: [liftRoom, ...testMap.sectors.slice(1)],
+      }}
+      sector={liftRoom}
+      assets={assets}
+      onChange={() => {}}
+    />,
+  );
+  expect(document.body.textContent).toContain("Triggered by");
+  expect(document.body.textContent).toContain("Works");
+  expect(document.body.textContent).toContain("Moves fast");
+  expect(
+    document.querySelector('[aria-label="Low"]')?.getAttribute("role"),
+  ).toBe("spinbutton");
+  expect(
+    document.querySelector('[aria-label="High"]')?.getAttribute("role"),
+  ).toBe("spinbutton");
 });
 
 it("keeps Closes again on when a door opens with a switch", async () => {
@@ -224,6 +255,28 @@ it("hides Boom and MBF thing flags on a vanilla map", () => {
   expect(advancedSection().textContent).toContain("Only in network games");
   expect(document.body.textContent).not.toContain("(Boom)");
   expect(document.body.textContent).not.toContain("(MBF)");
+});
+
+it("shows Secret door on by default next to a secret room and toggles it", () => {
+  const behindSecret = updateSector(testMap, "sector-3", { effect: "secret" });
+  const doorRoom = behindSecret.sectors[3];
+  const changes: Partial<typeof doorRoom>[] = [];
+  render(
+    <SectorInspector
+      map={behindSecret}
+      sector={doorRoom}
+      assets={assets}
+      onChange={(patch) => changes.push(patch)}
+    />,
+  );
+  const toggle = [
+    ...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]'),
+  ].find((button) =>
+    button.closest("label")?.textContent?.includes("Secret door"),
+  );
+  expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  React.act(() => toggle?.click());
+  expect(changes.at(-1)?.door?.secret).toBe(false);
 });
 
 function withLevel(complevel: Complevel): GameMap {

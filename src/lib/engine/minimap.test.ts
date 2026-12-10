@@ -148,8 +148,18 @@ describe("secretAreas", () => {
 
   it("finds a room marked secret even with no secret line leading to it", () => {
     expect(secretAreas({ ...starterMap, lines: {} }).map(named)).toEqual([
-      ["Secret"],
+      ["Secret", "Secret door"],
     ]);
+    const unhiddenDoor = {
+      ...starterMap,
+      lines: {},
+      sectors: starterMap.sectors.map((sector) =>
+        sector.name === "Secret door" && sector.door
+          ? { ...sector, door: { ...sector.door, secret: false } }
+          : sector,
+      ),
+    };
+    expect(secretAreas(unhiddenDoor).map(named)).toEqual([["Secret"]]);
     expect(
       secretAreas(firstLight).map((ids) =>
         ids.map((id) => firstLight.sectors.find((s) => s.id === id)?.name),

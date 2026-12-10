@@ -823,7 +823,7 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
   return (
     <>
       <Heading>
-        {room.name} · {room.door ? "Door" : "Room"}
+        {room.name} · {room.door ? "Door" : room.lift ? "Lift" : "Room"}
       </Heading>
       <SubMenu icon={Plus} label="Add room">
         {roomSides.map(({ side, label }) => {
@@ -852,7 +852,9 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
         reason="Player starts here"
         onSelect={() =>
           onCommit(
-            setRoomDoor(map, room.id, room.door ? undefined : defaultDoor),
+            setRoomDoor(map, room.id, room.door ? undefined : defaultDoor, {
+              rename: true,
+            }),
           )
         }
       >
@@ -1094,13 +1096,13 @@ function SwitchMenu({ id, ...props }: SwitchMenuProps) {
   const item = map.switches.find((entry) => entry.id === id);
   if (!item) return null;
   const room = map.sectors.find((sector) => sector.id === item.sector);
-  const doors = map.sectors.filter((sector) => sector.door);
+  const doors = map.sectors.filter((sector) => sector.door || sector.lift);
   return (
     <>
       <Heading>Switch · {room?.name}</Heading>
       <SubMenu
         icon={Link}
-        label="Connect to door"
+        label="Connect to"
         disabled={!doors.length}
         reason="No doors in map"
       >
