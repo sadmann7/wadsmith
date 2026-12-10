@@ -328,8 +328,8 @@ const modeHints: Record<EditMode, string> = {
 };
 
 const toolHints: Record<Exclude<MapTool, "select">, string> = {
-  draw: "Click corners, then click the first one or press Enter. Esc stops drawing. A room drawn against a wall shares corners with it.",
-  line: "Click points inside a room, then click the last one again or press Enter. Esc stops drawing. A line can hold a middle texture or a walk-over action.",
+  draw: "Click corners, or use arrows and Enter/Space; Enter on the first closes. Esc stops. A room against a wall shares corners.",
+  line: "Click points in a room, or use arrows and Enter/Space; Enter finishes. Esc stops. A line holds a middle texture or action.",
   thing:
     "Click a floor to place it, or press Enter in 3D to place it ahead. Esc, or picking the thing again, stops placing.",
   switch:
@@ -631,6 +631,65 @@ export function EditorScreen({
     point: Point;
   } | null>(null);
   const [menu] = React.useState(() => createMenuController());
+  const [menubarMenus] = React.useState(() => [
+    createMenuController(),
+    createMenuController(),
+    createMenuController(),
+    createMenuController(),
+  ]);
+  const menubarTriggers = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const [menubarIndex, setMenubarIndex] = React.useState(0);
+  const moveMenubar = (next: number, open: boolean) => {
+    const count = menubarMenus.length;
+    const target = ((next % count) + count) % count;
+    if (open) {
+      menubarTriggers.current[target]?.focus();
+      setMenubarIndex(target);
+      for (let i = 0; i < count; i += 1) {
+        if (i !== target && menubarMenus[i].isOpen()) menubarMenus[i].close();
+      }
+      void menubarMenus[target].open({ focus: "first" });
+    } else {
+      setMenubarIndex(target);
+      menubarTriggers.current[target]?.focus();
+    }
+  };
+  const onMenubarTriggerKeyDown =
+    (index: number) => (event: React.KeyboardEvent) => {
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        moveMenubar(index + 1, false);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        moveMenubar(index - 1, false);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        moveMenubar(0, false);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        moveMenubar(menubarMenus.length - 1, false);
+      }
+    };
+  const onMenubarContentKeyDown =
+    (index: number) => (event: React.KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !event.currentTarget.contains(target)) return;
+      if (event.key === "ArrowRight") {
+        if (target.closest('[aria-haspopup="menu"]')) return;
+        event.preventDefault();
+        moveMenubar(index + 1, true);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        moveMenubar(index - 1, true);
+      }
+    };
+  const onMenubarTriggerHover = (index: number) => () => {
+    const openIndex = menubarMenus.findIndex((controller) =>
+      controller.isOpen(),
+    );
+    if (openIndex >= 0 && openIndex !== index) moveMenubar(index, true);
+  };
   const [menuTarget, setMenuTarget] = React.useState<MapTarget | null>(null);
   const [menuScope, setMenuScope] = React.useState<"map" | "scene">("map");
   const menuTargetRef = React.useRef<MapTarget | null>(null);
@@ -2867,6 +2926,9 @@ export function EditorScreen({
         {/* Only the map takes an agent's steps, so the controls around it stay
             out of what a browser agent sees. */}
         <header className="topbar" data-agent-hidden>
+          <h1 className="sr-only">
+            {slot} {mapName}
+          </h1>
           {navigation({
             open: isSidebarOpen,
             onOpenChange: setIsSidebarOpen,
@@ -2886,10 +2948,27 @@ export function EditorScreen({
             onEpisodeHome={onOpenEpisodes}
           />
           <span className="separator" aria-hidden="true" />
-          <div className="flex items-center gap-0.5">
-            <Menu onAction={(action) => runFileAction(action)}>
-              <TopMenuTrigger>File</TopMenuTrigger>
-              <MenuContent>
+          <div
+            role="menubar"
+            aria-label="Editor menus"
+            className="flex items-center gap-0.5"
+          >
+            <Menu
+              controller={menubarMenus[0]}
+              onAction={(action) => runFileAction(action)}
+            >
+              <TopMenuTrigger
+                triggerRef={(el) => {
+                  menubarTriggers.current[0] = el;
+                }}
+                tabIndex={menubarIndex === 0 ? 0 : -1}
+                onFocus={() => setMenubarIndex(0)}
+                onKeyDown={onMenubarTriggerKeyDown(0)}
+                onPointerEnter={onMenubarTriggerHover(0)}
+              >
+                File
+              </TopMenuTrigger>
+              <MenuContent onKeyDown={onMenubarContentKeyDown(0)}>
                 <MenuItem value="episodes">Episode home</MenuItem>
                 <MenuItem value="new">New map…</MenuItem>
                 <MenuItem value="settings">Map settings…</MenuItem>
@@ -2905,9 +2984,22 @@ export function EditorScreen({
                 ) : null}
               </MenuContent>
             </Menu>
-            <Menu onAction={(action) => runEditAction(action)}>
-              <TopMenuTrigger>Edit</TopMenuTrigger>
-              <MenuContent>
+            <Menu
+              controller={menubarMenus[1]}
+              onAction={(action) => runEditAction(action)}
+            >
+              <TopMenuTrigger
+                triggerRef={(el) => {
+                  menubarTriggers.current[1] = el;
+                }}
+                tabIndex={menubarIndex === 1 ? 0 : -1}
+                onFocus={() => setMenubarIndex(1)}
+                onKeyDown={onMenubarTriggerKeyDown(1)}
+                onPointerEnter={onMenubarTriggerHover(1)}
+              >
+                Edit
+              </TopMenuTrigger>
+              <MenuContent onKeyDown={onMenubarContentKeyDown(1)}>
                 <MenuItem
                   value="undo"
                   shortcut={shortcutKeys.undo}
@@ -2976,9 +3068,22 @@ export function EditorScreen({
                 </MenuItem>
               </MenuContent>
             </Menu>
-            <Menu onAction={(action) => runViewAction(action)}>
-              <TopMenuTrigger>View</TopMenuTrigger>
-              <MenuContent>
+            <Menu
+              controller={menubarMenus[2]}
+              onAction={(action) => runViewAction(action)}
+            >
+              <TopMenuTrigger
+                triggerRef={(el) => {
+                  menubarTriggers.current[2] = el;
+                }}
+                tabIndex={menubarIndex === 2 ? 0 : -1}
+                onFocus={() => setMenubarIndex(2)}
+                onKeyDown={onMenubarTriggerKeyDown(2)}
+                onPointerEnter={onMenubarTriggerHover(2)}
+              >
+                View
+              </TopMenuTrigger>
+              <MenuContent onKeyDown={onMenubarContentKeyDown(2)}>
                 <MenuRadioGroup
                   value={visibleLayout}
                   onValueChange={changeLayout}
@@ -3044,9 +3149,22 @@ export function EditorScreen({
                 </MenuItem>
               </MenuContent>
             </Menu>
-            <Menu onAction={(action) => runMapAction(action)}>
-              <TopMenuTrigger>Map</TopMenuTrigger>
-              <MenuContent>
+            <Menu
+              controller={menubarMenus[3]}
+              onAction={(action) => runMapAction(action)}
+            >
+              <TopMenuTrigger
+                triggerRef={(el) => {
+                  menubarTriggers.current[3] = el;
+                }}
+                tabIndex={menubarIndex === 3 ? 0 : -1}
+                onFocus={() => setMenubarIndex(3)}
+                onKeyDown={onMenubarTriggerKeyDown(3)}
+                onPointerEnter={onMenubarTriggerHover(3)}
+              >
+                Map
+              </TopMenuTrigger>
+              <MenuContent onKeyDown={onMenubarContentKeyDown(3)}>
                 <MenuItem value="check" disabled={checks.length === 0}>
                   Check map
                 </MenuItem>
@@ -4687,11 +4805,29 @@ function countOf(count: number, one: string, many: string) {
 
 interface TopMenuTriggerProps {
   children: React.ReactNode;
+  triggerRef?: React.Ref<HTMLButtonElement>;
+  tabIndex?: number;
+  onFocus?: React.FocusEventHandler<HTMLButtonElement>;
+  onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>;
+  onPointerEnter?: React.PointerEventHandler<HTMLButtonElement>;
 }
 
-function TopMenuTrigger({ children }: TopMenuTriggerProps) {
+function TopMenuTrigger({
+  children,
+  triggerRef,
+  tabIndex,
+  onFocus,
+  onKeyDown,
+  onPointerEnter,
+}: TopMenuTriggerProps) {
   return (
     <MenuTrigger
+      ref={triggerRef}
+      role="menuitem"
+      tabIndex={tabIndex}
+      onFocus={onFocus}
+      onKeyDown={onKeyDown}
+      onPointerEnter={onPointerEnter}
       className={buttonVariants({
         variant: "ghost",
         className:
