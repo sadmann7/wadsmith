@@ -63,6 +63,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   React.act(() => root?.unmount());
   root = null;
   options = null;
@@ -203,6 +204,55 @@ it("tells a guest that Esc leaves a finished game", async () => {
   );
 });
 
+it("tells the host by name when a co-op guest leaves", async () => {
+  let roster = [
+    { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
+    { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
+  ];
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  React.act(() =>
+    root?.render(
+      <GameView
+        map={testMap}
+        title="Test"
+        slot="MAP01"
+        par={null}
+        coop={{ ...coopSession("host"), roster: () => roster }}
+        onExit={() => {}}
+      />,
+    ),
+  );
+  await React.act(async () => {
+    await vi.waitFor(() => expect(options).not.toBeNull());
+  });
+  vi.useFakeTimers();
+  const client = defined(options);
+  report(client, status, network(10));
+  // The room drops the guest from the roster before the engine reports it.
+  roster = [{ peer: 1, name: "Host", ready: true, progress: 1, ping: null }];
+  const afterLeave: NetworkState = {
+    ...network(20),
+    playersInGame: 1,
+    scores: [network(20).scores[0]],
+  };
+  report(client, status, afterLeave);
+  expect(
+    [...document.querySelectorAll('[role="status"]')].map(
+      (element) => element.textContent,
+    ),
+  ).toContain("Guest left the game.");
+  React.act(() => {
+    vi.advanceTimersByTime(5000);
+  });
+  expect(
+    [...document.querySelectorAll('[role="status"]')].map(
+      (element) => element.textContent,
+    ),
+  ).not.toContain("Guest left the game.");
+});
+
 it("compiles a solo playtest in the map's own slot and warps to it", async () => {
   const client = await renderSolo("MAP12", "Blue Lift");
   expect(client.files.warp).toBe(12);
@@ -261,6 +311,26 @@ function button(name: string) {
   );
 }
 
+function coopSession(role: CoopSession["role"]): CoopSession {
+  return {
+    role,
+    peer: role === "host" ? 1 : 2,
+    mode: "coop",
+    skill: "medium",
+    wad: new Uint8Array(),
+    send: () => {},
+    listen: () => {},
+    players: () => 2,
+    roster: () => [
+      { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
+      { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
+    ],
+    announceStall: () => {},
+    listenStall: () => {},
+    onServerReady: () => {},
+  };
+}
+
 function network(gameTic: number, lagging = 0): NetworkState {
   return {
     connected: true,
@@ -307,26 +377,6 @@ async function renderCoop(
     await vi.waitFor(() => expect(options).not.toBeNull());
   });
   return defined(options);
-}
-
-function coopSession(role: CoopSession["role"]): CoopSession {
-  return {
-    role,
-    peer: role === "host" ? 1 : 2,
-    mode: "coop",
-    skill: "medium",
-    wad: new Uint8Array(),
-    send: () => {},
-    listen: () => {},
-    players: () => 2,
-    roster: () => [
-      { peer: 1, name: "Host", ready: true, progress: 1, ping: null },
-      { peer: 2, name: "Guest", ready: true, progress: 1, ping: 20 },
-    ],
-    announceStall: () => {},
-    listenStall: () => {},
-    onServerReady: () => {},
-  };
 }
 
 function report(client: ClientOptions, next: GameStatus, state: NetworkState) {

@@ -1951,7 +1951,7 @@ export const mapEditor = definePrimitive({
           reportView();
           if (element.clientWidth === 0 || element.clientHeight === 0) return;
           if (fitted) {
-            if (getIsFitView()) fitMap();
+            if (getIsFitView() && store.get().drawing.length === 0) fitMap();
             return;
           }
           fitMap();

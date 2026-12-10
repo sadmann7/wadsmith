@@ -600,14 +600,44 @@ export function removeSector(map: GameMap, id: string): GameMap {
   );
 }
 
+const defaultRoomName = /^Room \d+$/;
+const defaultDoorName = /^Door \d+$/;
+
+export function nextSectorNumber(
+  sectors: readonly Sector[],
+  prefix: "Room" | "Door" = "Room",
+) {
+  const taken = new Set(sectors.map((sector) => sector.name));
+  let number = 1;
+  while (taken.has(`${prefix} ${number}`)) number += 1;
+  return number;
+}
+
 export function setRoomDoor(
   map: GameMap,
   id: string,
   door: DoorSettings | undefined,
+  options?: { rename?: boolean },
 ): GameMap {
+  const sector = map.sectors.find((item) => item.id === id);
+  const name =
+    options?.rename &&
+    sector &&
+    door &&
+    !sector.door &&
+    defaultRoomName.test(sector.name)
+      ? `Door ${nextSectorNumber(map.sectors, "Door")}`
+      : options?.rename &&
+          sector &&
+          !door &&
+          sector.door &&
+          defaultDoorName.test(sector.name)
+        ? `Room ${nextSectorNumber(map.sectors, "Room")}`
+        : undefined;
   const updated = updateSector(map, id, {
     door,
     ...(door ? { lift: undefined } : {}),
+    ...(name ? { name } : {}),
   });
   if (door) return updated;
   return {
@@ -880,7 +910,7 @@ export function roomDefaults(index: number) {
 // takes only that room's heights. A sky ceiling stays behind, since a door
 // under one between two sky rooms shows sky, not its face.
 export function newRoomLooks(map: GameMap, corners: Point[]) {
-  const starter = roomDefaults(map.sectors.length + 1);
+  const starter = roomDefaults(nextSectorNumber(map.sectors, "Room"));
   const neighbour = widestNeighbour(map, corners);
   if (!neighbour) {
     const around = roomAround(map, corners);
@@ -1445,7 +1475,7 @@ export function fillHole(
         {
           id: roomId,
           vertices: hole,
-          ...roomDefaults(map.sectors.length + 1),
+          ...roomDefaults(nextSectorNumber(map.sectors, "Room")),
           floor: sector.floor,
           ceiling: sector.ceiling,
           light: sector.light,

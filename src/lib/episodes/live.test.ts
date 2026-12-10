@@ -461,6 +461,21 @@ describe("live editing in the browser", () => {
       "wss://rooms.example.com/maps/abc/live",
     );
   });
+
+  it("updates other editors when a peer sets its name", async () => {
+    const server = fakeServer(testMap);
+    const ana = server.join("Ana");
+    const bo = server.join("");
+    await ready(server);
+    expect(ana.seen.peers).toEqual([{ peer: 2, name: "", at: null }]);
+    bo.live.setName("Bo");
+    server.run();
+    expect(ana.seen.peers).toEqual([{ peer: 2, name: "Bo", at: null }]);
+    bo.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    await ready(server);
+    expect(ana.seen.peers).toEqual([{ peer: 2, name: "Bo", at: null }]);
+  });
 });
 
 // Stands in for a map's Durable Object. It takes messages off a queue one at
@@ -583,6 +598,15 @@ function fakeServer(start: GameMap) {
             type: "cursor",
             peer: from.peer,
             at: { x: data.x, y: data.y },
+          });
+        }
+      } else if (data.type === "rename") {
+        for (const socket of sockets) {
+          if (socket === from) continue;
+          socket.hear({
+            type: "rename",
+            peer: from.peer,
+            name: data.name,
           });
         }
       }

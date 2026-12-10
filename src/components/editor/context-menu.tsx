@@ -792,7 +792,9 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
         disabled={!room.door && holdsPlayer}
         onSelect={() =>
           onCommit(
-            setRoomDoor(map, room.id, room.door ? undefined : defaultDoor),
+            setRoomDoor(map, room.id, room.door ? undefined : defaultDoor, {
+              rename: true,
+            }),
           )
         }
       >

@@ -1553,8 +1553,8 @@ export function EditorScreen({
           making
             ? room.door
               ? next
-              : setRoomDoor(next, room.id, defaultDoor)
-            : setRoomDoor(next, room.id, undefined),
+              : setRoomDoor(next, room.id, defaultDoor, { rename: true })
+            : setRoomDoor(next, room.id, undefined, { rename: true }),
         map,
       ),
       making
@@ -3396,6 +3396,7 @@ export function EditorScreen({
                   {showMapDock ? (
                     <PlayerDock
                       isCollapsed={isDockCollapsed}
+                      isDrawing={draftCorners.length > 0}
                       onCollapsedChange={collapseDock}
                       actions={
                         <Toggle
@@ -3907,10 +3908,14 @@ export function EditorScreen({
                             if (change === true) {
                               return room.door
                                 ? next
-                                : setRoomDoor(next, room.id, defaultDoor);
+                                : setRoomDoor(next, room.id, defaultDoor, {
+                                    rename: true,
+                                  });
                             }
                             if (change === false) {
-                              return setRoomDoor(next, room.id, undefined);
+                              return setRoomDoor(next, room.id, undefined, {
+                                rename: true,
+                              });
                             }
                             if (!room.door) return next;
                             if (typeof change === "function") {
@@ -3960,11 +3965,15 @@ export function EditorScreen({
                               patch.door.key === sector.door?.key &&
                               patch.door.opensBy === sector.door?.opensBy
                               ? setDoorTexture(
-                                  setRoomDoor(map, sector.id, patch.door),
+                                  setRoomDoor(map, sector.id, patch.door, {
+                                    rename: true,
+                                  }),
                                   sector.id,
                                   patch.door.texture,
                                 )
-                              : setRoomDoor(map, sector.id, patch.door)
+                              : setRoomDoor(map, sector.id, patch.door, {
+                                  rename: true,
+                                })
                             : "lift" in patch
                               ? setRoomLift(map, sector.id, patch.lift)
                               : patch.wallTexture
@@ -4362,6 +4371,7 @@ export function EditorScreen({
               return `Couldn't build the map. ${(error as Error).message}`;
             }
             setBuilding(false);
+            setNotice(`Downloaded ${fileName}.`);
             return null;
           }}
           onShow={(issue) => {

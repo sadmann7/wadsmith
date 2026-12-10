@@ -239,6 +239,7 @@ function loadScreen(): Screen {
 }
 
 const noteMessageMs = 2000;
+const leftNoticeMs = 5000;
 // Escape can reach the page just after it released the pointer.
 const escapeGraceMs = 300;
 const mouseFireSource = "mouse";
@@ -345,6 +346,8 @@ function GameSession({
   const mouseFire = React.useRef(new MouseFire());
   const soundRef = React.useRef(sound);
   const noteTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const leftNoticeTimer =
+    React.useRef<ReturnType<typeof setTimeout>>(undefined);
   const leaveGame = React.useEffectEvent(onExit);
   const reportRun = React.useEffectEvent((run: PlaytestRun) => onRun?.(run));
   const recorderRef = React.useRef<RunRecorder | null>(null);
@@ -356,6 +359,7 @@ function GameSession({
     (Point & { tic: number }) | null
   >(null);
   const [noteSaved, setNoteSaved] = React.useState(false);
+  const [leftNotice, setLeftNotice] = React.useState<string | null>(null);
   const [finished, setFinished] = React.useState(false);
   const [levelIndex, setLevelIndex] = React.useState(0);
   const [between, setBetween] = React.useState<GameStatus | null>(null);
@@ -413,7 +417,13 @@ function GameSession({
     if (cheats.god || cheats.noclip) recorderRef.current?.markCheated();
   }, [cheats]);
 
-  React.useEffect(() => () => clearTimeout(noteTimer.current), []);
+  React.useEffect(
+    () => () => {
+      clearTimeout(noteTimer.current);
+      clearTimeout(leftNoticeTimer.current);
+    },
+    [],
+  );
 
   React.useEffect(() => {
     let stopped = false;
@@ -427,6 +437,11 @@ function GameSession({
     let lastGameTic = -1;
     let gameTicChangedAt = performance.now();
     let stalled: number[] = [];
+    const seenPeers = new Map<number, string>();
+    for (const player of coop?.roster() ?? []) {
+      if (player.peer !== coop?.peer) seenPeers.set(player.peer, player.name);
+    }
+    let activePeers = new Set<number>();
     let ending = false;
     // Only one map's playtest is recorded: an episode or a loaded WAD plays
     // maps the editor isn't showing.
@@ -587,6 +602,33 @@ function GameSession({
                 onState: (state) => {
                   setNetwork(state);
                   if (state.playersInGame > 1) netStarted = true;
+                  for (const player of coop.roster()) {
+                    if (player.peer !== coop.peer) {
+                      seenPeers.set(player.peer, player.name);
+                    }
+                  }
+                  const currentPeers = new Set(
+                    state.scores
+                      .map((score) => score.peer)
+                      .filter((peer) => peer !== coop.peer),
+                  );
+                  if (netStarted && !ending) {
+                    const departed = [...activePeers].filter(
+                      (peer) => !currentPeers.has(peer),
+                    );
+                    if (departed.length > 0) {
+                      const names = departed.map(
+                        (peer) => seenPeers.get(peer) ?? nameOf(coop, peer),
+                      );
+                      setLeftNotice(`${names.join(", ")} left the game.`);
+                      clearTimeout(leftNoticeTimer.current);
+                      leftNoticeTimer.current = setTimeout(
+                        () => setLeftNotice(null),
+                        leftNoticeMs,
+                      );
+                    }
+                  }
+                  activePeers = currentPeers;
                   if (coop.role !== "host") return;
                   if (ending && state.playersInGame <= 1) {
                     client?.stop();
@@ -993,6 +1035,7 @@ function GameSession({
             noteOpen={noteSpot !== null}
             mouseMode={capture.mode}
             noteSaved={noteSaved}
+            leftNotice={leftNotice}
             finished={finished}
             audioUnavailable={audioUnavailable}
             onRestart={onRestart}
