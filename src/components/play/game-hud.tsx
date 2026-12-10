@@ -23,6 +23,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Slider } from "@/components/ui/slider";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { skillNames } from "@/lib/engine/coop";
 import {
   fromEngine,
@@ -93,8 +98,6 @@ const lowHealth = 25;
 const panelClass = "pointer-events-auto rounded-[3px] bg-card/90";
 const buttonClass = `${panelClass} flex items-center gap-2 border-0 px-3 py-2 text-foreground hover:bg-muted`;
 const noticeClass = "m-0 rounded-[3px] bg-void/50 px-2.5 py-1 text-xs";
-const iconButtonClass =
-  "flex size-[30px] items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-muted-foreground hover:bg-muted hover:text-foreground";
 
 export function formatTime(tics: number) {
   const seconds = Math.floor(tics / ticsPerSecond);
@@ -198,12 +201,9 @@ export function GameTopBar({
       </span>
       <span aria-hidden="true" className="separator max-[640px]:hidden" />
       <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          className={iconButtonClass}
-          aria-label={sound.muted ? "Unmute" : "Mute"}
-          aria-pressed={sound.muted}
-          title={sound.muted ? "Unmute" : "Mute"}
+        <TopBarButton
+          label={sound.muted ? "Unmute" : "Mute"}
+          isPressed={sound.muted}
           onClick={(event) => {
             onSoundChange({ ...sound, muted: !sound.muted });
             // A mouse click shouldn't take the keys away from the game.
@@ -211,7 +211,7 @@ export function GameTopBar({
           }}
         >
           <SoundIcon size={15} aria-hidden="true" />
-        </button>
+        </TopBarButton>
         <Slider
           label="Volume"
           className="w-24 justify-center max-[640px]:hidden"
@@ -228,55 +228,53 @@ export function GameTopBar({
         {cheats ? (
           <>
             <span aria-hidden="true" className="separator max-[640px]:hidden" />
-            <button
-              type="button"
-              className={`${iconButtonClass} aria-pressed:text-primary`}
-              aria-label="God mode"
-              aria-pressed={cheats.god}
-              title={cheats.god ? "God mode on" : "God mode"}
+            <TopBarButton
+              label="God mode"
+              tip={cheats.god ? "God mode on" : "God mode"}
+              isPressed={cheats.god}
+              hasPressedTint
               onClick={(event) => {
                 onCheatsChange({ ...cheats, god: !cheats.god });
                 if (event.detail > 0) onControlUsed();
               }}
             >
               <ShieldCheck size={15} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={`${iconButtonClass} aria-pressed:text-primary`}
-              aria-label="No clipping"
-              aria-pressed={cheats.noclip}
-              title={cheats.noclip ? "No clipping on" : "No clipping"}
+            </TopBarButton>
+            <TopBarButton
+              label="No clipping"
+              tip={cheats.noclip ? "No clipping on" : "No clipping"}
+              isPressed={cheats.noclip}
+              hasPressedTint
               onClick={(event) => {
                 onCheatsChange({ ...cheats, noclip: !cheats.noclip });
                 if (event.detail > 0) onControlUsed();
               }}
             >
               <Ghost size={15} aria-hidden="true" />
-            </button>
+            </TopBarButton>
             <span aria-hidden="true" className="separator max-[640px]:hidden" />
           </>
         ) : null}
         {coop ? null : (
           <>
-            <button
-              type="button"
-              className={`${iconButtonClass} text-sm font-medium aria-pressed:text-primary`}
-              aria-label="Widescreen"
-              aria-pressed={screen.widescreen}
-              title={`${screen.widescreen ? "16:9" : "4:3"}, restarts the level`}
+            <TopBarButton
+              label="Widescreen"
+              tip={`${screen.widescreen ? "16:9" : "4:3"}, restarts the level`}
+              isPressed={screen.widescreen}
+              hasPressedTint
+              className="text-sm font-medium"
               onClick={() =>
                 onScreenChange({ ...screen, widescreen: !screen.widescreen })
               }
             >
               16:9
-            </button>
-            <button
-              type="button"
-              className={`${iconButtonClass} text-sm font-medium aria-pressed:text-primary`}
-              aria-label="Double resolution"
-              aria-pressed={screen.resolution === "high"}
-              title={`${size.width}×${size.height}, restarts the level`}
+            </TopBarButton>
+            <TopBarButton
+              label="Double resolution"
+              tip={`${size.width}×${size.height}, restarts the level`}
+              isPressed={screen.resolution === "high"}
+              hasPressedTint
+              className="text-sm font-medium"
               onClick={() =>
                 onScreenChange({
                   ...screen,
@@ -285,42 +283,74 @@ export function GameTopBar({
               }
             >
               2×
-            </button>
-            <button
-              type="button"
-              className={iconButtonClass}
-              aria-label="Restart"
-              title="Restart"
-              onClick={onRestart}
-            >
+            </TopBarButton>
+            <TopBarButton label="Restart" onClick={onRestart}>
               <RotateCcw size={15} aria-hidden="true" />
-            </button>
+            </TopBarButton>
           </>
         )}
-        <button
-          type="button"
-          className={`${iconButtonClass} aria-pressed:text-primary`}
-          aria-label="Crosshair"
-          aria-pressed={crosshair}
-          title={crosshair ? "Crosshair on" : "Crosshair off"}
+        <TopBarButton
+          label="Crosshair"
+          tip={crosshair ? "Crosshair on" : "Crosshair off"}
+          isPressed={crosshair}
+          hasPressedTint
           onClick={(event) => {
             onCrosshairChange(!crosshair);
             if (event.detail > 0) onControlUsed();
           }}
         >
           <Crosshair size={15} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className={iconButtonClass}
-          aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
-          title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+        </TopBarButton>
+        <TopBarButton
+          label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
           onClick={onToggleFullscreen}
         >
           <FullscreenIcon size={15} aria-hidden="true" />
-        </button>
+        </TopBarButton>
       </div>
     </header>
+  );
+}
+
+interface TopBarButtonProps {
+  label: string;
+  tip?: string;
+  isPressed?: boolean;
+  hasPressedTint?: boolean;
+  className?: string;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
+  children: React.ReactNode;
+}
+
+const iconButtonClass =
+  "flex size-[30px] items-center justify-center rounded-[3px] border-0 bg-transparent p-0 text-muted-foreground hover:bg-muted hover:text-foreground";
+
+function TopBarButton({
+  label,
+  tip = label,
+  isPressed,
+  hasPressedTint = false,
+  className,
+  onClick,
+  children,
+}: TopBarButtonProps) {
+  return (
+    <Tooltip type={tip === label ? "label" : "description"}>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            className={`${iconButtonClass}${hasPressedTint ? " aria-pressed:text-primary" : ""}${className ? ` ${className}` : ""}`}
+            aria-label={label}
+            aria-pressed={isPressed}
+            onClick={onClick}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{tip}</TooltipContent>
+    </Tooltip>
   );
 }
 
