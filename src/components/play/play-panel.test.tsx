@@ -41,9 +41,12 @@ type ClientOptions = Parameters<typeof startGameClient>[0];
 
 let root: Root | null = null;
 let options: ClientOptions | null = null;
+let setCheatsSpy = vi.fn();
 let now = 0;
 
 beforeEach(() => {
+  window.sessionStorage.clear();
+  setCheatsSpy = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     {} as CanvasRenderingContext2D,
   );
@@ -52,7 +55,7 @@ beforeEach(() => {
     options = next;
     return {
       setHeld: () => {},
-      setCheats: () => {},
+      setCheats: setCheatsSpy,
       setSound: () => {},
       key: () => {},
       receive: () => {},
@@ -202,6 +205,45 @@ it("tells a guest that Esc leaves a finished game", async () => {
   expect(gameCanvas().getAttribute("aria-label")).toMatch(
     /pressing it again leaves the game\.$/,
   );
+});
+
+it("keeps god mode and no clipping across solo runs and toggles them without restarting", async () => {
+  const startCalls = vi.mocked(startGameClient);
+  startCalls.mockClear();
+  await renderSolo();
+  expect(startCalls).toHaveBeenCalledTimes(1);
+
+  const god = defined(
+    document.querySelector<HTMLButtonElement>('button[aria-label="God mode"]'),
+  );
+  const noclip = defined(
+    document.querySelector<HTMLButtonElement>(
+      'button[aria-label="No clipping"]',
+    ),
+  );
+  React.act(() => god.click());
+  React.act(() => noclip.click());
+
+  expect(startCalls).toHaveBeenCalledTimes(1);
+  expect(setCheatsSpy).toHaveBeenLastCalledWith({ god: true, noclip: true });
+
+  React.act(() => root?.unmount());
+  options = null;
+  setCheatsSpy.mockClear();
+
+  await renderSolo();
+  expect(startCalls).toHaveBeenCalledTimes(2);
+  expect(setCheatsSpy).toHaveBeenCalledWith({ god: true, noclip: true });
+  expect(
+    document
+      .querySelector('button[aria-label="God mode"]')
+      ?.getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(
+    document
+      .querySelector('button[aria-label="No clipping"]')
+      ?.getAttribute("aria-pressed"),
+  ).toBe("true");
 });
 
 it("tells the host by name when a co-op guest leaves", async () => {
@@ -392,7 +434,7 @@ function waitingText() {
     .filter((text) => text?.startsWith("Waiting for"));
 }
 
-async function renderSolo(slot: string, name: string, intertext?: string) {
+async function renderSolo(slot = "MAP01", name = "Test", intertext?: string) {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -405,6 +447,8 @@ async function renderSolo(slot: string, name: string, intertext?: string) {
         par={null}
         intertext={intertext}
         onExit={() => {}}
+        onAddNote={() => {}}
+        onEditSpot={() => {}}
       />,
     ),
   );

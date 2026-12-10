@@ -44,6 +44,7 @@ import { type CustomThings, thingLabel } from "@/lib/wad/custom-things";
 import {
   type EditMode,
   MapCamera,
+  MapCameraTurn,
   MapCaption,
   MapConnecting,
   MapCursor,
@@ -541,12 +542,24 @@ export const MapCanvas = React.memo(function MapCanvas({
           className="map-camera"
           data-look={cameraLook}
           hidden={cameraLook === "hidden"}
-          aria-label="3D camera. Drag it, or use the arrow keys, to move the view."
-          title="3D camera"
+          aria-label="3D camera. Drag to move, drag the tip handle or use Shift+arrows to turn."
+          title="3D camera (drag to move, drag the tip handle to turn)"
         >
           <span className="map-camera-cone" aria-hidden="true" />
           <span className="map-camera-arrow" aria-hidden="true" />
         </MapCamera>
+        <MapCameraTurn
+          className="map-camera-turn-wrap"
+          data-look={cameraLook}
+          hidden={cameraLook === "hidden"}
+        >
+          <span
+            className="map-camera-turn"
+            data-camera-turn=""
+            aria-hidden="true"
+            title="Drag to turn the 3D camera"
+          />
+        </MapCameraTurn>
       </MapWorld>
       <div
         role="group"

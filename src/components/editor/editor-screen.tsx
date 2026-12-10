@@ -2,6 +2,7 @@
 
 import { applyPatch, type MapPatch } from "@rooms/map-patch";
 import {
+  announce,
   ariaKeyshortcuts,
   createLocalStorage,
   formatShortcut,
@@ -15,6 +16,7 @@ import {
   CircleX,
   Ellipsis,
   Loader,
+  Move,
   PanelRight,
   Play,
   Redo2,
@@ -548,6 +550,29 @@ export function EditorScreen({
   } | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [notice, setNotice] = React.useState("");
+  const [undoToast, setUndoToast] = React.useState<{
+    id: number;
+    text: string;
+  } | null>(null);
+  const undoToastTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  React.useEffect(() => () => clearTimeout(undoToastTimer.current), []);
+  const showUndoToast = (text: string) => {
+    clearTimeout(undoToastTimer.current);
+    setUndoToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
+    announce(text);
+    undoToastTimer.current = setTimeout(() => setUndoToast(null), 2600);
+  };
+  const undoToastPill = undoToast ? (
+    <div
+      key={undoToast.id}
+      aria-hidden="true"
+      data-slot="undo-toast"
+      className="pointer-events-none absolute bottom-16 left-1/2 z-20 -translate-x-1/2 rounded-full border border-border bg-popover px-3 py-1.5 text-xs font-medium whitespace-nowrap text-foreground shadow-md"
+    >
+      {undoToast.text}
+    </div>
+  ) : null;
+  const [isNudgingTextures, setIsNudgingTextures] = React.useState(false);
   const [refusal, setRefusal] = React.useState<{
     status: string;
     at: number;
@@ -890,14 +915,18 @@ export function EditorScreen({
     return true;
   };
 
-  const restore = (next: GameMap | undefined) => {
+  const restore = (
+    step: { map: GameMap; label: string } | undefined,
+    verb?: "Undid" | "Redid",
+  ) => {
     syncUndoable();
-    if (!next) return;
-    showMap(next);
+    if (!step) return;
+    showMap(step.map);
     setSelection([]);
+    if (verb) showUndoToast(`${verb}: ${step.label}`);
   };
-  const undo = () => restore(history.undo(mapRef.current));
-  const redo = () => restore(history.redo(mapRef.current));
+  const undo = () => restore(history.undoStep(mapRef.current), "Undid");
+  const redo = () => restore(history.redoStep(mapRef.current), "Redid");
 
   const clearSelection = () => {
     setSurface(null);
@@ -1538,7 +1567,7 @@ export function EditorScreen({
         id: (request?.id ?? 0) + 1,
       }));
     },
-    shortcut("look", mapKeys),
+    shortcut("look", modeKeys),
   );
   useShortcut(
     shortcutKeys.pane,
@@ -1552,7 +1581,7 @@ export function EditorScreen({
           (visibleLayout === "scene" ? "scene" : "map"),
       );
     },
-    shortcut("pane", mapKeys),
+    shortcut("pane", paneKeys),
   );
 
   useShortcut(
@@ -1716,7 +1745,7 @@ export function EditorScreen({
         focusPane("scene");
       });
     },
-    shortcut("switchView", mapKeys),
+    shortcut("switchView", paneKeys),
   );
 
   const findCameraOnMap = () => {
@@ -2119,6 +2148,7 @@ export function EditorScreen({
         onSelectedChange={selectSurface}
         view={sceneView}
         onViewChange={setSceneView}
+        nudgeTextures={isNudgingTextures}
         onContextSurface={reportSceneTarget}
         contextMenuOpen={contextMenuOpen}
       />
@@ -2139,8 +2169,9 @@ export function EditorScreen({
       {shortcutKeys.sceneFly
         ? ` · ${keyText(shortcutKeys.sceneFly)} ${sceneView.flying ? "walk" : "fly"}`
         : ""}{" "}
-      · WASD move · Right-drag look · Wheel height · Arrows texture · Shift or
-      Alt+A align
+      · WASD move · Right-drag look · Wheel height ·{" "}
+      {isNudgingTextures ? "Arrows texture" : "Arrows move"} · Shift or Alt+A
+      align
     </p>
   );
 
@@ -2746,7 +2777,7 @@ export function EditorScreen({
       return;
     }
     const next = history.undoBatch(batch, mapRef.current);
-    restore(next);
+    restore(next ? { map: next, label: "agent changes" } : undefined, "Undid");
     // A request stopped mid-way stays, so the rest of its calls are refused.
     if (next && working) agentSession.clearTrail();
     else if (next) agentSession.dismiss();
@@ -3532,13 +3563,16 @@ export function EditorScreen({
                     </PlayerDock>
                   ) : null}
                   {visibleLayout === "scene" ? null : (
-                    <MapTools
-                      value={mapMode}
-                      isThingPanelClosed={thingPanel.isCollapsed}
-                      keys={shortcutKeys}
-                      onValueChange={chooseMode}
-                      onReselect={reselectMode}
-                    />
+                    <>
+                      {undoToastPill}
+                      <MapTools
+                        value={mapMode}
+                        isThingPanelClosed={thingPanel.isCollapsed}
+                        keys={shortcutKeys}
+                        onValueChange={chooseMode}
+                        onReselect={reselectMode}
+                      />
+                    </>
                   )}
                   {isMapWide ? (
                     <GridControls
@@ -3586,19 +3620,32 @@ export function EditorScreen({
                     {visibleLayout === "scene" ? library : null}
                     {visibleLayout === "map" ? null : scene}
                     {visibleLayout === "scene" ? (
-                      <MapTools
-                        value={mapMode}
-                        isDrawDisabled
-                        isThingPanelClosed={thingPanel.isCollapsed}
-                        keys={shortcutKeys}
-                        onValueChange={chooseMode}
-                        onReselect={reselectMode}
-                      />
+                      <>
+                        {undoToastPill}
+                        <MapTools
+                          value={mapMode}
+                          isDrawDisabled
+                          isThingPanelClosed={thingPanel.isCollapsed}
+                          keys={shortcutKeys}
+                          onValueChange={chooseMode}
+                          onReselect={reselectMode}
+                        />
+                      </>
                     ) : null}
                   </div>
                   <div className="scene-bar">
                     {sceneStatus}
                     {sceneKeys}
+                    <Toggle
+                      variant="outline"
+                      className="min-h-8 px-2.5"
+                      title="Use arrow keys to nudge the selected wall's texture instead of moving the camera"
+                      pressed={isNudgingTextures}
+                      onPressedChange={setIsNudgingTextures}
+                    >
+                      <Move size={14} aria-hidden="true" />
+                      Nudge texture
+                    </Toggle>
                     <Toggle
                       variant="outline"
                       className="min-h-8 px-2.5"
@@ -3629,6 +3676,7 @@ export function EditorScreen({
           <aside
             id="editor-panel"
             className="side"
+            tabIndex={-1}
             hidden={isPanelCollapsed}
             data-agent-hidden
             onKeyDownCapture={(event) => {
@@ -4327,6 +4375,7 @@ export function EditorScreen({
         }}
         onSelect={applyMenuSelection}
         onMoveCamera={(point) => camera.moveTo(map, point)}
+        onTurnCamera={(point) => camera.turnTo(point)}
         onShow={showInScene}
         onFindCamera={findCameraOnMap}
         onFitMap={() => setFitRequest((request) => request + 1)}
@@ -4667,7 +4716,7 @@ function sceneLabel(keys: Record<EditorShortcut, string>) {
     keys.sceneOpen &&
       `${keyText(keys.sceneOpen)} works the door, lift or moving floor under the pointer`,
   ].filter(Boolean);
-  return `3D view. Click a surface to select it, and drag a wall or press the arrows to move its texture. ${clauses.join(", ")}.`;
+  return `3D view. Click a surface to select it, drag a wall to move its texture, and use the arrows or W, A, S and D to move. ${clauses.join(", ")}.`;
 }
 
 const viewSwitchItem = toggleVariants({
@@ -4772,8 +4821,12 @@ function focusPane(pane: SinglePane) {
   });
 }
 
+function paneKeys() {
+  return mapKeys() && !document.activeElement?.closest("#editor-panel");
+}
+
 function modeKeys() {
-  return mapKeys() && !document.activeElement?.closest(".scene");
+  return mapKeys() && !document.activeElement?.closest(".scene, #editor-panel");
 }
 
 function downloadWad(

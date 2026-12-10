@@ -2204,7 +2204,7 @@ export const mapEditor = definePrimitive({
         const at = viewport.toCanvas(event.clientX, event.clientY);
         if (!insertCorner(at)) moveCamera(at);
       },
-      pressCamera(event: PointerEvent, el: HTMLElement) {
+      pressCamera(event: PointerEvent, el: HTMLElement, forceTurn = false) {
         const camera = context.options().camera;
         if (
           !camera ||
@@ -2216,11 +2216,22 @@ export const mapEditor = definePrimitive({
         }
         const start = camera.position;
         const wasWalked = camera.walked;
+        const turning = Boolean(
+          forceTurn ||
+          (event.target as Element).closest?.("[data-camera-turn]") ||
+          event.shiftKey ||
+          event.altKey,
+        );
         stopCameraDrag = bindDrag(el, event, {
-          threshold: dragThreshold,
+          threshold: forceTurn ? 0 : dragThreshold,
           cancelOnEscape: true,
-          onMove: ({ x, y }) => {
-            moveCamera(viewport.toCanvas(x, y));
+          onMove: ({ x, y, event: moveEvent }) => {
+            const at = viewport.toCanvas(x, y);
+            if (turning) {
+              camera.turnTo(at, moveEvent.shiftKey ? 15 : 0);
+            } else {
+              moveCamera(at);
+            }
           },
           onEnd: (_end, canceled) => {
             stopCameraDrag = undefined;
@@ -2232,9 +2243,26 @@ export const mapEditor = definePrimitive({
         });
       },
       cameraKeydown(event: KeyboardEvent) {
+        const camera = context.options().camera;
         const position = store.get().cameraPosition;
+        if (!camera || !position) return;
+        if (event.key === "," || event.key === ".") {
+          event.preventDefault();
+          const angle = camera.turnBy(event.key === "," ? 45 : -45);
+          announce(`Facing ${Math.round(angle)} degrees.`);
+          return;
+        }
+        if (
+          event.shiftKey &&
+          (event.key === "ArrowLeft" || event.key === "ArrowRight")
+        ) {
+          event.preventDefault();
+          const angle = camera.turnBy(event.key === "ArrowLeft" ? 15 : -15);
+          announce(`Facing ${Math.round(angle)} degrees.`);
+          return;
+        }
         const direction = arrowSteps[event.key];
-        if (!position || !direction) return;
+        if (!direction) return;
         event.preventDefault();
         moveCamera({
           x: position.x + direction.x * cameraNudge,
@@ -2983,6 +3011,19 @@ export const mapEditor = definePrimitive({
           api.pressCamera(event, defined(el)),
       },
     }),
+    cameraTurn: slot({
+      attrs: (state) => ({
+        "data-map-key": "camera",
+        style: cameraStyle(state),
+      }),
+      live: live<MapEditorState, unknown, {}>((state) => ({
+        style: cameraStyle(state),
+      })),
+      on: {
+        pointerdown: (event, { api, el }) =>
+          api.pressCamera(event, defined(el), true),
+      },
+    }),
     findCamera: slot({
       attrs: () => ({ type: "button", "data-map-control": "" }),
       press: ({ api }) => api.findCamera(),
@@ -3557,6 +3598,7 @@ const parts = createParts(mapEditor, {
   caption: "div",
   marker: "div",
   camera: "button",
+  cameraTurn: "div",
   findCamera: "button",
   lookHere: "button",
   fit: "button",
@@ -3582,6 +3624,7 @@ export const MapFit = parts.Fit;
 export const MapCaption = parts.Caption;
 export const MapMarker = parts.Marker;
 export const MapCamera = parts.Camera;
+export const MapCameraTurn = parts.CameraTurn;
 export const MapFindCamera = parts.FindCamera;
 export const MapLookHere = parts.LookHere;
 

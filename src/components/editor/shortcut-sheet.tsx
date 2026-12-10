@@ -540,11 +540,11 @@ function shortcutGroups(keymap: Keymap): Group[] {
         { keys: [key("A"), key("D")], does: "Step sideways" },
         {
           keys: [key("←", "left"), key("→", "right")],
-          does: "Turn, or move the selected walls' texture when a wall is selected",
+          does: "Turn, or nudge the selected walls' texture when Nudge texture is on",
         },
         {
           keys: [key("↑", "up"), key("↓", "down")],
-          does: "Walk, or move the selected walls' texture, by 1, 8 with Shift or the grid with Ctrl or ⌘",
+          does: "Walk, or nudge the selected walls' texture when Nudge texture is on, by 1, 8 with Shift or the grid with Ctrl or ⌘",
         },
         { keys: [key("Space"), key("C")], does: "Fly up or down" },
         {

@@ -470,7 +470,7 @@ export function withPlayerStart(
   const spot = {
     x: Math.round(point.x),
     y: Math.round(point.y),
-    angle: ((Math.round(angle) % 360) + 360) % 360,
+    angle: (((Math.round(angle / 45) * 45) % 360) + 360) % 360,
   };
   const start = map.things.find((thing) => thing.kind === "player");
   if (start) return updateThing(map, start.id, spot);

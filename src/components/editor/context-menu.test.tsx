@@ -178,6 +178,7 @@ async function render(
         onCommit={onCommit}
         onSelect={noop}
         onMoveCamera={noop}
+        onTurnCamera={noop}
         onShow={noop}
         onFindCamera={noop}
         onFitMap={noop}
