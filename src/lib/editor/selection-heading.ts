@@ -38,8 +38,9 @@ function headingMeta(parts: SelectionParts) {
   if (parts.things > 1) return "Changes apply to every selected thing";
   if (parts.thing) return parts.thing.meta;
   if (parts.lines > 1) return "Changes apply to every selected line";
-  if (parts.placing) return parts.placing;
   if (parts.line) return parts.line.meta;
+  if (parts.surface) return "";
+  if (parts.placing) return parts.placing;
   if (parts.rooms > 1) return "Changes apply to every selected room";
   return parts.room?.meta ?? "Click a room, line or thing on the map";
 }

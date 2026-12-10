@@ -107,6 +107,11 @@ export function lumpSlotIndex(name: string) {
   return (Number(episode[1]) - 1) * mapsPerEpisode + Number(episode[2]);
 }
 
+export function playSlotIndex(slot: string, game: GameInfo) {
+  const index = lumpSlotIndex(slot) ?? 1;
+  return index >= 1 && index <= slotCount(game) ? index : 1;
+}
+
 export function getIsMapLump(name: string) {
   return mapSlot.test(name) || episodeSlot.test(name);
 }

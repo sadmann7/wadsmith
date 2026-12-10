@@ -1951,7 +1951,7 @@ export const mapEditor = definePrimitive({
           reportView();
           if (element.clientWidth === 0 || element.clientHeight === 0) return;
           if (fitted) {
-            if (getIsFitView()) fitMap();
+            if (getIsFitView() && store.get().drawing.length === 0) fitMap();
             return;
           }
           fitMap();
@@ -3093,17 +3093,19 @@ function pickTargets(state: MapEditorState): PickTarget[] {
   }
   if (editMode === "sectors") {
     return map.sectors.map((sector) =>
-      sector.door
+      sector.door ||
+      (sector.lift &&
+        (sector.lift.trigger === "switch" || map.switches.length > 0))
         ? {
             key: `${doorKeyPrefix}${sector.id}`,
             at: portPoint(state, `${doorKeyPrefix}${sector.id}`),
-            label: `Door: ${sector.name}`,
+            label: `${sector.lift ? "Lift" : "Door"}: ${sector.name}`,
             room: sector.id,
           }
         : {
             key: `${roomKeyPrefix}${sector.id}`,
             at: roomPoint(map, sector),
-            label: `Room: ${sector.name}`,
+            label: `${sector.lift ? "Lift" : "Room"}: ${sector.name}`,
             room: sector.id,
           },
     );

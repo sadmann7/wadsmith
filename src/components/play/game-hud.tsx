@@ -379,6 +379,7 @@ interface GameHudProps {
   noteOpen: boolean;
   mouseMode: MouseMode;
   noteSaved: boolean;
+  leftNotice?: string | null;
   finished: boolean;
   audioUnavailable: boolean;
   onRestart: () => void;
@@ -412,6 +413,7 @@ export function GameHud({
   noteOpen,
   mouseMode,
   noteSaved,
+  leftNotice,
   finished,
   audioUnavailable,
   onRestart,
@@ -526,6 +528,11 @@ export function GameHud({
         {mouseMode === "denied" ? (
           <p className={`${noticeClass} text-muted-foreground`}>
             This browser won't capture the mouse. Clicking fires.
+          </p>
+        ) : null}
+        {leftNotice ? (
+          <p role="status" className={`${noticeClass} text-foreground`}>
+            {leftNotice}
           </p>
         ) : null}
       </aside>

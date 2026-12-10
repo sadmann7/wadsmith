@@ -81,12 +81,12 @@ export function openLiveMap({
   network = typeof window === "undefined" ? null : window,
   ...events
 }: LiveOptions) {
-  // Names this browser to the server across reconnects, so an edit sent
-  // again after a drop isn't applied twice.
-  const client = Array.from(
-    crypto.getRandomValues(new Uint8Array(12)),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
+  // Names this connection to the server across reconnects, so an edit sent
+  // again isn't applied twice, while member keeps the same peer number across
+  // reloads and rejoins.
+  const client = randomClientId();
+  const member = liveMemberId();
+  let currentName = name;
   let confirmed: GameMap | null = null;
   let shown = map;
   let revision = 0;
@@ -187,8 +187,9 @@ export function openLiveMap({
         JSON.stringify({
           type: "hello",
           secret,
-          name,
+          name: currentName,
           client,
+          member,
           suffix,
         }),
       ),
@@ -243,6 +244,11 @@ export function openLiveMap({
         showPeers();
       } else if (data.type === "leave") {
         peers.delete(Number(data.peer));
+        showPeers();
+      } else if (data.type === "rename") {
+        const known = peers.get(Number(data.peer));
+        if (!known) return;
+        known.name = typeof data.name === "string" ? data.name : "";
         showPeers();
       } else if (data.type === "cursor") {
         const known = peers.get(Number(data.peer));
@@ -377,6 +383,10 @@ export function openLiveMap({
         post({ type: "cursor", ...(nextCursor ?? { x: null, y: null }) });
       }, wait);
     },
+    setName(next: string) {
+      currentName = next;
+      post({ type: "rename", name: next });
+    },
     close() {
       stopped = true;
       network?.removeEventListener("offline", offline);
@@ -395,6 +405,27 @@ export type LiveMap = ReturnType<typeof openLiveMap>;
 // The address of a map's live connection on the rooms server.
 export function liveUrl(roomsUrl: string, id: string) {
   return `${roomsUrl.replace(/^http/, "ws")}/maps/${id}/live`;
+}
+
+const liveMemberKey = "wadsmith:live-member";
+const clientPattern = /^[0-9a-f]{24}$/;
+
+function liveMemberId() {
+  try {
+    const stored = globalThis.localStorage?.getItem(liveMemberKey);
+    if (stored && clientPattern.test(stored)) return stored;
+    const created = randomClientId();
+    globalThis.localStorage?.setItem(liveMemberKey, created);
+    return created;
+  } catch {
+    return randomClientId();
+  }
+}
+
+function randomClientId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 function remoteChange(

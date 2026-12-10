@@ -381,6 +381,46 @@ describe("agent actions", () => {
     expect(door({ opensBy: "switch", closes: true })?.closes).toBe(true);
   });
 
+  it("keeps a default room name after makeDoor so later agent steps still find it", () => {
+    const { map } = build(blank, [
+      [
+        "addRoom",
+        [
+          [
+            { x: 0, y: 0 },
+            { x: 256, y: 0 },
+            { x: 256, y: 256 },
+            { x: 0, y: 256 },
+          ],
+        ],
+      ],
+      ["addConnectedRoom", ["Room 1", "east", 24]],
+      ["makeDoor", ["Room 2", "switch"]],
+      ["addConnectedRoom", ["Room 2", "east", 256]],
+      ["addDoorSwitch", ["Room 1", "Room 2"]],
+    ]);
+    expect(map.sectors.map((sector) => sector.name)).toEqual([
+      "Room 1",
+      "Room 2",
+      "Room 3",
+    ]);
+    expect(map.sectors[1].door?.opensBy).toBe("switch");
+    expect(map.switches).toHaveLength(1);
+    expect(map.switches[0].door).toBe(map.sectors[1].id);
+  });
+
+  it("defaults keyed doors to key textures and accepts the secret flag", () => {
+    const door = (args: Record<string, unknown>) =>
+      runAgentAction(testMap, "makeDoor", { room: "Arena door", ...args }).map
+        .sectors[3].door;
+    expect(door({ key: "blue" })?.texture).toBe("DOORBLU");
+    expect(door({ key: "yellow" })?.texture).toBe("DOORYEL");
+    expect(door({ key: "red" })?.texture).toBe("DOORRED");
+    expect(door({ key: "blue", texture: "DOOR3" })?.texture).toBe("DOOR3");
+    expect(door({ secret: true })?.secret).toBe(true);
+    expect(door({ secret: false })?.secret).toBe(false);
+  });
+
   it("dresses a door in any wall texture the game has", () => {
     const { map } = runAgentAction(testMap, "makeDoor", [
       "Arena door",
