@@ -1,4 +1,10 @@
-import type { KeyColor, SectorEffect, ThingCategory, ThingKind } from "./types";
+import type {
+  DoorSettings,
+  KeyColor,
+  SectorEffect,
+  ThingCategory,
+  ThingKind,
+} from "./types";
 
 export const wallTextures = [
   "STARTAN3",
@@ -28,7 +34,21 @@ export const ceilingTextures = [
   "TLITE6_4",
 ] as const;
 
-export const doorTextures = ["BIGDOOR2", "BIGDOOR4", "DOOR1", "DOOR3"] as const;
+export const doorTextures = [
+  "BIGDOOR2",
+  "BIGDOOR4",
+  "DOOR1",
+  "DOOR3",
+  "DOORBLU",
+  "DOORYEL",
+  "DOORRED",
+] as const;
+
+export const keyDoorTextures: Record<KeyColor, string> = {
+  blue: "DOORBLU",
+  yellow: "DOORYEL",
+  red: "DOORRED",
+};
 
 export const switchTextures = [
   "SW1STRTN",
@@ -39,6 +59,16 @@ export const switchTextures = [
 ] as const;
 
 export const doorTrackTexture = "DOORTRAK";
+
+export function defaultDoorTexture(key?: KeyColor) {
+  return key ? keyDoorTextures[key] : doorTextures[0];
+}
+
+export function doorTrackOf(door: Pick<DoorSettings, "opensBy" | "key">) {
+  return door.opensBy === "use" && door.key
+    ? keyDoorTextures[door.key]
+    : doorTrackTexture;
+}
 
 export const sectorEffects: Record<
   SectorEffect,

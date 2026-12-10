@@ -5,6 +5,8 @@ import { defined } from "@/lib/defined";
 import type {
   DoorSettings,
   GameMap,
+  KeyColor,
+  LiftSettings,
   LineSettings,
   LineSide,
   MapSwitch,
@@ -15,7 +17,8 @@ import type {
   ThingKind,
 } from "./types";
 
-import { getIsPlayerStart } from "./catalog";
+import { decodeSectorSpecial, sectorSpecialOf } from "./boom";
+import { defaultDoorTexture, getIsPlayerStart } from "./catalog";
 import {
   clearView,
   containerOf,
@@ -52,6 +55,64 @@ export const defaultDoor: DoorSettings = {
   closes: true,
   texture: "BIGDOOR2",
 };
+
+export type DoorOpener = "use" | "switch" | KeyColor;
+
+export function withDoorOpener(
+  door: DoorSettings,
+  opener: DoorOpener,
+): DoorSettings {
+  const next: Pick<DoorSettings, "opensBy" | "key"> =
+    opener === "use" || opener === "switch"
+      ? { opensBy: opener, key: undefined }
+      : { opensBy: "use", key: opener };
+  const oldKey = door.opensBy === "use" ? door.key : undefined;
+  const nextKey = next.opensBy === "use" ? next.key : undefined;
+  const texture =
+    door.texture === defaultDoorTexture(oldKey)
+      ? defaultDoorTexture(nextKey)
+      : door.texture;
+  return { ...door, ...next, texture };
+}
+
+export function sectorTouchesSecret(map: GameMap, sector: Sector) {
+  const owners = wallOwners(map);
+  for (const { from, to } of sectorEdges(sector)) {
+    for (const other of owners.get(wallKey(from, to)) ?? []) {
+      if (
+        other !== sector &&
+        decodeSectorSpecial(sectorSpecialOf(other)).secret
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isDoorSecret(map: GameMap, sector: Sector) {
+  if (!sector.door) return false;
+  if (sector.door.secret !== undefined) return sector.door.secret;
+  return sectorTouchesSecret(map, sector);
+}
+
+export const defaultLift: LiftSettings = {
+  trigger: "use",
+  repeat: true,
+};
+
+export function liftLowestNeighbor(map: GameMap, sector: Sector) {
+  const owners = wallOwners(map);
+  let lowest: number | null = null;
+  for (const { from, to } of sectorEdges(sector)) {
+    for (const other of owners.get(wallKey(from, to)) ?? []) {
+      if (other !== sector) {
+        lowest = lowest === null ? other.floor : Math.min(lowest, other.floor);
+      }
+    }
+  }
+  return lowest;
+}
 
 export function snap(value: number, grid = gridSize) {
   return Math.round(value / grid) * grid;
@@ -575,6 +636,7 @@ export function setRoomDoor(
         : undefined;
   const updated = updateSector(map, id, {
     door,
+    ...(door ? { lift: undefined } : {}),
     ...(name ? { name } : {}),
   });
   if (door) return updated;
@@ -584,6 +646,52 @@ export function setRoomDoor(
       item.door === id ? { ...item, door: null } : item,
     ),
   };
+}
+
+export function setRoomLift(
+  map: GameMap,
+  id: string,
+  lift: LiftSettings | undefined,
+): GameMap {
+  const sector = map.sectors.find((item) => item.id === id);
+  if (!sector) return map;
+  if (!lift) {
+    return {
+      ...updateSector(map, id, { lift: undefined }),
+      switches: map.switches.map((item) =>
+        item.door === id ? { ...item, door: null } : item,
+      ),
+    };
+  }
+  const patch: Partial<Omit<Sector, "id" | "vertices">> = {
+    lift,
+    door: undefined,
+  };
+  if (!sector.lift) {
+    const owners = wallOwners(map);
+    const neighbors: Sector[] = [];
+    for (const { from, to } of sectorEdges(sector)) {
+      for (const other of owners.get(wallKey(from, to)) ?? []) {
+        if (other !== sector && !neighbors.includes(other)) {
+          neighbors.push(other);
+        }
+      }
+    }
+    if (neighbors.length > 0) {
+      const lowest = Math.min(...neighbors.map((other) => other.floor));
+      const highest = Math.max(...neighbors.map((other) => other.floor));
+      if (sector.floor <= lowest && highest > sector.floor) {
+        patch.floor = highest;
+        if (sector.ceiling <= highest) {
+          patch.ceiling = Math.max(
+            ...neighbors.map((other) => other.ceiling),
+            highest + 128,
+          );
+        }
+      }
+    }
+  }
+  return updateSector(map, id, patch);
 }
 
 export function updateSwitch(

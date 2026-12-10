@@ -409,6 +409,18 @@ describe("agent actions", () => {
     expect(map.switches[0].door).toBe(map.sectors[1].id);
   });
 
+  it("defaults keyed doors to key textures and accepts the secret flag", () => {
+    const door = (args: Record<string, unknown>) =>
+      runAgentAction(testMap, "makeDoor", { room: "Arena door", ...args }).map
+        .sectors[3].door;
+    expect(door({ key: "blue" })?.texture).toBe("DOORBLU");
+    expect(door({ key: "yellow" })?.texture).toBe("DOORYEL");
+    expect(door({ key: "red" })?.texture).toBe("DOORRED");
+    expect(door({ key: "blue", texture: "DOOR3" })?.texture).toBe("DOOR3");
+    expect(door({ secret: true })?.secret).toBe(true);
+    expect(door({ secret: false })?.secret).toBe(false);
+  });
+
   it("dresses a door in any wall texture the game has", () => {
     const { map } = runAgentAction(testMap, "makeDoor", [
       "Arena door",

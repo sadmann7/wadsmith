@@ -9,7 +9,7 @@ import { boxOf } from "@/lib/map/geometry";
 import type { McpMapStore } from "./mcp-server";
 
 export interface LiveStoreOptions {
-  // The map's edit link, from File, Keep online in the editor.
+  // The map's edit link, from File, Share in the editor.
   editLink: string;
   // The rooms server the map's online copy lives on.
   roomsUrl: string;
@@ -50,7 +50,7 @@ export async function joinLiveMap({
   const target = sharedTarget(address.pathname, address.hash);
   if (!target?.secret) {
     throw new Error(
-      "That isn't an edit link. Copy the edit link from File, Keep online in the editor.",
+      "That isn't an edit link. Copy the edit link from File, Share in the editor.",
     );
   }
   let current: GameMap = {
