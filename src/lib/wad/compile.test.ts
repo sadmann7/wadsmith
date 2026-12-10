@@ -52,6 +52,7 @@ import {
   faceThings,
   fillHole,
   flipDetailLine,
+  freeTag,
   freeWallAt,
   freeWallNear,
   isDoorSecret,
@@ -2070,6 +2071,7 @@ describe("doors and switches", () => {
     expect(
       linesOf(controlled).find(({ line }) => line.wall === switchWall),
     ).toMatchObject({ special: 61, tag: 2 });
+    expect(freeTag(controlled)).toBe(3);
   });
 
   it("centers a switch segment on the click point", () => {
@@ -2763,7 +2765,7 @@ describe("line editing", () => {
       openWall,
       "sector-2",
     );
-    expect(defined(defined(map.lines)[openWall].action).tag).toBe(1);
+    expect(defined(defined(map.lines)[openWall].action).tag).toBe(2);
     expect(parseMapFile(serializeMap(map))).toEqual(map);
   });
 

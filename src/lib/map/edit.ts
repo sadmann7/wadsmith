@@ -356,74 +356,18 @@ export function landTeleport(map: GameMap, wall: string): GameMap {
   return map;
 }
 
-const freeTagCache = new WeakMap<
-  Sector[],
-  { lines: GameMap["lines"]; tag: number }
->();
-
-// The lowest tag no room or line action uses yet.
-export function freeTag(map: GameMap) {
-  const cached = freeTagCache.get(map.sectors);
-  if (cached && cached.lines === map.lines) return cached.tag;
-  const used = new Set<number>();
-  for (const sector of map.sectors) {
-    if (sector.tag) used.add(sector.tag);
-  }
-  if (map.lines) {
-    for (const key in map.lines) {
-      if (!Object.hasOwn(map.lines, key)) continue;
-      const line = map.lines[key];
-      const tag = line.action?.tag ?? line.raw?.tag;
-      if (tag) used.add(tag);
-    }
-  }
-  let tag = 1;
-  while (used.has(tag)) tag += 1;
-  freeTagCache.set(map.sectors, { lines: map.lines, tag });
-  return tag;
+interface CompiledTags {
+  sectors: Map<string, number>;
+  free: number;
 }
 
-const compiledTagsCache = new WeakMap<GameMap, Map<string, number>>();
-
-// The tag each room compiles to: its own tag, or the lowest free number when it
-// is a lift or a switch is wired to it.
 export function compiledSectorTags(map: GameMap): Map<string, number> {
-  const cached = compiledTagsCache.get(map);
-  if (cached) return cached;
-  const used = new Set<number>();
-  for (const sector of map.sectors) {
-    if (sector.tag) used.add(sector.tag);
-  }
-  if (map.lines) {
-    for (const key in map.lines) {
-      if (!Object.hasOwn(map.lines, key)) continue;
-      const line = map.lines[key];
-      const tag = line.action?.tag ?? line.raw?.tag;
-      if (tag) used.add(tag);
-    }
-  }
-  const wired = new Set<string>();
-  for (const item of map.switches) {
-    if (item.door) wired.add(item.door);
-  }
-  const tags = new Map<string, number>();
-  let next = 1;
-  for (const sector of map.sectors) {
-    if (sector.tag) {
-      tags.set(sector.id, sector.tag);
-      continue;
-    }
-    if (!sector.lift && !wired.has(sector.id)) {
-      tags.set(sector.id, 0);
-      continue;
-    }
-    while (used.has(next)) next += 1;
-    used.add(next);
-    tags.set(sector.id, next);
-    next += 1;
-  }
-  compiledTagsCache.set(map, tags);
-  return tags;
+  return compiledTags(map).sectors;
+}
+
+// The lowest tag no room, line action or automatic room tag uses yet.
+export function freeTag(map: GameMap) {
+  return compiledTags(map).free;
 }
 
 export const roomLimits = {
@@ -641,6 +585,51 @@ export function removeSector(map: GameMap, id: string): GameMap {
     },
     id,
   );
+}
+
+const compiledTagsCache = new WeakMap<GameMap, CompiledTags>();
+
+// The tag each room compiles to: its own tag, or the lowest free number when it
+// is a lift or a switch is wired to it.
+function compiledTags(map: GameMap): CompiledTags {
+  const cached = compiledTagsCache.get(map);
+  if (cached) return cached;
+  const used = new Set<number>();
+  for (const sector of map.sectors) {
+    if (sector.tag) used.add(sector.tag);
+  }
+  if (map.lines) {
+    for (const key in map.lines) {
+      if (!Object.hasOwn(map.lines, key)) continue;
+      const line = map.lines[key];
+      const tag = line.action?.tag ?? line.raw?.tag;
+      if (tag) used.add(tag);
+    }
+  }
+  const wired = new Set<string>();
+  for (const item of map.switches) {
+    if (item.door) wired.add(item.door);
+  }
+  const sectors = new Map<string, number>();
+  let next = 1;
+  for (const sector of map.sectors) {
+    if (sector.tag) {
+      sectors.set(sector.id, sector.tag);
+      continue;
+    }
+    if (!sector.lift && !wired.has(sector.id)) {
+      sectors.set(sector.id, 0);
+      continue;
+    }
+    while (used.has(next)) next += 1;
+    used.add(next);
+    sectors.set(sector.id, next);
+    next += 1;
+  }
+  while (used.has(next)) next += 1;
+  const result = { sectors, free: next };
+  compiledTagsCache.set(map, result);
+  return result;
 }
 
 const defaultRoomName = /^Room \d+$/;
