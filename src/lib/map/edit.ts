@@ -5,6 +5,7 @@ import { defined } from "@/lib/defined";
 import type {
   DoorSettings,
   GameMap,
+  KeyColor,
   LiftSettings,
   LineSettings,
   LineSide,
@@ -16,7 +17,8 @@ import type {
   ThingKind,
 } from "./types";
 
-import { getIsPlayerStart } from "./catalog";
+import { decodeSectorSpecial, sectorSpecialOf } from "./boom";
+import { defaultDoorTexture, getIsPlayerStart } from "./catalog";
 import {
   clearView,
   containerOf,
@@ -53,6 +55,46 @@ export const defaultDoor: DoorSettings = {
   closes: true,
   texture: "BIGDOOR2",
 };
+
+export type DoorOpener = "use" | "switch" | KeyColor;
+
+export function withDoorOpener(
+  door: DoorSettings,
+  opener: DoorOpener,
+): DoorSettings {
+  const next: Pick<DoorSettings, "opensBy" | "key"> =
+    opener === "use" || opener === "switch"
+      ? { opensBy: opener, key: undefined }
+      : { opensBy: "use", key: opener };
+  const oldKey = door.opensBy === "use" ? door.key : undefined;
+  const nextKey = next.opensBy === "use" ? next.key : undefined;
+  const texture =
+    door.texture === defaultDoorTexture(oldKey)
+      ? defaultDoorTexture(nextKey)
+      : door.texture;
+  return { ...door, ...next, texture };
+}
+
+export function sectorTouchesSecret(map: GameMap, sector: Sector) {
+  const owners = wallOwners(map);
+  for (const { from, to } of sectorEdges(sector)) {
+    for (const other of owners.get(wallKey(from, to)) ?? []) {
+      if (
+        other !== sector &&
+        decodeSectorSpecial(sectorSpecialOf(other)).secret
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isDoorSecret(map: GameMap, sector: Sector) {
+  if (!sector.door) return false;
+  if (sector.door.secret !== undefined) return sector.door.secret;
+  return sectorTouchesSecret(map, sector);
+}
 
 export const defaultLift: LiftSettings = {
   trigger: "use",

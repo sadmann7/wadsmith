@@ -53,6 +53,7 @@ import {
   flipDetailLine,
   freeWallAt,
   freeWallNear,
+  isDoorSecret,
   makePillar,
   mergeCorners,
   removeDetailLine,
@@ -72,6 +73,7 @@ import {
   updateThing,
   updateThings,
   wallNear,
+  withDoorOpener,
 } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
 import {
@@ -86,6 +88,7 @@ import {
   interiorPoint,
   pointInPolygon,
   sectorAt,
+  sectorEdges,
   wallKey,
   wallOwners,
 } from "@/lib/map/geometry";
@@ -113,6 +116,7 @@ import {
   compileMap,
   toDoom,
 } from "./compile";
+import { decompileMap } from "./decompile";
 import { inspectWads, readLumps } from "./inspect";
 import { buildNodes, subsectorFlag } from "./nodes";
 import { readMaps } from "./read-map";
@@ -1978,6 +1982,154 @@ describe("doors and switches", () => {
     expect(special({ fast: true, opensBy: "use", closes: true })).toEqual([
       117, 117,
     ]);
+  });
+
+  it("sets ML_SECRET on a door's lines when behind a secret room or marked secret", () => {
+    const mlSecret = 0x0020;
+    const doorIndex = testMap.sectors.findIndex(
+      (sector) => sector.id === "sector-4",
+    );
+    const secretFlags = (map: GameMap) => {
+      const [built] = readMaps([{ name: "test.wad", data: compileMap(map) }]);
+      return built.lines
+        .filter(
+          (line) =>
+            line.front !== null &&
+            line.back !== null &&
+            (built.sides[line.front].sector === doorIndex ||
+              built.sides[line.back].sector === doorIndex),
+        )
+        .map((line) => Boolean(line.flags & mlSecret));
+    };
+
+    expect(isDoorSecret(testMap, testMap.sectors[doorIndex])).toBe(false);
+    expect(secretFlags(testMap)).toEqual([false, false]);
+
+    const behindSecret = updateSector(testMap, "sector-3", {
+      effect: "secret",
+    });
+    expect(isDoorSecret(behindSecret, behindSecret.sectors[doorIndex])).toBe(
+      true,
+    );
+    expect(secretFlags(behindSecret)).toEqual([true, true]);
+
+    const turnedOff = setRoomDoor(behindSecret, "sector-4", {
+      ...door,
+      secret: false,
+    });
+    expect(isDoorSecret(turnedOff, turnedOff.sectors[doorIndex])).toBe(false);
+    expect(secretFlags(turnedOff)).toEqual([false, false]);
+    expect(
+      parseMapFile(serializeMap(turnedOff)).sectors[doorIndex].door?.secret,
+    ).toBe(false);
+
+    const markedSecret = setRoomDoor(testMap, "sector-4", {
+      ...door,
+      secret: true,
+    });
+    expect(isDoorSecret(markedSecret, markedSecret.sectors[doorIndex])).toBe(
+      true,
+    );
+    expect(secretFlags(markedSecret)).toEqual([true, true]);
+    expect(
+      parseMapFile(serializeMap(markedSecret)).sectors[doorIndex].door?.secret,
+    ).toBe(true);
+
+    const [compiledSecret] = readMaps([
+      { name: "secret.wad", data: compileMap(markedSecret) },
+    ]);
+    const imported = decompileMap(compiledSecret).map;
+    const importedDoor = defined(
+      imported.sectors.find((sector) => sector.door),
+    );
+    expect(importedDoor.door?.secret).toBe(true);
+    const unhidden = setRoomDoor(imported, importedDoor.id, {
+      ...defined(importedDoor.door),
+      secret: false,
+    });
+    const [rebuilt] = readMaps([
+      { name: "unhidden.wad", data: compileMap(unhidden) },
+    ]);
+    const rebuiltDoorIndex = unhidden.sectors.findIndex(
+      (sector) => sector.id === importedDoor.id,
+    );
+    expect(
+      rebuilt.lines
+        .filter(
+          (line) =>
+            line.front !== null &&
+            line.back !== null &&
+            (rebuilt.sides[line.front].sector === rebuiltDoorIndex ||
+              rebuilt.sides[line.back].sector === rebuiltDoorIndex),
+        )
+        .map((line) => Boolean(line.flags & mlSecret)),
+    ).toEqual([false, false]);
+  });
+
+  it("defaults a keyed door's face and track to key textures without overwriting custom ones", () => {
+    const plain = {
+      opensBy: "use" as const,
+      closes: true,
+      texture: "BIGDOOR2",
+    };
+    const blue = withDoorOpener(plain, "blue");
+    expect(blue).toMatchObject({
+      opensBy: "use",
+      key: "blue",
+      texture: "DOORBLU",
+    });
+    expect(withDoorOpener(blue, "red").texture).toBe("DOORRED");
+    expect(withDoorOpener(blue, "yellow").texture).toBe("DOORYEL");
+    expect(withDoorOpener(blue, "use").texture).toBe("BIGDOOR2");
+    expect(withDoorOpener(blue, "switch").texture).toBe("BIGDOOR2");
+
+    const custom = { ...plain, texture: "DOOR3" };
+    expect(withDoorOpener(custom, "blue").texture).toBe("DOOR3");
+    const customBlue = { ...blue, texture: "STARTAN3" };
+    expect(withDoorOpener(customBlue, "red").texture).toBe("STARTAN3");
+    expect(withDoorOpener(customBlue, "use").texture).toBe("STARTAN3");
+
+    const doorIndex = testMap.sectors.findIndex(
+      (sector) => sector.id === "sector-4",
+    );
+    const tracksOf = (map: GameMap) => {
+      const [built] = readMaps([{ name: "test.wad", data: compileMap(map) }]);
+      return built.lines
+        .filter(
+          (line) =>
+            line.front !== null &&
+            line.back === null &&
+            built.sides[line.front].sector === doorIndex,
+        )
+        .map((line) => built.sides[defined(line.front)].middle);
+    };
+
+    expect(tracksOf(testMap)).toEqual(["DOORTRAK", "DOORTRAK"]);
+    const blueMap = {
+      ...setRoomDoor(testMap, "sector-4", blue),
+      switches: [],
+    };
+    expect(tracksOf(blueMap)).toEqual(["DOORBLU", "DOORBLU"]);
+    const yellowMap = {
+      ...setRoomDoor(testMap, "sector-4", withDoorOpener(plain, "yellow")),
+      switches: [],
+    };
+    expect(tracksOf(yellowMap)).toEqual(["DOORYEL", "DOORYEL"]);
+    const redMap = {
+      ...setRoomDoor(testMap, "sector-4", withDoorOpener(plain, "red")),
+      switches: [],
+    };
+    expect(tracksOf(redMap)).toEqual(["DOORRED", "DOORRED"]);
+
+    const customTrackWall = sectorEdges(blueMap.sectors[doorIndex])
+      .map(({ from, to }) => wallKey(from, to))
+      .find((key) => (wallOwners(blueMap).get(key)?.length ?? 0) === 1);
+    const customTrackMap = updateSector(blueMap, "sector-4", {
+      wallOverrides: { [defined(customTrackWall)]: "METAL" },
+    });
+    expect(
+      tracksOf(customTrackMap).toSorted((a, b) => a.localeCompare(b)),
+    ).toEqual(["DOORBLU", "METAL"]);
   });
 
   describe("locked doors", () => {
