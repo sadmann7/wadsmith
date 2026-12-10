@@ -19,6 +19,7 @@ import {
   Play,
   Redo2,
   ScanEye,
+  Share2,
   TriangleAlert,
   Undo2,
   Users,
@@ -2803,9 +2804,7 @@ export function EditorScreen({
                 <MenuItem value="episodes">Episode home</MenuItem>
                 <MenuItem value="new">New map…</MenuItem>
                 <MenuItem value="settings">Map settings…</MenuItem>
-                {onShare ? (
-                  <MenuItem value="share">Keep online…</MenuItem>
-                ) : null}
+                {onShare ? <MenuItem value="share">Share…</MenuItem> : null}
                 <MenuItem value="open">Replace with map file…</MenuItem>
                 <MenuItem value="save" shortcut={shortcutKeys.save}>
                   Save map file
@@ -3071,6 +3070,12 @@ export function EditorScreen({
                 <span className="max-xl:sr-only">{mapStatus}</span>
               </Button>
             )}
+            {onShare ? (
+              <Button title="Share" onClick={onShare}>
+                <Share2 size={14} aria-hidden="true" />
+                <span className="max-xl:sr-only">Share</span>
+              </Button>
+            ) : null}
             <Button
               disabled={!canPlayCoop}
               title="Play together"
