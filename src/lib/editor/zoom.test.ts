@@ -20,7 +20,8 @@ describe("stepped zoom", () => {
     expect(steppedZoom(1, -1)).toBeCloseTo(2 / 3);
     expect(steppedZoom(1.5, -1)).toBeCloseTo(1);
     expect(steppedZoom(1, -3)).toBeCloseTo(1 / 3);
-    expect(steppedZoom(0.1, 1)).toBeCloseTo(0.25);
+    expect(steppedZoom(0.1, 1)).toBeCloseTo(0.125);
+    expect(steppedZoom(0.11, 6)).toBeCloseTo(0.5);
   });
 
   it("changes the zoom visibly from anywhere between levels", () => {

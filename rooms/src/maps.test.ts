@@ -351,6 +351,89 @@ describe("live editing", () => {
     expect(await silent.closed).toBe(4003);
     next.socket.close();
   });
+
+  it("keeps a rejoining editor's peer number and broadcasts renames", async () => {
+    const { id, secret } = await create();
+    const memberA = "a".repeat(24);
+    const memberB = "b".repeat(24);
+    const memberC = "c".repeat(24);
+
+    const a = await live(id);
+    a.socket.send(
+      JSON.stringify({ type: "hello", secret, name: "Ana", member: memberA }),
+    );
+    expect(await a.next()).toMatchObject({ type: "welcome", peer: 1 });
+
+    const b = await live(id);
+    b.socket.send(
+      JSON.stringify({ type: "hello", secret, name: "", member: memberB }),
+    );
+    expect(await b.next()).toMatchObject({ type: "welcome", peer: 2 });
+    expect(await a.next()).toEqual({ type: "join", peer: 2, name: "" });
+
+    b.socket.send(JSON.stringify({ type: "rename", name: "Bo" }));
+    expect(await a.next()).toEqual({ type: "rename", peer: 2, name: "Bo" });
+
+    const c = await live(id);
+    c.socket.send(
+      JSON.stringify({ type: "hello", secret, name: "Cam", member: memberC }),
+    );
+    const welcomeC = await c.next();
+    expect(welcomeC).toMatchObject({
+      type: "welcome",
+      peer: 3,
+    });
+    expect(welcomeC.peers).toEqual(
+      expect.arrayContaining([
+        { peer: 1, name: "Ana" },
+        { peer: 2, name: "Bo" },
+      ]),
+    );
+    expect(await a.next()).toEqual({ type: "join", peer: 3, name: "Cam" });
+    expect(await b.next()).toEqual({ type: "join", peer: 3, name: "Cam" });
+
+    b.socket.close();
+    expect(await a.next()).toEqual({ type: "leave", peer: 2 });
+    expect(await c.next()).toEqual({ type: "leave", peer: 2 });
+
+    const bBack = await live(id);
+    bBack.socket.send(
+      JSON.stringify({
+        type: "hello",
+        secret,
+        name: "Bo",
+        client: "1".repeat(24),
+        member: memberB,
+      }),
+    );
+    expect(await bBack.next()).toMatchObject({ type: "welcome", peer: 2 });
+    expect(await a.next()).toEqual({ type: "join", peer: 2, name: "Bo" });
+
+    // Reconnecting before the stale socket closes keeps peer 2 and emits no leave.
+    const bReconnect = await live(id);
+    bReconnect.socket.send(
+      JSON.stringify({
+        type: "hello",
+        secret,
+        name: "Bo",
+        client: "1".repeat(24),
+        member: memberB,
+      }),
+    );
+    expect(await bReconnect.next()).toMatchObject({ type: "welcome", peer: 2 });
+    expect(await bBack.closed).toBe(1000);
+    expect(await a.next()).toEqual({ type: "join", peer: 2, name: "Bo" });
+    bReconnect.socket.send(JSON.stringify({ type: "cursor", x: 12, y: 34 }));
+    expect(await a.next()).toEqual({
+      type: "cursor",
+      peer: 2,
+      at: { x: 12, y: 34 },
+    });
+
+    a.socket.close();
+    c.socket.close();
+    bReconnect.socket.close();
+  });
 });
 
 function live(id: string) {

@@ -2,6 +2,7 @@
 
 import { applyPatch, type MapPatch } from "@rooms/map-patch";
 import {
+  announce,
   ariaKeyshortcuts,
   createLocalStorage,
   formatShortcut,
@@ -15,10 +16,12 @@ import {
   CircleX,
   Ellipsis,
   Loader,
+  Move,
   PanelRight,
   Play,
   Redo2,
   ScanEye,
+  Share2,
   TriangleAlert,
   Undo2,
   Users,
@@ -27,13 +30,14 @@ import * as React from "react";
 
 import type { ProblemScope } from "@/lib/editor/selection-problems";
 import type { LivePeer } from "@/lib/episodes/live";
-import type { FindKind } from "@/lib/map/similar";
 import type {
   GameMap,
+  LineActionKind,
   MapNote,
   Point,
   Sector,
   ThingCategory,
+  ThingKind,
 } from "@/lib/map/types";
 
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
@@ -151,6 +155,7 @@ import {
   setLinesTarget,
   setLineTarget,
   setRoomDoor,
+  setRoomLift,
   setRoomWalls,
   shiftRooms,
   switchKeyPrefix,
@@ -182,7 +187,7 @@ import {
   wallKey,
   wallOwners,
 } from "@/lib/map/geometry";
-import { describeLine, getIsTeleport } from "@/lib/map/lines";
+import { describeLine, getIsTeleport, lineActions } from "@/lib/map/lines";
 import { lineLinks, type MapLink, sectorLinks } from "@/lib/map/links";
 import { gradient, gradientEnds, type SurfaceLook } from "@/lib/map/look";
 import {
@@ -199,6 +204,12 @@ import {
 } from "@/lib/map/playtest";
 import { joinRooms } from "@/lib/map/reshape";
 import { type DrawShape, polygonSides } from "@/lib/map/shapes";
+import {
+  type FindKind,
+  findWallSurfaces,
+  replaceFound,
+  type ReplaceKind,
+} from "@/lib/map/similar";
 import { soundReach } from "@/lib/map/sound";
 import { standingSpot } from "@/lib/map/standing";
 import {
@@ -319,8 +330,8 @@ const modeHints: Record<EditMode, string> = {
 };
 
 const toolHints: Record<Exclude<MapTool, "select">, string> = {
-  draw: "Click corners, then click the first one or press Enter. Esc stops drawing. A room drawn against a wall shares corners with it.",
-  line: "Click points inside a room, then click the last one again or press Enter. Esc stops drawing. A line can hold a middle texture or a walk-over action.",
+  draw: "Click corners, or use arrows and Enter/Space; Enter on the first closes. Esc stops. A room against a wall shares corners.",
+  line: "Click points in a room, or use arrows and Enter/Space; Enter finishes. Esc stops. A line holds a middle texture or action.",
   thing:
     "Click a floor to place it, or press Enter in 3D to place it ahead. Esc, or picking the thing again, stops placing.",
   switch:
@@ -539,6 +550,29 @@ export function EditorScreen({
   } | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const [notice, setNotice] = React.useState("");
+  const [undoToast, setUndoToast] = React.useState<{
+    id: number;
+    text: string;
+  } | null>(null);
+  const undoToastTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  React.useEffect(() => () => clearTimeout(undoToastTimer.current), []);
+  const showUndoToast = (text: string) => {
+    clearTimeout(undoToastTimer.current);
+    setUndoToast((current) => ({ id: (current?.id ?? 0) + 1, text }));
+    announce(text);
+    undoToastTimer.current = setTimeout(() => setUndoToast(null), 2600);
+  };
+  const undoToastPill = undoToast ? (
+    <div
+      key={undoToast.id}
+      aria-hidden="true"
+      data-slot="undo-toast"
+      className="pointer-events-none absolute bottom-16 left-1/2 z-20 -translate-x-1/2 rounded-full border border-border bg-popover px-3 py-1.5 text-xs font-medium whitespace-nowrap text-foreground shadow-md"
+    >
+      {undoToast.text}
+    </div>
+  ) : null;
+  const [isNudgingTextures, setIsNudgingTextures] = React.useState(false);
   const [refusal, setRefusal] = React.useState<{
     status: string;
     at: number;
@@ -554,6 +588,12 @@ export function EditorScreen({
   // the selection alone may not say once the menu has closed.
   const [transforming, setTransforming] = React.useState<string[] | null>(null);
   const [finding, setFinding] = React.useState(false);
+  const [foundSelection, setFoundSelection] = React.useState<{
+    keys: string[];
+    sector: string | null;
+    notice: string;
+    surfaces: string[] | null;
+  } | null>(null);
   const [curving, setCurving] = React.useState<string[] | null>(null);
   const [stairs, setStairs] = React.useState<string[] | null>(null);
   const [replacing, setReplacing] = React.useState<{
@@ -616,6 +656,65 @@ export function EditorScreen({
     point: Point;
   } | null>(null);
   const [menu] = React.useState(() => createMenuController());
+  const [menubarMenus] = React.useState(() => [
+    createMenuController(),
+    createMenuController(),
+    createMenuController(),
+    createMenuController(),
+  ]);
+  const menubarTriggers = React.useRef<(HTMLButtonElement | null)[]>([]);
+  const [menubarIndex, setMenubarIndex] = React.useState(0);
+  const moveMenubar = (next: number, open: boolean) => {
+    const count = menubarMenus.length;
+    const target = ((next % count) + count) % count;
+    if (open) {
+      menubarTriggers.current[target]?.focus();
+      setMenubarIndex(target);
+      for (let i = 0; i < count; i += 1) {
+        if (i !== target && menubarMenus[i].isOpen()) menubarMenus[i].close();
+      }
+      void menubarMenus[target].open({ focus: "first" });
+    } else {
+      setMenubarIndex(target);
+      menubarTriggers.current[target]?.focus();
+    }
+  };
+  const onMenubarTriggerKeyDown =
+    (index: number) => (event: React.KeyboardEvent) => {
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        moveMenubar(index + 1, false);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        moveMenubar(index - 1, false);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        moveMenubar(0, false);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        moveMenubar(menubarMenus.length - 1, false);
+      }
+    };
+  const onMenubarContentKeyDown =
+    (index: number) => (event: React.KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !event.currentTarget.contains(target)) return;
+      if (event.key === "ArrowRight") {
+        if (target.closest('[aria-haspopup="menu"]')) return;
+        event.preventDefault();
+        moveMenubar(index + 1, true);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        moveMenubar(index - 1, true);
+      }
+    };
+  const onMenubarTriggerHover = (index: number) => () => {
+    const openIndex = menubarMenus.findIndex((controller) =>
+      controller.isOpen(),
+    );
+    if (openIndex >= 0 && openIndex !== index) moveMenubar(index, true);
+  };
   const [menuTarget, setMenuTarget] = React.useState<MapTarget | null>(null);
   const [menuScope, setMenuScope] = React.useState<"map" | "scene">("map");
   const menuTargetRef = React.useRef<MapTarget | null>(null);
@@ -786,7 +885,7 @@ export function EditorScreen({
   const selectedSwitch = map.switches.find((item) =>
     selection.includes(`${switchKeyPrefix}${item.id}`),
   );
-  const doors = map.sectors.filter((item) => item.door);
+  const doors = map.sectors.filter((item) => item.door || item.lift);
 
   const showMap = (next: GameMap) => {
     clearRefusal();
@@ -816,14 +915,18 @@ export function EditorScreen({
     return true;
   };
 
-  const restore = (next: GameMap | undefined) => {
+  const restore = (
+    step: { map: GameMap; label: string } | undefined,
+    verb?: "Undid" | "Redid",
+  ) => {
     syncUndoable();
-    if (!next) return;
-    showMap(next);
+    if (!step) return;
+    showMap(step.map);
     setSelection([]);
+    if (verb) showUndoToast(`${verb}: ${step.label}`);
   };
-  const undo = () => restore(history.undo(mapRef.current));
-  const redo = () => restore(history.redo(mapRef.current));
+  const undo = () => restore(history.undoStep(mapRef.current), "Undid");
+  const redo = () => restore(history.redoStep(mapRef.current), "Redid");
 
   const clearSelection = () => {
     setSurface(null);
@@ -839,6 +942,15 @@ export function EditorScreen({
     .filter((key) => key.startsWith(wallKeyPrefix))
     .map((key) => key.slice(wallKeyPrefix.length))
     .filter((wall) => wall.split("|").every((id) => map.vertices[id]));
+  const activeFound =
+    foundSelection &&
+    foundSelection.keys.length === selection.length &&
+    foundSelection.keys.every((key, index) => key === selection[index]) &&
+    (foundSelection.keys.length > 0 || foundSelection.sector === activeSector)
+      ? foundSelection
+      : null;
+  const matchedWallSurfaces = activeFound?.surfaces ?? null;
+  const shownNotice = notice || activeFound?.notice || "";
 
   // The rooms and things the selection stands for, which copy, cut, paste
   // and the transforms work on.
@@ -1098,10 +1210,9 @@ export function EditorScreen({
   );
 
   // What a search found, selected in the mode that works on it.
-  const selectFound = (kind: FindKind, keys: string[]) => {
-    setNotice(
-      `Selected ${keys.length} ${keys.length === 1 ? "match" : "matches"}.`,
-    );
+  const selectFound = (kind: FindKind, keys: string[], value: string) => {
+    const foundNotice = `Selected ${keys.length} ${keys.length === 1 ? "match" : "matches"}.`;
+    setNotice("");
     if (kind === "wall" || kind === "action") {
       setEditMode("lines");
       const [first] = keys;
@@ -1114,6 +1225,12 @@ export function EditorScreen({
       );
       setActiveSector(owner?.id ?? null);
       setSelection(keys);
+      setFoundSelection({
+        keys,
+        sector: owner?.id ?? null,
+        notice: foundNotice,
+        surfaces: kind === "wall" ? findWallSurfaces(map, value) : null,
+      });
       return;
     }
     setSurface(null);
@@ -1121,17 +1238,79 @@ export function EditorScreen({
       setEditMode("things");
       setActiveSector(null);
       setSelection(keys);
+      setFoundSelection({
+        keys,
+        sector: null,
+        notice: foundNotice,
+        surfaces: null,
+      });
       return;
     }
     setEditMode("sectors");
     // One room on its own is the active room, which the inspector edits.
     if (keys.length === 1) {
+      const sectorId = keys[0].slice(roomKeyPrefix.length);
       setSelection([]);
-      setActiveSector(keys[0].slice(roomKeyPrefix.length));
+      setActiveSector(sectorId);
+      setFoundSelection({
+        keys: [],
+        sector: sectorId,
+        notice: foundNotice,
+        surfaces: null,
+      });
       return;
     }
     setActiveSector(null);
     setSelection(keys);
+    setFoundSelection({
+      keys,
+      sector: null,
+      notice: foundNotice,
+      surfaces: null,
+    });
+  };
+  const applyFindReplace = (kind: ReplaceKind, from: string, to: string) => {
+    const replaced = replaceFound(map, kind, from, to);
+    if (replaced.surfaces === 0 || !commit(replaced.map)) return;
+    setFoundSelection(null);
+    const labelOf = (value: string) => {
+      if (kind === "thing") {
+        if (value.startsWith("custom:")) {
+          const type = Number(value.slice("custom:".length));
+          return customThings.get(type)?.name ?? `Thing ${type}`;
+        }
+        return thingCatalog[value as ThingKind]?.label ?? value;
+      }
+      if (kind === "action") {
+        if (value === "none") return "Nothing";
+        if (value.startsWith("raw:")) return `Special ${value.slice(4)}`;
+        return lineActions[value as LineActionKind]?.label ?? value;
+      }
+      return value;
+    };
+    const unit =
+      kind === "wall"
+        ? replaced.surfaces === 1
+          ? "surface"
+          : "surfaces"
+        : kind === "floor"
+          ? replaced.surfaces === 1
+            ? "floor"
+            : "floors"
+          : kind === "ceiling"
+            ? replaced.surfaces === 1
+              ? "ceiling"
+              : "ceilings"
+            : kind === "thing"
+              ? replaced.items === 1
+                ? "thing"
+                : "things"
+              : replaced.items === 1
+                ? "line"
+                : "lines";
+    setNotice(
+      `Replaced ${labelOf(from)} with ${labelOf(to)} on ${replaced.surfaces} ${unit}.`,
+    );
   };
   useShortcut(
     shortcutKeys.clearSelection,
@@ -1388,7 +1567,7 @@ export function EditorScreen({
         id: (request?.id ?? 0) + 1,
       }));
     },
-    shortcut("look", mapKeys),
+    shortcut("look", modeKeys),
   );
   useShortcut(
     shortcutKeys.pane,
@@ -1402,7 +1581,7 @@ export function EditorScreen({
           (visibleLayout === "scene" ? "scene" : "map"),
       );
     },
-    shortcut("pane", mapKeys),
+    shortcut("pane", paneKeys),
   );
 
   useShortcut(
@@ -1462,8 +1641,8 @@ export function EditorScreen({
           making
             ? room.door
               ? next
-              : setRoomDoor(next, room.id, defaultDoor)
-            : setRoomDoor(next, room.id, undefined),
+              : setRoomDoor(next, room.id, defaultDoor, { rename: true })
+            : setRoomDoor(next, room.id, undefined, { rename: true }),
         map,
       ),
       making
@@ -1566,7 +1745,7 @@ export function EditorScreen({
         focusPane("scene");
       });
     },
-    shortcut("switchView", mapKeys),
+    shortcut("switchView", paneKeys),
   );
 
   const findCameraOnMap = () => {
@@ -1969,6 +2148,7 @@ export function EditorScreen({
         onSelectedChange={selectSurface}
         view={sceneView}
         onViewChange={setSceneView}
+        nudgeTextures={isNudgingTextures}
         onContextSurface={reportSceneTarget}
         contextMenuOpen={contextMenuOpen}
       />
@@ -1989,8 +2169,9 @@ export function EditorScreen({
       {shortcutKeys.sceneFly
         ? ` · ${keyText(shortcutKeys.sceneFly)} ${sceneView.flying ? "walk" : "fly"}`
         : ""}{" "}
-      · WASD move · Right-drag look · Wheel height · Arrows texture · Shift or
-      Alt+A align
+      · WASD move · Right-drag look · Wheel height ·{" "}
+      {isNudgingTextures ? "Arrows texture" : "Arrows move"} · Shift or Alt+A
+      align
     </p>
   );
 
@@ -2324,7 +2505,7 @@ export function EditorScreen({
     room: sector
       ? {
           name: sector.name,
-          meta: `${sector.door ? "Door" : "Sector"} · ${sectorLoops(sector).flatMap(loopEdges).length} walls`,
+          meta: `${sector.door ? "Door" : sector.lift ? "Lift" : "Sector"} · ${sectorLoops(sector).flatMap(loopEdges).length} walls`,
         }
       : undefined,
   });
@@ -2596,7 +2777,7 @@ export function EditorScreen({
       return;
     }
     const next = history.undoBatch(batch, mapRef.current);
-    restore(next);
+    restore(next ? { map: next, label: "agent changes" } : undefined, "Undid");
     // A request stopped mid-way stays, so the rest of its calls are refused.
     if (next && working) agentSession.clearTrail();
     else if (next) agentSession.dismiss();
@@ -2780,6 +2961,9 @@ export function EditorScreen({
         {/* Only the map takes an agent's steps, so the controls around it stay
             out of what a browser agent sees. */}
         <header className="topbar" data-agent-hidden>
+          <h1 className="sr-only">
+            {slot} {mapName}
+          </h1>
           {navigation({
             open: isSidebarOpen,
             onOpenChange: setIsSidebarOpen,
@@ -2799,16 +2983,31 @@ export function EditorScreen({
             onEpisodeHome={onOpenEpisodes}
           />
           <span className="separator" aria-hidden="true" />
-          <div className="flex items-center gap-0.5">
-            <Menu onAction={(action) => runFileAction(action)}>
-              <TopMenuTrigger>File</TopMenuTrigger>
-              <MenuContent>
+          <div
+            role="menubar"
+            aria-label="Editor menus"
+            className="flex items-center gap-0.5"
+          >
+            <Menu
+              controller={menubarMenus[0]}
+              onAction={(action) => runFileAction(action)}
+            >
+              <TopMenuTrigger
+                triggerRef={(el) => {
+                  menubarTriggers.current[0] = el;
+                }}
+                tabIndex={menubarIndex === 0 ? 0 : -1}
+                onFocus={() => setMenubarIndex(0)}
+                onKeyDown={onMenubarTriggerKeyDown(0)}
+                onPointerEnter={onMenubarTriggerHover(0)}
+              >
+                File
+              </TopMenuTrigger>
+              <MenuContent onKeyDown={onMenubarContentKeyDown(0)}>
                 <MenuItem value="episodes">Episode home</MenuItem>
                 <MenuItem value="new">New map…</MenuItem>
                 <MenuItem value="settings">Map settings…</MenuItem>
-                {onShare ? (
-                  <MenuItem value="share">Keep online…</MenuItem>
-                ) : null}
+                {onShare ? <MenuItem value="share">Share…</MenuItem> : null}
                 <MenuItem value="open">Replace with map file…</MenuItem>
                 <MenuItem value="save" shortcut={shortcutKeys.save}>
                   Save map file
@@ -2820,9 +3019,22 @@ export function EditorScreen({
                 ) : null}
               </MenuContent>
             </Menu>
-            <Menu onAction={(action) => runEditAction(action)}>
-              <TopMenuTrigger>Edit</TopMenuTrigger>
-              <MenuContent>
+            <Menu
+              controller={menubarMenus[1]}
+              onAction={(action) => runEditAction(action)}
+            >
+              <TopMenuTrigger
+                triggerRef={(el) => {
+                  menubarTriggers.current[1] = el;
+                }}
+                tabIndex={menubarIndex === 1 ? 0 : -1}
+                onFocus={() => setMenubarIndex(1)}
+                onKeyDown={onMenubarTriggerKeyDown(1)}
+                onPointerEnter={onMenubarTriggerHover(1)}
+              >
+                Edit
+              </TopMenuTrigger>
+              <MenuContent onKeyDown={onMenubarContentKeyDown(1)}>
                 <MenuItem
                   value="undo"
                   shortcut={shortcutKeys.undo}
@@ -2887,13 +3099,26 @@ export function EditorScreen({
                   Invert selection
                 </MenuItem>
                 <MenuItem value="find" shortcut={shortcutKeys.find}>
-                  Find and select…
+                  Find and replace…
                 </MenuItem>
               </MenuContent>
             </Menu>
-            <Menu onAction={(action) => runViewAction(action)}>
-              <TopMenuTrigger>View</TopMenuTrigger>
-              <MenuContent>
+            <Menu
+              controller={menubarMenus[2]}
+              onAction={(action) => runViewAction(action)}
+            >
+              <TopMenuTrigger
+                triggerRef={(el) => {
+                  menubarTriggers.current[2] = el;
+                }}
+                tabIndex={menubarIndex === 2 ? 0 : -1}
+                onFocus={() => setMenubarIndex(2)}
+                onKeyDown={onMenubarTriggerKeyDown(2)}
+                onPointerEnter={onMenubarTriggerHover(2)}
+              >
+                View
+              </TopMenuTrigger>
+              <MenuContent onKeyDown={onMenubarContentKeyDown(2)}>
                 <MenuRadioGroup
                   value={visibleLayout}
                   onValueChange={changeLayout}
@@ -2959,9 +3184,22 @@ export function EditorScreen({
                 </MenuItem>
               </MenuContent>
             </Menu>
-            <Menu onAction={(action) => runMapAction(action)}>
-              <TopMenuTrigger>Map</TopMenuTrigger>
-              <MenuContent>
+            <Menu
+              controller={menubarMenus[3]}
+              onAction={(action) => runMapAction(action)}
+            >
+              <TopMenuTrigger
+                triggerRef={(el) => {
+                  menubarTriggers.current[3] = el;
+                }}
+                tabIndex={menubarIndex === 3 ? 0 : -1}
+                onFocus={() => setMenubarIndex(3)}
+                onKeyDown={onMenubarTriggerKeyDown(3)}
+                onPointerEnter={onMenubarTriggerHover(3)}
+              >
+                Map
+              </TopMenuTrigger>
+              <MenuContent onKeyDown={onMenubarContentKeyDown(3)}>
                 <MenuItem value="check" disabled={checks.length === 0}>
                   Check map
                 </MenuItem>
@@ -3074,6 +3312,12 @@ export function EditorScreen({
                 <span className="max-xl:sr-only">{mapStatus}</span>
               </Button>
             )}
+            {onShare ? (
+              <Button title="Share" onClick={onShare}>
+                <Share2 size={14} aria-hidden="true" />
+                <span className="max-xl:sr-only">Share</span>
+              </Button>
+            ) : null}
             <Button
               disabled={!canPlayCoop}
               title="Play together"
@@ -3305,6 +3549,7 @@ export function EditorScreen({
                   {showMapDock ? (
                     <PlayerDock
                       isCollapsed={isDockCollapsed}
+                      isDrawing={draftCorners.length > 0}
                       onCollapsedChange={collapseDock}
                       actions={
                         <Toggle
@@ -3322,13 +3567,16 @@ export function EditorScreen({
                     </PlayerDock>
                   ) : null}
                   {visibleLayout === "scene" ? null : (
-                    <MapTools
-                      value={mapMode}
-                      isThingPanelClosed={thingPanel.isCollapsed}
-                      keys={shortcutKeys}
-                      onValueChange={chooseMode}
-                      onReselect={reselectMode}
-                    />
+                    <>
+                      {undoToastPill}
+                      <MapTools
+                        value={mapMode}
+                        isThingPanelClosed={thingPanel.isCollapsed}
+                        keys={shortcutKeys}
+                        onValueChange={chooseMode}
+                        onReselect={reselectMode}
+                      />
+                    </>
                   )}
                   {isMapWide ? (
                     <GridControls
@@ -3376,19 +3624,32 @@ export function EditorScreen({
                     {visibleLayout === "scene" ? library : null}
                     {visibleLayout === "map" ? null : scene}
                     {visibleLayout === "scene" ? (
-                      <MapTools
-                        value={mapMode}
-                        isDrawDisabled
-                        isThingPanelClosed={thingPanel.isCollapsed}
-                        keys={shortcutKeys}
-                        onValueChange={chooseMode}
-                        onReselect={reselectMode}
-                      />
+                      <>
+                        {undoToastPill}
+                        <MapTools
+                          value={mapMode}
+                          isDrawDisabled
+                          isThingPanelClosed={thingPanel.isCollapsed}
+                          keys={shortcutKeys}
+                          onValueChange={chooseMode}
+                          onReselect={reselectMode}
+                        />
+                      </>
                     ) : null}
                   </div>
                   <div className="scene-bar">
                     {sceneStatus}
                     {sceneKeys}
+                    <Toggle
+                      variant="outline"
+                      className="min-h-8 px-2.5"
+                      title="Use arrow keys to nudge the selected wall's texture instead of moving the camera"
+                      pressed={isNudgingTextures}
+                      onPressedChange={setIsNudgingTextures}
+                    >
+                      <Move size={14} aria-hidden="true" />
+                      Nudge texture
+                    </Toggle>
                     <Toggle
                       variant="outline"
                       className="min-h-8 px-2.5"
@@ -3419,6 +3680,7 @@ export function EditorScreen({
           <aside
             id="editor-panel"
             className="side"
+            tabIndex={-1}
             hidden={isPanelCollapsed}
             data-agent-hidden
             onKeyDownCapture={(event) => {
@@ -3443,9 +3705,9 @@ export function EditorScreen({
                       {onlineNotice}
                     </p>
                   ) : null}
-                  {notice ? (
+                  {shownNotice ? (
                     <p className="agent-log" role="status">
-                      {notice}
+                      {shownNotice}
                     </p>
                   ) : null}
                   {fileError ? (
@@ -3603,9 +3865,9 @@ export function EditorScreen({
                       {onlineNotice}
                     </p>
                   ) : null}
-                  {notice ? (
+                  {shownNotice ? (
                     <p className="agent-log" role="status">
-                      {notice}
+                      {shownNotice}
                     </p>
                   ) : null}
                   {fileError ? (
@@ -3652,9 +3914,21 @@ export function EditorScreen({
                     <LinesInspector
                       map={map}
                       walls={selectedWalls}
+                      onlySurfaces={matchedWallSurfaces}
                       assets={assets}
-                      onPaint={(texture) =>
-                        commit(paintWalls(map, selectedWalls, texture))
+                      onPaint={(texture, part) =>
+                        commit(
+                          paintWalls(
+                            map,
+                            selectedWalls,
+                            texture,
+                            part
+                              ? { part }
+                              : matchedWallSurfaces
+                                ? { only: matchedWallSurfaces }
+                                : undefined,
+                          ),
+                        )
                       }
                       onOffset={(key, value, shift) =>
                         commit(
@@ -3812,12 +4086,23 @@ export function EditorScreen({
                             if (change === true) {
                               return room.door
                                 ? next
-                                : setRoomDoor(next, room.id, defaultDoor);
+                                : setRoomDoor(next, room.id, defaultDoor, {
+                                    rename: true,
+                                  });
                             }
                             if (change === false) {
-                              return setRoomDoor(next, room.id, undefined);
+                              return setRoomDoor(next, room.id, undefined, {
+                                rename: true,
+                              });
                             }
                             if (!room.door) return next;
+                            if (typeof change === "function") {
+                              return setRoomDoor(
+                                next,
+                                room.id,
+                                change(room.door, room),
+                              );
+                            }
                             const opened = setRoomDoor(next, room.id, {
                               ...room.door,
                               ...change,
@@ -3854,16 +4139,28 @@ export function EditorScreen({
                         commit(
                           "door" in patch
                             ? patch.door &&
-                              patch.door.texture !== sector.door?.texture
+                              patch.door.texture !== sector.door?.texture &&
+                              patch.door.key === sector.door?.key &&
+                              patch.door.opensBy === sector.door?.opensBy
                               ? setDoorTexture(
-                                  setRoomDoor(map, sector.id, patch.door),
+                                  setRoomDoor(map, sector.id, patch.door, {
+                                    rename: true,
+                                  }),
                                   sector.id,
                                   patch.door.texture,
                                 )
-                              : setRoomDoor(map, sector.id, patch.door)
-                            : patch.wallTexture
-                              ? setRoomWalls(map, sector.id, patch.wallTexture)
-                              : updateSector(map, sector.id, patch),
+                              : setRoomDoor(map, sector.id, patch.door, {
+                                  rename: true,
+                                })
+                            : "lift" in patch
+                              ? setRoomLift(map, sector.id, patch.lift)
+                              : patch.wallTexture
+                                ? setRoomWalls(
+                                    map,
+                                    sector.id,
+                                    patch.wallTexture,
+                                  )
+                                : updateSector(map, sector.id, patch),
                           `sector:${sector.id}`,
                         )
                       }
@@ -4091,6 +4388,7 @@ export function EditorScreen({
         }}
         onSelect={applyMenuSelection}
         onMoveCamera={(point) => camera.moveTo(map, point)}
+        onTurnCamera={(point) => camera.turnTo(point)}
         onShow={showInScene}
         onFindCamera={findCameraOnMap}
         onFitMap={() => setFitRequest((request) => request + 1)}
@@ -4195,8 +4493,10 @@ export function EditorScreen({
       {finding ? (
         <FindDialog
           map={map}
+          assets={assets}
           custom={customThings}
           onSelect={selectFound}
+          onReplace={applyFindReplace}
           onClose={() => setFinding(false)}
         />
       ) : null}
@@ -4251,6 +4551,7 @@ export function EditorScreen({
               return `Couldn't build the map. ${(error as Error).message}`;
             }
             setBuilding(false);
+            setNotice(`Downloaded ${fileName}.`);
             return null;
           }}
           onShow={(issue) => {
@@ -4428,7 +4729,7 @@ function sceneLabel(keys: Record<EditorShortcut, string>) {
     keys.sceneOpen &&
       `${keyText(keys.sceneOpen)} works the door, lift or moving floor under the pointer`,
   ].filter(Boolean);
-  return `3D view. Click a surface to select it, and drag a wall or press the arrows to move its texture. ${clauses.join(", ")}.`;
+  return `3D view. Click a surface to select it, drag a wall to move its texture, and use the arrows or W, A, S and D to move. ${clauses.join(", ")}.`;
 }
 
 const viewSwitchItem = toggleVariants({
@@ -4533,8 +4834,12 @@ function focusPane(pane: SinglePane) {
   });
 }
 
+function paneKeys() {
+  return mapKeys() && !document.activeElement?.closest("#editor-panel");
+}
+
 function modeKeys() {
-  return mapKeys() && !document.activeElement?.closest(".scene");
+  return mapKeys() && !document.activeElement?.closest(".scene, #editor-panel");
 }
 
 function downloadWad(
@@ -4566,11 +4871,29 @@ function countOf(count: number, one: string, many: string) {
 
 interface TopMenuTriggerProps {
   children: React.ReactNode;
+  triggerRef?: React.Ref<HTMLButtonElement>;
+  tabIndex?: number;
+  onFocus?: React.FocusEventHandler<HTMLButtonElement>;
+  onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>;
+  onPointerEnter?: React.PointerEventHandler<HTMLButtonElement>;
 }
 
-function TopMenuTrigger({ children }: TopMenuTriggerProps) {
+function TopMenuTrigger({
+  children,
+  triggerRef,
+  tabIndex,
+  onFocus,
+  onKeyDown,
+  onPointerEnter,
+}: TopMenuTriggerProps) {
   return (
     <MenuTrigger
+      ref={triggerRef}
+      role="menuitem"
+      tabIndex={tabIndex}
+      onFocus={onFocus}
+      onKeyDown={onKeyDown}
+      onPointerEnter={onPointerEnter}
       className={buttonVariants({
         variant: "ghost",
         className:

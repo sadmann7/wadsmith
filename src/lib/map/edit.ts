@@ -5,6 +5,8 @@ import { defined } from "@/lib/defined";
 import type {
   DoorSettings,
   GameMap,
+  KeyColor,
+  LiftSettings,
   LineSettings,
   LineSide,
   MapSwitch,
@@ -15,7 +17,8 @@ import type {
   ThingKind,
 } from "./types";
 
-import { getIsPlayerStart } from "./catalog";
+import { decodeSectorSpecial, sectorSpecialOf } from "./boom";
+import { defaultDoorTexture, getIsPlayerStart } from "./catalog";
 import {
   clearView,
   containerOf,
@@ -52,6 +55,64 @@ export const defaultDoor: DoorSettings = {
   closes: true,
   texture: "BIGDOOR2",
 };
+
+export type DoorOpener = "use" | "switch" | KeyColor;
+
+export function withDoorOpener(
+  door: DoorSettings,
+  opener: DoorOpener,
+): DoorSettings {
+  const next: Pick<DoorSettings, "opensBy" | "key"> =
+    opener === "use" || opener === "switch"
+      ? { opensBy: opener, key: undefined }
+      : { opensBy: "use", key: opener };
+  const oldKey = door.opensBy === "use" ? door.key : undefined;
+  const nextKey = next.opensBy === "use" ? next.key : undefined;
+  const texture =
+    door.texture === defaultDoorTexture(oldKey)
+      ? defaultDoorTexture(nextKey)
+      : door.texture;
+  return { ...door, ...next, texture };
+}
+
+export function sectorTouchesSecret(map: GameMap, sector: Sector) {
+  const owners = wallOwners(map);
+  for (const { from, to } of sectorEdges(sector)) {
+    for (const other of owners.get(wallKey(from, to)) ?? []) {
+      if (
+        other !== sector &&
+        decodeSectorSpecial(sectorSpecialOf(other)).secret
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isDoorSecret(map: GameMap, sector: Sector) {
+  if (!sector.door) return false;
+  if (sector.door.secret !== undefined) return sector.door.secret;
+  return sectorTouchesSecret(map, sector);
+}
+
+export const defaultLift: LiftSettings = {
+  trigger: "use",
+  repeat: true,
+};
+
+export function liftLowestNeighbor(map: GameMap, sector: Sector) {
+  const owners = wallOwners(map);
+  let lowest: number | null = null;
+  for (const { from, to } of sectorEdges(sector)) {
+    for (const other of owners.get(wallKey(from, to)) ?? []) {
+      if (other !== sector) {
+        lowest = lowest === null ? other.floor : Math.min(lowest, other.floor);
+      }
+    }
+  }
+  return lowest;
+}
 
 export function snap(value: number, grid = gridSize) {
   return Math.round(value / grid) * grid;
@@ -324,8 +385,8 @@ export function freeTag(map: GameMap) {
 
 const compiledTagsCache = new WeakMap<GameMap, Map<string, number>>();
 
-// The tag each room compiles to: its own tag, or the lowest free number when a
-// switch is wired to it.
+// The tag each room compiles to: its own tag, or the lowest free number when it
+// is a lift or a switch is wired to it.
 export function compiledSectorTags(map: GameMap): Map<string, number> {
   const cached = compiledTagsCache.get(map);
   if (cached) return cached;
@@ -352,7 +413,7 @@ export function compiledSectorTags(map: GameMap): Map<string, number> {
       tags.set(sector.id, sector.tag);
       continue;
     }
-    if (!wired.has(sector.id)) {
+    if (!sector.lift && !wired.has(sector.id)) {
       tags.set(sector.id, 0);
       continue;
     }
@@ -452,7 +513,7 @@ export function withPlayerStart(
   const spot = {
     x: Math.round(point.x),
     y: Math.round(point.y),
-    angle: ((Math.round(angle) % 360) + 360) % 360,
+    angle: (((Math.round(angle / 45) * 45) % 360) + 360) % 360,
   };
   const start = map.things.find((thing) => thing.kind === "player");
   if (start) return updateThing(map, start.id, spot);
@@ -582,12 +643,45 @@ export function removeSector(map: GameMap, id: string): GameMap {
   );
 }
 
+const defaultRoomName = /^Room \d+$/;
+const defaultDoorName = /^Door \d+$/;
+
+export function nextSectorNumber(
+  sectors: readonly Sector[],
+  prefix: "Room" | "Door" = "Room",
+) {
+  const taken = new Set(sectors.map((sector) => sector.name));
+  let number = 1;
+  while (taken.has(`${prefix} ${number}`)) number += 1;
+  return number;
+}
+
 export function setRoomDoor(
   map: GameMap,
   id: string,
   door: DoorSettings | undefined,
+  options?: { rename?: boolean },
 ): GameMap {
-  const updated = updateSector(map, id, { door });
+  const sector = map.sectors.find((item) => item.id === id);
+  const name =
+    options?.rename &&
+    sector &&
+    door &&
+    !sector.door &&
+    defaultRoomName.test(sector.name)
+      ? `Door ${nextSectorNumber(map.sectors, "Door")}`
+      : options?.rename &&
+          sector &&
+          !door &&
+          sector.door &&
+          defaultDoorName.test(sector.name)
+        ? `Room ${nextSectorNumber(map.sectors, "Room")}`
+        : undefined;
+  const updated = updateSector(map, id, {
+    door,
+    ...(door ? { lift: undefined } : {}),
+    ...(name ? { name } : {}),
+  });
   if (door) return updated;
   return {
     ...updated,
@@ -595,6 +689,52 @@ export function setRoomDoor(
       item.door === id ? { ...item, door: null } : item,
     ),
   };
+}
+
+export function setRoomLift(
+  map: GameMap,
+  id: string,
+  lift: LiftSettings | undefined,
+): GameMap {
+  const sector = map.sectors.find((item) => item.id === id);
+  if (!sector) return map;
+  if (!lift) {
+    return {
+      ...updateSector(map, id, { lift: undefined }),
+      switches: map.switches.map((item) =>
+        item.door === id ? { ...item, door: null } : item,
+      ),
+    };
+  }
+  const patch: Partial<Omit<Sector, "id" | "vertices">> = {
+    lift,
+    door: undefined,
+  };
+  if (!sector.lift) {
+    const owners = wallOwners(map);
+    const neighbors: Sector[] = [];
+    for (const { from, to } of sectorEdges(sector)) {
+      for (const other of owners.get(wallKey(from, to)) ?? []) {
+        if (other !== sector && !neighbors.includes(other)) {
+          neighbors.push(other);
+        }
+      }
+    }
+    if (neighbors.length > 0) {
+      const lowest = Math.min(...neighbors.map((other) => other.floor));
+      const highest = Math.max(...neighbors.map((other) => other.floor));
+      if (sector.floor <= lowest && highest > sector.floor) {
+        patch.floor = highest;
+        if (sector.ceiling <= highest) {
+          patch.ceiling = Math.max(
+            ...neighbors.map((other) => other.ceiling),
+            highest + 128,
+          );
+        }
+      }
+    }
+  }
+  return updateSector(map, id, patch);
 }
 
 export function updateSwitch(
@@ -857,7 +997,7 @@ export function roomDefaults(index: number) {
 // takes only that room's heights. A sky ceiling stays behind, since a door
 // under one between two sky rooms shows sky, not its face.
 export function newRoomLooks(map: GameMap, corners: Point[]) {
-  const starter = roomDefaults(map.sectors.length + 1);
+  const starter = roomDefaults(nextSectorNumber(map.sectors, "Room"));
   const neighbour = widestNeighbour(map, corners);
   if (!neighbour) {
     const around = roomAround(map, corners);
@@ -1422,7 +1562,7 @@ export function fillHole(
         {
           id: roomId,
           vertices: hole,
-          ...roomDefaults(map.sectors.length + 1),
+          ...roomDefaults(nextSectorNumber(map.sectors, "Room")),
           floor: sector.floor,
           ceiling: sector.ceiling,
           light: sector.light,

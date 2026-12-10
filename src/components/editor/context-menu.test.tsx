@@ -77,9 +77,40 @@ it("opens the library from Browse all", async () => {
   expect(onBrowse).toHaveBeenCalledOnce();
 });
 
-it("turns placing off where nothing can stand", async () => {
+it("turns placing off where nothing can stand and says why", async () => {
   await render(testMap, { x: -500, y: -500 }, [{ kind: "imp" }]);
-  expect(item("Place thing")?.getAttribute("aria-disabled")).toBe("true");
+  const place = item("Place thing");
+  expect(place?.getAttribute("aria-disabled")).toBe("true");
+  expect(place?.textContent).toContain("Outside any room");
+});
+
+it("explains why disabled room actions are unavailable", async () => {
+  await render(testMap, inside, [{ kind: "imp" }]);
+  const door = item("Make door");
+  expect(door?.getAttribute("aria-disabled")).toBe("true");
+  expect(door?.textContent).toContain("Player starts here");
+  open("Add room");
+  const east = item("East");
+  expect(east?.getAttribute("aria-disabled")).toBe("true");
+  expect(east?.textContent).toContain("Blocked by another room");
+});
+
+it("explains why a player 2 start cannot change type", async () => {
+  const withStart2: GameMap = {
+    ...testMap,
+    things: [
+      ...testMap.things,
+      { id: "player-2", kind: "player-2", x: 160, y: 160, angle: 0 },
+    ],
+  };
+  await render(withStart2, inside, [{ kind: "imp" }], {
+    kind: "things",
+    ids: ["player-2"],
+    point: inside,
+  });
+  const change = item("Change type");
+  expect(change?.getAttribute("aria-disabled")).toBe("true");
+  expect(change?.textContent).toContain("Start can't change type");
 });
 
 function submenuOf(label: string) {
@@ -94,7 +125,12 @@ function subTriggers(menu: HTMLElement | null) {
   ].map((node) => node.textContent?.trim());
 }
 
-async function render(map: GameMap, point: Point, recent: ThingPick[]) {
+async function render(
+  map: GameMap,
+  point: Point,
+  recent: ThingPick[],
+  explicitTarget?: React.ComponentProps<typeof MapContextMenu>["target"],
+) {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -111,9 +147,10 @@ async function render(map: GameMap, point: Point, recent: ThingPick[]) {
         keys={resolveKeys(defaultKeys)}
         map={map}
         target={
-          sector
+          explicitTarget ??
+          (sector
             ? { kind: "room", sector: sector.id, point }
-            : { kind: "empty", point }
+            : { kind: "empty", point })
         }
         customThings={new Map()}
         things={{ recent, kinds: thingKinds, onPlace, onBrowse }}
@@ -141,6 +178,7 @@ async function render(map: GameMap, point: Point, recent: ThingPick[]) {
         onCommit={onCommit}
         onSelect={noop}
         onMoveCamera={noop}
+        onTurnCamera={noop}
         onShow={noop}
         onFindCamera={noop}
         onFitMap={noop}
@@ -171,6 +209,9 @@ function click(label: string) {
 
 function item(label: string) {
   return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
-    (node) => node.textContent?.trim() === label,
+    (node) => {
+      const text = node.textContent?.trim() ?? "";
+      return text === label || text.startsWith(`${label} — `);
+    },
   );
 }

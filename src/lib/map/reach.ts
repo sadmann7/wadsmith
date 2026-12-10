@@ -113,6 +113,20 @@ export function getIsRoomy(map: GameMap) {
     group.some((sector) => getIsStandable(sector, hasRoom));
 }
 
+// A raw special the editor can't name may teleport, so it counts as one.
+export function teleportTags(line: LineSettings | undefined) {
+  const tags: number[] = [];
+  const { action, raw } = line ?? {};
+  if (action && getIsPlayerTeleport(action.kind) && action.tag > 0) {
+    tags.push(action.tag);
+  }
+  if (raw && raw.special > 0 && raw.tag > 0) {
+    const kind = actionForSpecial(raw.special)?.kind;
+    if (!kind || getIsPlayerTeleport(kind)) tags.push(raw.tag);
+  }
+  return tags;
+}
+
 function roomWalls(map: GameMap) {
   const walls = new Map<Sector, RoomWall[]>();
   for (const [wall, owners] of wallOwners(map)) {
@@ -350,20 +364,6 @@ function nearestOn(a: Point, b: Point, point: Point): Point {
   return { x: a.x + dx * along, y: a.y + dy * along };
 }
 
-// A raw special the editor can't name may teleport, so it counts as one.
-function teleportTags(line: LineSettings | undefined) {
-  const tags: number[] = [];
-  const { action, raw } = line ?? {};
-  if (action && getIsPlayerTeleport(action.kind) && action.tag > 0) {
-    tags.push(action.tag);
-  }
-  if (raw && raw.special > 0 && raw.tag > 0) {
-    const kind = actionForSpecial(raw.special)?.kind;
-    if (!kind || getIsPlayerTeleport(kind)) tags.push(raw.tag);
-  }
-  return tags;
-}
-
 function getIsPlayerTeleport(kind: LineActionKind) {
   return getIsTeleport(kind) && kind !== "teleport-monsters";
 }
@@ -371,7 +371,9 @@ function getIsPlayerTeleport(kind: LineActionKind) {
 // Stairs build on from the tagged room through rooms with the same floor, and
 // a donut moves the ring around the tagged room, so both reach past the tag.
 function movingRooms(map: GameMap) {
-  const moving = new Set<Sector>();
+  const moving = new Set<Sector>(
+    map.sectors.filter((sector) => Boolean(sector.lift)),
+  );
   const tagged = (tag: number) =>
     map.sectors.filter((sector) => sector.tag === tag);
   const around = new Map<Sector, Sector[]>();

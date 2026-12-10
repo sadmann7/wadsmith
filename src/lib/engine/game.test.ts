@@ -5,6 +5,7 @@ import {
   engineSlot,
   games,
   lumpSlotIndex,
+  playSlotIndex,
   slotCount,
   slotName,
   statusIndex,
@@ -30,6 +31,13 @@ describe("game slots", () => {
     expect(lumpSlotIndex("E2M5")).toBe(14);
     expect(lumpSlotIndex("MAP14")).toBe(14);
     expect(lumpSlotIndex("THINGS")).toBeNull();
+    expect(playSlotIndex("MAP02", games.doom2)).toBe(2);
+    expect(playSlotIndex("MAP12", games.doom2)).toBe(12);
+    expect(playSlotIndex("MAP33", games.doom2)).toBe(1);
+    expect(playSlotIndex("MAP10", games.doom)).toBe(10);
+    expect(playSlotIndex("E2M3", games.doom)).toBe(12);
+    expect(playSlotIndex("MAP30", { ...games.doom, episodes: 3 })).toBe(1);
+    expect(playSlotIndex("THINGS", games.doom2)).toBe(1);
   });
 
   it("knows the maps the engine ends the game on", () => {

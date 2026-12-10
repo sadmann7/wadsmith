@@ -146,7 +146,7 @@ it("shows a handle only while the panel is closed in Things mode", () => {
   expect(shown?.getAttribute("aria-expanded")).toBe("false");
   expect(shown?.getAttribute("aria-controls")).toBe(panelElement().id);
   expect(shown?.getAttribute("aria-keyshortcuts")).toBe("T");
-  React.act(() => radio("Walls").click());
+  React.act(() => radio("Select walls").click());
   expect(handle()).toBeNull();
 });
 
@@ -171,7 +171,7 @@ it("tells the Things mode tooltip to reopen the panel while it's closed", () => 
 it("opens again on the next return to Things mode", () => {
   render("things");
   React.act(() => closeButton().click());
-  React.act(() => radio("Walls").click());
+  React.act(() => radio("Select walls").click());
   React.act(() => radio("Things").click());
   expect(panel()).not.toBeNull();
 });
