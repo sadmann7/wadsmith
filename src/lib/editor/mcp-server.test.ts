@@ -249,6 +249,11 @@ describe("the wadsmith MCP server", () => {
     expect(call("importMap", { path: "part.json", y: 40000 }).text).toBe(
       '"y" must be from -32000 to 32000.',
     );
+    const pushedOut = call("importMap", { path: "part.json", x: 31500 });
+    expect(pushedOut.failed).toBe(true);
+    expect(pushedOut.text).toMatch(
+      /A corner is too far from the map center\. \S+ is at \(\d+, -?\d+\), past ±32000\./,
+    );
     expect(server.map().sectors).toHaveLength(8);
     disk.set(
       "empty.json",

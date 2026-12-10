@@ -42,7 +42,8 @@ describe("service worker cache", () => {
     expect(shellFor("/source", shells)).toBe("/source");
     expect(shellFor("/source/", shells)).toBe("/source");
     expect(shellFor("/", shells)).toBe("/");
-    expect(shellFor("/episodes/abc/map01", shells)).toBe("/");
+    expect(shellFor("/episodes/abc/map01", shells)).toBe("/maps");
+    expect(shellFor("/episodes/abc/map01", ["/"])).toBe("/");
   });
 
   it("keeps the new build and the one before it after a deploy", () => {

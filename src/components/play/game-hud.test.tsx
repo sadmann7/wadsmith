@@ -10,7 +10,7 @@ import type { GameMap } from "@/lib/map/types";
 import { defined } from "@/lib/defined";
 import { blankMap, starterMap } from "@/lib/map/starter-map";
 
-import { GameHud, type ScoreRow } from "./game-hud";
+import { GameHud, GameTopBar, type ScoreRow } from "./game-hud";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -303,6 +303,46 @@ it("leaves monsters and partners in a hidden secret room off the minimap", () =>
   const minimap = defined(container.querySelector("[aria-label=Minimap]"));
   expect(minimap.querySelectorAll("[data-monster]")).toHaveLength(0);
   expect(minimap.querySelectorAll("[data-peer]")).toHaveLength(0);
+});
+
+it("keeps the 16:9 and 2× visible labels in their accessible names", () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  const noop = () => {};
+  React.act(() =>
+    root?.render(
+      <GameTopBar
+        title="Starter map"
+        slot="MAP01"
+        par={null}
+        status={status}
+        sound={{ volume: 0.7, muted: false }}
+        fullscreen={false}
+        coop={null}
+        skill="medium"
+        deathmatch={false}
+        episode={false}
+        exit={{ to: "editor" }}
+        screen={{ widescreen: true, resolution: "high" }}
+        cheats={{ god: false, noclip: false }}
+        crosshair
+        onCrosshairChange={noop}
+        onSoundChange={noop}
+        onScreenChange={noop}
+        onCheatsChange={noop}
+        onRestart={noop}
+        onToggleFullscreen={noop}
+        onExit={noop}
+        onControlUsed={noop}
+      />,
+    ),
+  );
+  const buttons = [...container.querySelectorAll("button")];
+  const wide = defined(buttons.find((button) => button.textContent === "16:9"));
+  const high = defined(buttons.find((button) => button.textContent === "2×"));
+  expect(wide.getAttribute("aria-label")).toContain("16:9");
+  expect(high.getAttribute("aria-label")).toContain("2×");
 });
 
 function scoreRow(peer: number, slot: number): ScoreRow {

@@ -54,6 +54,7 @@ export function sectorKinds(map: GameMap) {
   const base = (start && sectorAt(map, start)?.floor) ?? 0;
   const kindOf = (sector: Sector): SectorKind => {
     if (sector.door) return "door";
+    if (sector.lift) return "lift";
     if (exits.has(sector.id)) return "exit";
     if (sector.effect === "secret") return "secret";
     if (sector.effect?.startsWith("damage")) {

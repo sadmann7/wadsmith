@@ -126,6 +126,26 @@ export class SceneCamera {
     return true;
   }
 
+  turnBy(degrees: number) {
+    const angle = (((this.current.angle + degrees) % 360) + 360) % 360;
+    this.walked = true;
+    this.position = { ...this.current, angle };
+    return angle;
+  }
+
+  turnTo(target: Point, snapDegrees = 0) {
+    const dx = target.x - this.current.x;
+    const dy = this.current.y - target.y;
+    if (dx === 0 && dy === 0) return this.current.angle;
+    const raw = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const snapped =
+      snapDegrees > 0 ? Math.round(raw / snapDegrees) * snapDegrees : raw;
+    const angle = ((snapped % 360) + 360) % 360;
+    this.walked = true;
+    this.position = { ...this.current, angle };
+    return angle;
+  }
+
   lookAt(map: GameMap, from: Point, target: Point | null) {
     const view = this.viewFrom(map, from, target);
     if (!view) return false;

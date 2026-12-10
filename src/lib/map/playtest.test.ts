@@ -133,4 +133,16 @@ describe("a playtest from another spot", () => {
       { id: "player-1", kind: "player", x: 8, y: 8, angle: 45 },
     ]);
   });
+
+  it("snaps the camera angle to the nearest eighth of a circle", () => {
+    expect(withPlayerStart(testMap, { x: 64, y: 64 }, 88).things[0].angle).toBe(
+      90,
+    );
+    expect(
+      withPlayerStart(testMap, { x: 64, y: 64 }, 175).things[0].angle,
+    ).toBe(180);
+    expect(
+      withPlayerStart(testMap, { x: 64, y: 64 }, 355).things[0].angle,
+    ).toBe(0);
+  });
 });

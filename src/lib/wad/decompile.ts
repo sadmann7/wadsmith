@@ -17,6 +17,7 @@ import type {
 
 import { defined } from "@/lib/defined";
 import {
+  decodeSectorSpecial,
   generalizedTrigger,
   getIsGeneralized,
   lockedDoorSpecial,
@@ -508,11 +509,23 @@ export function decompileMap(
             ? "BIGDOOR2"
             : "DOOR3";
       if (upper && texture !== upper) replaced.add(upper);
+      const twoSidedDoor = ownLines.filter((line) => line.backSector !== null);
+      const allSecret =
+        twoSidedDoor.length > 0 &&
+        twoSidedDoor.every((line) => Boolean(line.flags & lineSecret));
+      const touchesSecret = [...neighbors[index]].some(
+        (other) => decodeSectorSpecial(doom.sectors[other].special).secret,
+      );
       door = {
         opensBy: defined(doorCandidates.get(index)),
         ...(doorKey.has(index) && { key: doorKey.get(index) }),
         closes: doorCloses.get(index) ?? true,
         ...(doorFast.has(index) ? { fast: true } : {}),
+        ...(allSecret
+          ? { secret: true }
+          : touchesSecret
+            ? { secret: false }
+            : {}),
         texture,
       };
       doorOf.set(index, door);
@@ -749,7 +762,11 @@ export function decompileMap(
     if (flags & lineBlocksWalkers) entry.blocksWalkers = true;
     if (flags & lineUpperUnpegged) entry.upperFixed = true;
     if (flags & lineLowerUnpegged) entry.lowerFixed = true;
-    if (flags & lineSecret) entry.secret = true;
+    const fromSecretDoor =
+      line.backSector !== null &&
+      (doorOf.get(line.frontSector)?.secret === true ||
+        doorOf.get(line.backSector)?.secret === true);
+    if (flags & lineSecret && !fromSecretDoor) entry.secret = true;
     if (flags & lineSoundBlock) entry.soundBlock = true;
     if (flags & lineHidden) entry.hidden = true;
     if (flags & lineMapped) entry.mapped = true;

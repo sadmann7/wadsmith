@@ -1,12 +1,18 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { defined } from "@/lib/defined";
+import { compileMap } from "@/lib/wad/compile";
+import { decompileMap } from "@/lib/wad/decompile";
+import { readMaps } from "@/lib/wad/read-map";
 
 import {
   freeTag,
   setLinesTarget,
   shiftRooms,
   updateLine,
+  updateLineSide,
   updateSector,
 } from "./edit";
 import { sectorEdges, wallKey } from "./geometry";
@@ -19,7 +25,13 @@ import {
   updateWallSides,
 } from "./many-lines";
 import { drawRoom } from "./reshape";
-import { findChoices, findKeys } from "./similar";
+import {
+  countReplace,
+  findChoices,
+  findKeys,
+  findWallSurfaces,
+  replaceFound,
+} from "./similar";
 import { testMap } from "./test-map";
 
 const walls = ["v1|v15", "v5|v6"];
@@ -242,6 +254,192 @@ describe("finding and selecting", () => {
     const floors = findChoices(crossed, "floor");
     expect(floors.find((item) => item.value === "CEIL3_5")?.count).toBe(1);
   });
+
+  it("replaces only the matching wall parts and leaves other textures alone", () => {
+    const shared = wallKey("v3", "v4");
+    const setup = updateLineSide(
+      updateLineSide(testMap, shared, "sector-1", { upper: "TEKGREN2" }),
+      shared,
+      "sector-2",
+      { lower: "STEP1" },
+    );
+    const counted = countReplace(setup, "wall", "TEKGREN2", "BRICK7");
+    expect(counted).toEqual({ surfaces: 1, items: 1 });
+    const replaced = replaceFound(setup, "wall", "TEKGREN2", "BRICK7");
+    expect(replaced.surfaces).toBe(1);
+    expect(replaced.map.lines?.[shared]?.sides?.["sector-1"]?.upper).toBe(
+      "BRICK7",
+    );
+    expect(replaced.map.lines?.[shared]?.sides?.["sector-2"]?.lower).toBe(
+      "STEP1",
+    );
+  });
+
+  it("replaces hidden moving-sector wall textures along with visible ones", () => {
+    const level = updateSector(testMap, "sector-2", {
+      floor: 0,
+      ceiling: 128,
+      wallTexture: "STARTAN3",
+    });
+    const replaced = replaceFound(level, "wall", "STARTAN3", "BRICK7");
+    expect(replaced.map.sectors[0].wallTexture).toBe("BRICK7");
+    expect(replaced.map.sectors[1].wallTexture).toBe("BRICK7");
+    const compiled = readMaps([
+      { name: "level.wad", data: compileMap(replaced.map, "MAP01") },
+    ])[0];
+    for (const side of compiled.sides) {
+      expect(side.upper).not.toBe("STARTAN3");
+      expect(side.lower).not.toBe("STARTAN3");
+      expect(side.middle).not.toBe("STARTAN3");
+    }
+  });
+
+  it("paints scoped surfaces or one wall part without touching other parts", () => {
+    const shared = wallKey("v3", "v4");
+    const setup = updateLineSide(
+      updateLineSide(testMap, shared, "sector-1", { upper: "TEKGREN2" }),
+      shared,
+      "sector-2",
+      { lower: "STEP1" },
+    );
+    const surfaces = findWallSurfaces(setup, "TEKGREN2");
+    expect(surfaces).toHaveLength(1);
+    const scoped = paintWalls(setup, [shared, "v1|v15"], "BRICK7", {
+      only: surfaces,
+    });
+    expect(scoped.lines?.[shared]?.sides?.["sector-1"]?.upper).toBe("BRICK7");
+    expect(scoped.lines?.[shared]?.sides?.["sector-2"]?.lower).toBe("STEP1");
+    expect(describeWalls(scoped, ["v1|v15"]).texture).toBe("STARTAN3");
+
+    const upperOnly = paintWalls(setup, [shared, "v1|v15"], "METAL", {
+      part: "upper",
+    });
+    expect(upperOnly.lines?.[shared]?.sides?.["sector-1"]?.upper).toBe("METAL");
+    expect(upperOnly.lines?.[shared]?.sides?.["sector-2"]?.lower).toBe("STEP1");
+    expect(describeWalls(upperOnly, ["v1|v15"]).texture).toBe("STARTAN3");
+  });
+
+  it("replaces flats, thing kinds and line actions with accurate counts", () => {
+    expect(countReplace(testMap, "floor", "FLAT5_4", "FLOOR0_1")).toEqual({
+      surfaces: 2,
+      items: 2,
+    });
+    const floored = replaceFound(testMap, "floor", "FLAT5_4", "FLOOR0_1");
+    expect(floored.surfaces).toBe(2);
+    expect(findKeys(floored.map, "floor", "FLAT5_4")).toEqual([]);
+    expect(findKeys(floored.map, "floor", "FLOOR0_1")).toEqual([
+      "room:sector-2",
+      "room:sector-4",
+    ]);
+
+    expect(countReplace(testMap, "thing", "imp", "demon")).toEqual({
+      surfaces: 1,
+      items: 1,
+    });
+    const swappedThings = replaceFound(testMap, "thing", "imp", "demon");
+    expect(swappedThings.items).toBe(1);
+    expect(
+      swappedThings.map.things.find((thing) => thing.id === "imp-1")?.kind,
+    ).toBe("demon");
+    expect(countReplace(testMap, "thing", "player", "demon")).toEqual({
+      surfaces: 0,
+      items: 0,
+    });
+
+    const withActions = setWallsAction(testMap, walls, "floor-lower");
+    expect(
+      countReplace(withActions, "action", "floor-lower", "door-open"),
+    ).toEqual({ surfaces: 2, items: 2 });
+    const swappedActions = replaceFound(
+      withActions,
+      "action",
+      "floor-lower",
+      "door-open",
+    );
+    expect(describeWalls(swappedActions.map, walls).action).toBe("door-open");
+    const cleared = replaceFound(
+      swappedActions.map,
+      "action",
+      "door-open",
+      "none",
+    );
+    expect(describeWalls(cleared.map, walls).action).toBe("none");
+  });
+});
+
+const freedoom = resolve(
+  import.meta.dirname,
+  "../../../public/engine/freedoom2.wad",
+);
+
+describe.skipIf(!existsSync(freedoom))("Freedoom MAP12 BROWN1 replace", () => {
+  it("changes only the matching BROWN1 slots in compiled SIDEDEFS", () => {
+    const maps = readMaps([
+      { name: "freedoom2.wad", data: new Uint8Array(readFileSync(freedoom)) },
+    ]);
+    const map12 = defined(maps.find((item) => item.slot === "MAP12"));
+    const { map } = decompileMap(map12);
+
+    const beforeWad = compileMap(map, "MAP12");
+    const before = readMaps([{ name: "before.wad", data: beforeWad }])[0];
+
+    const counted = countReplace(map, "wall", "BROWN1", "BRICK7");
+    const started = performance.now();
+    const replaced = replaceFound(map, "wall", "BROWN1", "BRICK7");
+    const elapsedMs = performance.now() - started;
+
+    expect(replaced.surfaces).toBe(counted.surfaces);
+    expect(replaced.items).toBe(counted.items);
+    expect(elapsedMs).toBeLessThan(500);
+
+    const afterWad = compileMap(replaced.map, "MAP12");
+    const after = readMaps([{ name: "after.wad", data: afterWad }])[0];
+    expect(after.sides).toHaveLength(before.sides.length);
+
+    let brownToBrick = 0;
+    let remainingBrown = 0;
+    let otherChanges = 0;
+    for (let index = 0; index < before.sides.length; index += 1) {
+      const a = before.sides[index];
+      const b = after.sides[index];
+      for (const part of ["upper", "lower", "middle"] as const) {
+        if (b[part] === "BROWN1") remainingBrown += 1;
+        if (a[part] === b[part]) continue;
+        if (a[part] === "BROWN1" && b[part] === "BRICK7") brownToBrick += 1;
+        else otherChanges += 1;
+      }
+    }
+    expect(otherChanges).toBe(0);
+    expect(remainingBrown).toBe(0);
+    expect(brownToBrick).toBeGreaterThanOrEqual(counted.surfaces);
+
+    const foundWalls = findKeys(map, "wall", "BROWN1").map((key) =>
+      key.slice("wall:".length),
+    );
+    const surfaces = findWallSurfaces(map, "BROWN1");
+    const viaInspector = paintWalls(map, foundWalls, "BRICK7", {
+      only: surfaces,
+    });
+    const inspector = readMaps([
+      { name: "inspector.wad", data: compileMap(viaInspector, "MAP12") },
+    ])[0];
+    let inspectorBrownToBrick = 0;
+    let inspectorOtherChanges = 0;
+    for (let index = 0; index < before.sides.length; index += 1) {
+      const a = before.sides[index];
+      const b = inspector.sides[index];
+      for (const part of ["upper", "lower", "middle"] as const) {
+        if (a[part] === b[part]) continue;
+        if (a[part] === "BROWN1" && b[part] === "BRICK7") {
+          inspectorBrownToBrick += 1;
+        } else {
+          inspectorOtherChanges += 1;
+        }
+      }
+    }
+    expect(inspectorOtherChanges).toBe(0);
+    expect(inspectorBrownToBrick).toBe(counted.surfaces);
+  }, 30_000);
 });
 
 function square(left: number) {

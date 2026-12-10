@@ -11,10 +11,14 @@ import {
 import type { GameMap } from "@/lib/map/types";
 
 import { sectorVertices } from "@/lib/map/geometry";
+
+import { describeEdit } from "./edit-label";
+
 interface Step {
   id: number;
   undo: MapPatch;
   redo: MapPatch;
+  label: string;
   group?: string;
   batch?: string;
   at: number;
@@ -23,6 +27,12 @@ interface Step {
 interface RecordOptions {
   group?: string;
   batch?: string;
+  label?: string;
+}
+
+export interface RestoredStep {
+  map: GameMap;
+  label: string;
 }
 
 interface EditHistoryOptions {
@@ -51,11 +61,12 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     record(
       before: GameMap,
       after: GameMap,
-      { group, batch }: RecordOptions = {},
+      { group, batch, label }: RecordOptions = {},
     ) {
       const redo = diffMaps(before, after);
       if (getIsEmptyPatch(redo)) return;
       const undo = diffMaps(after, before);
+      const stepLabel = label ?? describeEdit(before, after, redo);
       const now = Date.now();
       const last = done.at(-1);
       undone.length = 0;
@@ -68,12 +79,13 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       ) {
         last.redo = combinePatches(last.redo, redo);
         last.undo = combinePatches(undo, last.undo);
+        if (label) last.label = label;
         last.at = now;
         return last.id;
       }
       const id = nextId;
       nextId += 1;
-      done.push({ id, undo, redo, group, batch, at: now });
+      done.push({ id, undo, redo, label: stepLabel, group, batch, at: now });
       const oldest = done.length > limit ? done.shift() : undefined;
       // A batch's last step out takes its evicted steps with it.
       if (oldest?.batch) {
@@ -85,7 +97,7 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     },
     // A step none of whose changes are still its own is dropped, and the
     // one before it goes back instead.
-    undo(current: GameMap) {
+    undoStep(current: GameMap): RestoredStep | undefined {
       for (let step = done.pop(); step; step = done.pop()) {
         const { patch, inverse } = keepLaterEdits(
           current,
@@ -98,11 +110,14 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
         // that step is gone.
         if (getHasLostCorners(current, next)) return undefined;
         undone.push({ ...step, undo: patch, redo: inverse });
-        return next;
+        return { map: next, label: step.label };
       }
       return undefined;
     },
-    redo(current: GameMap) {
+    undo(current: GameMap) {
+      return this.undoStep(current)?.map;
+    },
+    redoStep(current: GameMap): RestoredStep | undefined {
       for (let step = undone.pop(); step; step = undone.pop()) {
         const { patch, inverse } = keepLaterEdits(
           current,
@@ -113,9 +128,12 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
         const next = keepCorners(current, applyPatch(current, patch));
         if (getHasLostCorners(current, next)) return undefined;
         done.push({ ...step, undo: inverse, redo: patch, group: undefined });
-        return next;
+        return { map: next, label: step.label };
       }
       return undefined;
+    },
+    redo(current: GameMap) {
+      return this.redoStep(current)?.map;
     },
     // Takes back every step of one batch, wherever it sits in the history.
     // Nothing changes if none of it is left, or if that would bring a room

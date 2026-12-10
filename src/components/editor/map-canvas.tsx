@@ -44,8 +44,10 @@ import { type CustomThings, thingLabel } from "@/lib/wad/custom-things";
 import {
   type EditMode,
   MapCamera,
+  MapCameraTurn,
   MapCaption,
   MapConnecting,
+  MapCursor,
   MapDraft,
   MapEditor,
   MapFindCamera,
@@ -358,13 +360,18 @@ export const MapCanvas = React.memo(function MapCanvas({
   const ports = (
     <>
       {map.sectors
-        .filter((sector) => sector.door)
+        .filter(
+          (sector) =>
+            sector.door ||
+            (sector.lift &&
+              (sector.lift.trigger === "switch" || map.switches.length > 0)),
+        )
         .map((sector) => (
           <MapPort
             key={sector.id}
             value={`${doorKeyPrefix}${sector.id}`}
             className="map-port map-door"
-            aria-label={`Door: ${sector.name}`}
+            aria-label={`${sector.lift ? "Lift" : "Door"}: ${sector.name}`}
             title={sector.name}
           />
         ))}
@@ -383,7 +390,13 @@ export const MapCanvas = React.memo(function MapCanvas({
   return (
     <MapEditor
       aria-label="Map"
-      aria-description={`Alt and an arrow key pick the nearest ${pickedInMode[props.editMode ?? "vertices"]} that way.${props.editMode === "sectors" ? "" : " Rooms are picked in sector mode."}`}
+      aria-description={
+        props.tool === "draw"
+          ? "Arrow keys move the drawing cursor by the grid step. Enter or Space drops a corner, and Enter on the first corner closes the room. Backspace removes a corner, and Escape stops drawing."
+          : props.tool === "line"
+            ? "Arrow keys move the drawing cursor by the grid step. Enter or Space places a point, and Enter on the last point finishes the line. Escape stops drawing."
+            : `Alt and an arrow key pick the nearest ${pickedInMode[props.editMode ?? "vertices"]} that way.${props.editMode === "sectors" ? "" : " Rooms are picked in sector mode."}`
+      }
       className="map"
       map={map}
       data-crowded={crowded ? "" : undefined}
@@ -467,6 +480,7 @@ export const MapCanvas = React.memo(function MapCanvas({
         {things}
         {ports}
         <MapMarquee className="map-marquee" />
+        <MapCursor className="pointer-events-none size-3 origin-center [transform:translate(-50%,-50%)_scale(calc(1/var(--canvas-zoom,1)))] rounded-full border-2 border-primary bg-background/80 shadow-sm" />
         <MapMeasure className="pointer-events-none origin-top-left [transform:scale(calc(1/var(--canvas-zoom,1)))_translate(12px,12px)] rounded-[3px] border border-border bg-popover px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-foreground after:content-[attr(data-measure)]" />
         {map.notes?.map((note) => (
           <MapMarker
@@ -528,12 +542,24 @@ export const MapCanvas = React.memo(function MapCanvas({
           className="map-camera"
           data-look={cameraLook}
           hidden={cameraLook === "hidden"}
-          aria-label="3D camera. Drag it, or use the arrow keys, to move the view."
-          title="3D camera"
+          aria-label="3D camera. Drag to move, drag the tip handle or use Shift+arrows to turn."
+          title="3D camera (drag to move, drag the tip handle to turn)"
         >
           <span className="map-camera-cone" aria-hidden="true" />
           <span className="map-camera-arrow" aria-hidden="true" />
         </MapCamera>
+        <MapCameraTurn
+          className="map-camera-turn-wrap"
+          data-look={cameraLook}
+          hidden={cameraLook === "hidden"}
+        >
+          <span
+            className="map-camera-turn"
+            data-camera-turn=""
+            aria-hidden="true"
+            title="Drag to turn the 3D camera"
+          />
+        </MapCameraTurn>
       </MapWorld>
       <div
         role="group"

@@ -53,7 +53,18 @@ it("keeps its actions out of the bar, so pressing one leaves the dock open", () 
   expect(onCollapsedChange).not.toHaveBeenCalled();
 });
 
-function renderDock(isCollapsed: boolean, actions?: React.ReactNode) {
+it("lets clicks pass through while drawing", () => {
+  const { container } = renderDock(false, undefined, true);
+  expect(container.querySelector(".player-dock")?.className).toContain(
+    "pointer-events-none",
+  );
+});
+
+function renderDock(
+  isCollapsed: boolean,
+  actions?: React.ReactNode,
+  isDrawing = false,
+) {
   const onCollapsedChange = vi.fn();
   const container = document.createElement("div");
   document.body.append(container);
@@ -62,6 +73,7 @@ function renderDock(isCollapsed: boolean, actions?: React.ReactNode) {
     root?.render(
       <PlayerDock
         isCollapsed={isCollapsed}
+        isDrawing={isDrawing}
         onCollapsedChange={onCollapsedChange}
         actions={actions}
       >

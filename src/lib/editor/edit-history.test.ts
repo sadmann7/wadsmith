@@ -32,6 +32,18 @@ describe("an edit history", () => {
     expect(history.undo(testMap)).toBeUndefined();
   });
 
+  it("reports the label of each undone and redone step", () => {
+    const history = createEditHistory(options);
+    const painted = updateLineSide(testMap, "v1|v2", "sector-1", {
+      middle: "BRICK7",
+    });
+    history.record(testMap, painted);
+    const undone = history.undoStep(painted);
+    expect(undone).toEqual({ map: testMap, label: "wall texture" });
+    const redone = history.redoStep(testMap);
+    expect(redone).toEqual({ map: painted, label: "wall texture" });
+  });
+
   it("leaves someone else's later edit alone", () => {
     const history = createEditHistory(options);
     const mine = updateThing(testMap, "imp-1", { x: 800 });

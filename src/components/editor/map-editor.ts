@@ -1017,10 +1017,15 @@ export const mapEditor = definePrimitive({
     context.onDestroy(() => stopDrawRelease?.());
 
     const addDrawnRoom = (corners: Point[]) => {
+      keyboardDrawing = false;
       const room = drawRoom(store.get().map, corners, {}, 1);
       store.set({ drawing: [], cursor: null });
       change("map", room.map, { reason: "draw" });
       select([], room.id);
+      const created = room.map.sectors.find((sector) => sector.id === room.id);
+      announce(
+        `Drew ${created?.name ?? "room"} with ${corners.length} corners.`,
+      );
     };
 
     // A grid of rooms is drawn a cell at a time, each sharing the walls of
@@ -1047,10 +1052,18 @@ export const mapEditor = definePrimitive({
     const finishLine = () => {
       const { drawing, map } = store.get();
       const added = drawing.length >= 2 ? drawLines(map, drawing, 1) : null;
-      if (!added) return;
+      if (!added) {
+        if (keyboardDrawing && drawing.length >= 2) {
+          announce("Draw lines inside a room.");
+        }
+        return false;
+      }
+      keyboardDrawing = false;
       store.set({ drawing: [], cursor: null });
       change("map", added.map, { reason: "draw" });
       select([], added.rooms[0] ?? null);
+      announce(`Drew line with ${drawing.length} points.`);
+      return true;
     };
 
     const clickLine = (point: Point) => {
@@ -1092,6 +1105,213 @@ export const mapEditor = definePrimitive({
         return;
       }
       store.set({ drawing: [...drawing, point] });
+    };
+
+    let keyboardDrawing = false;
+
+    const surfaceCenter = (): [number, number] => {
+      const box = root()?.getBoundingClientRect();
+      return box
+        ? [box.left + box.width / 2, box.top + box.height / 2]
+        : [0, 0];
+    };
+
+    const showPoint = (point: Point) => {
+      const surface = root();
+      if (!surface) return;
+      const view = viewport.get();
+      const x = point.x * view.zoom + view.x;
+      const y = point.y * view.zoom + view.y;
+      const margin = 48;
+      if (
+        x >= margin &&
+        y >= margin &&
+        x <= surface.clientWidth - margin &&
+        y <= surface.clientHeight - margin
+      ) {
+        return;
+      }
+      stopZooming();
+      viewport.setViewport({
+        x: surface.clientWidth / 2 - point.x * view.zoom,
+        y: surface.clientHeight / 2 - point.y * view.zoom,
+        zoom: view.zoom,
+      });
+    };
+
+    const startingDrawCursor = () => {
+      const { cursor, drawing } = store.get();
+      if (cursor) return snapPoint(cursor, grid());
+      const last = drawing.at(-1);
+      if (last) return snapPoint(last, grid());
+      const surface = root();
+      const center =
+        surface && surface.clientWidth > 0 && surface.clientHeight > 0
+          ? viewport.toCanvas(...surfaceCenter())
+          : { x: 0, y: 0 };
+      return snapPoint(center, grid());
+    };
+
+    const commitDrawPoint = (key: "Enter" | " ") => {
+      const { tool, drawing, drawShape } = store.get();
+      if (tool !== "draw" && tool !== "line") return;
+      keyboardDrawing = true;
+      const point = startingDrawCursor();
+      store.set({ cursor: point });
+      reportPointer?.(point);
+      if (tool === "draw") {
+        const first = drawing[0];
+        const onFirst =
+          first !== undefined &&
+          first.x === point.x &&
+          first.y === point.y &&
+          drawing.length >= 3;
+        if (key === "Enter" && drawShape === "outline" && onFirst) {
+          finishRoom();
+          return;
+        }
+        if (key === " " && drawShape === "outline" && onFirst) {
+          announce("On the first corner. Press Enter to close the room.");
+          return;
+        }
+        const before = drawing.length;
+        clickDraw(point);
+        const placed = store.get().drawing;
+        if (placed.length > before) {
+          const count = placed.length;
+          if (count === 1) {
+            announce(`Corner 1 at ${point.x}, ${point.y}.`);
+          } else {
+            const prev = placed[count - 2];
+            const length = Math.round(
+              Math.hypot(point.x - prev.x, point.y - prev.y),
+            );
+            announce(`Corner ${count}, wall ${length}.`);
+          }
+        } else if (
+          placed.length === before &&
+          before > 0 &&
+          drawShape === "outline"
+        ) {
+          announce("Move with the arrow keys before placing the next corner.");
+        }
+        return;
+      }
+      const before = drawing.length;
+      const last = drawing.at(-1);
+      if (
+        key === "Enter" &&
+        before >= 2 &&
+        last &&
+        last.x === point.x &&
+        last.y === point.y
+      ) {
+        finishLine();
+        return;
+      }
+      clickLine(point);
+      const placed = store.get().drawing;
+      if (placed.length > before) {
+        const count = placed.length;
+        if (count === 1) {
+          announce(`Point 1 at ${point.x}, ${point.y}.`);
+        } else {
+          const prev = placed[count - 2];
+          const length = Math.round(
+            Math.hypot(point.x - prev.x, point.y - prev.y),
+          );
+          announce(`Point ${count}, wall ${length}.`);
+        }
+      }
+    };
+
+    const drawKeydown = (event: KeyboardEvent) => {
+      const { tool, drawing, drawShape } = store.get();
+      if (tool !== "draw" && tool !== "line") return false;
+      const unit = tool === "line" ? "point" : "corner";
+      const units = tool === "line" ? "points" : "corners";
+      const direction = arrowSteps[event.key];
+      if (direction && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        keyboardDrawing = true;
+        const current = startingDrawCursor();
+        const step = event.shiftKey ? grid() * 8 : grid();
+        const next = snapPoint(
+          {
+            x: current.x + direction.x * step,
+            y: current.y + direction.y * step,
+          },
+          grid(),
+        );
+        store.set({ cursor: next });
+        showPoint(next);
+        reportPointer?.(next);
+        const last = drawing.at(-1);
+        const first = drawing[0];
+        if (!last) {
+          announce(`Cursor at ${next.x}, ${next.y}.`);
+        } else {
+          const length = Math.round(
+            Math.hypot(next.x - last.x, next.y - last.y),
+          );
+          const count = drawing.length;
+          if (
+            tool === "draw" &&
+            drawShape === "outline" &&
+            count >= 3 &&
+            first &&
+            next.x === first.x &&
+            next.y === first.y
+          ) {
+            announce(
+              `First corner, ${count} corners, wall ${length}. Press Enter to close the room.`,
+            );
+          } else {
+            announce(`${count} ${count === 1 ? unit : units}, wall ${length}.`);
+          }
+        }
+        return true;
+      }
+      if (event.key === "Enter") {
+        if (event.repeat) return true;
+        if (!keyboardDrawing) {
+          if (
+            tool === "draw" &&
+            drawShape === "outline" &&
+            drawing.length >= 3
+          ) {
+            finishRoom();
+            return true;
+          }
+          if (tool === "line" && drawing.length >= 2) {
+            finishLine();
+            return true;
+          }
+        }
+        commitDrawPoint("Enter");
+        return true;
+      }
+      if (event.key === "Escape") {
+        keyboardDrawing = false;
+        if (drawing.length > 0) {
+          store.set({ drawing: [], cursor: null });
+          announce("Stopped drawing.");
+        } else {
+          change("tool", "select", { reason: "draw" });
+        }
+        return true;
+      }
+      if (event.key === "Backspace" && drawing.length > 0) {
+        const remaining = drawing.slice(0, -1);
+        store.set({ drawing: remaining });
+        announce(
+          `${tool === "line" ? "Point" : "Corner"} removed, ${remaining.length} ${remaining.length === 1 ? unit : units} left.`,
+        );
+        return true;
+      }
+      if (event.key === "Delete" && drawing.length === 0 && deleteSelection()) {
+        return true;
+      }
+      return false;
     };
 
     const nudgeSelection = (event: KeyboardEvent) => {
@@ -1190,36 +1410,6 @@ export const mapEditor = definePrimitive({
         announce(target.label);
       }
       return true;
-    };
-
-    const surfaceCenter = (): [number, number] => {
-      const box = root()?.getBoundingClientRect();
-      return box
-        ? [box.left + box.width / 2, box.top + box.height / 2]
-        : [0, 0];
-    };
-
-    const showPoint = (point: Point) => {
-      const surface = root();
-      if (!surface) return;
-      const view = viewport.get();
-      const x = point.x * view.zoom + view.x;
-      const y = point.y * view.zoom + view.y;
-      const margin = 48;
-      if (
-        x >= margin &&
-        y >= margin &&
-        x <= surface.clientWidth - margin &&
-        y <= surface.clientHeight - margin
-      ) {
-        return;
-      }
-      stopZooming();
-      viewport.setViewport({
-        x: surface.clientWidth / 2 - point.x * view.zoom,
-        y: surface.clientHeight / 2 - point.y * view.zoom,
-        zoom: view.zoom,
-      });
     };
 
     // A selected line isn't its room, and a room left active in another mode
@@ -1331,6 +1521,7 @@ export const mapEditor = definePrimitive({
     };
     let pointer: Point | null = null;
     let spaceHeld = false;
+    let spacePanned = false;
     let pressing = false;
 
     // What a drag from a point moves: the thing or corner under it, then a
@@ -1951,7 +2142,7 @@ export const mapEditor = definePrimitive({
           reportView();
           if (element.clientWidth === 0 || element.clientHeight === 0) return;
           if (fitted) {
-            if (getIsFitView()) fitMap();
+            if (getIsFitView() && store.get().drawing.length === 0) fitMap();
             return;
           }
           fitMap();
@@ -2013,7 +2204,7 @@ export const mapEditor = definePrimitive({
         const at = viewport.toCanvas(event.clientX, event.clientY);
         if (!insertCorner(at)) moveCamera(at);
       },
-      pressCamera(event: PointerEvent, el: HTMLElement) {
+      pressCamera(event: PointerEvent, el: HTMLElement, forceTurn = false) {
         const camera = context.options().camera;
         if (
           !camera ||
@@ -2025,11 +2216,22 @@ export const mapEditor = definePrimitive({
         }
         const start = camera.position;
         const wasWalked = camera.walked;
+        const turning = Boolean(
+          forceTurn ||
+          (event.target as Element).closest?.("[data-camera-turn]") ||
+          event.shiftKey ||
+          event.altKey,
+        );
         stopCameraDrag = bindDrag(el, event, {
-          threshold: dragThreshold,
+          threshold: forceTurn ? 0 : dragThreshold,
           cancelOnEscape: true,
-          onMove: ({ x, y }) => {
-            moveCamera(viewport.toCanvas(x, y));
+          onMove: ({ x, y, event: moveEvent }) => {
+            const at = viewport.toCanvas(x, y);
+            if (turning) {
+              camera.turnTo(at, moveEvent.shiftKey ? 15 : 0);
+            } else {
+              moveCamera(at);
+            }
           },
           onEnd: (_end, canceled) => {
             stopCameraDrag = undefined;
@@ -2041,9 +2243,26 @@ export const mapEditor = definePrimitive({
         });
       },
       cameraKeydown(event: KeyboardEvent) {
+        const camera = context.options().camera;
         const position = store.get().cameraPosition;
+        if (!camera || !position) return;
+        if (event.key === "," || event.key === ".") {
+          event.preventDefault();
+          const angle = camera.turnBy(event.key === "," ? 45 : -45);
+          announce(`Facing ${Math.round(angle)} degrees.`);
+          return;
+        }
+        if (
+          event.shiftKey &&
+          (event.key === "ArrowLeft" || event.key === "ArrowRight")
+        ) {
+          event.preventDefault();
+          const angle = camera.turnBy(event.key === "ArrowLeft" ? 15 : -15);
+          announce(`Facing ${Math.round(angle)} degrees.`);
+          return;
+        }
         const direction = arrowSteps[event.key];
-        if (!position || !direction) return;
+        if (!direction) return;
         event.preventDefault();
         moveCamera({
           x: position.x + direction.x * cameraNudge,
@@ -2087,6 +2306,7 @@ export const mapEditor = definePrimitive({
         const { tool, editMode, map, viewport: view } = store.get();
         if (tool === "draw" || tool === "line") {
           if (event.button !== 0 || spaceHeld) {
+            if (spaceHeld) spacePanned = true;
             ignoreClick = true;
             pan(event);
             return;
@@ -2096,6 +2316,7 @@ export const mapEditor = definePrimitive({
             event.pointerType !== "touch" &&
             store.get().drawing.length === 0
           ) {
+            keyboardDrawing = false;
             const point = pressedPoint(event);
             store.set({ drawing: [point], cursor: point });
             drawPointer = event.pointerId;
@@ -2202,7 +2423,11 @@ export const mapEditor = definePrimitive({
         }
         reportPointer?.(pointFromEvent(event));
         const { tool } = store.get();
-        if (tool === "draw" || tool === "line") {
+        if (
+          (tool === "draw" || tool === "line") &&
+          !keyboardDrawing &&
+          !spaceHeld
+        ) {
           store.set({ cursor: pointFromEvent(event) });
         }
       },
@@ -2226,8 +2451,10 @@ export const mapEditor = definePrimitive({
         const point = pressedPoint(event);
         if (moved) return;
         if (tool === "draw") {
+          keyboardDrawing = false;
           clickDraw(point);
         } else if (tool === "line") {
+          keyboardDrawing = false;
           clickLine(point);
         } else if (tool === "thing") {
           const placed = addThing(
@@ -2308,33 +2535,21 @@ export const mapEditor = definePrimitive({
         // Space held over the map pans with the pointer, though a focused
         // button inside it still presses.
         if (event.key === " " && event.target === root()) {
-          spaceHeld = true;
+          if (!spaceHeld) {
+            spaceHeld = true;
+            spacePanned = false;
+          }
           holdKey(event);
           event.preventDefault();
           return;
         }
-        const { tool, drawing } = store.get();
+        const { tool } = store.get();
         if (tool === "draw" || tool === "line") {
-          if (event.key === "Enter") {
-            if (tool === "draw") finishRoom();
-            else finishLine();
-          } else if (event.key === "Escape") {
-            if (drawing.length > 0) store.set({ drawing: [], cursor: null });
-            else change("tool", "select", { reason: "draw" });
-          } else if (event.key === "Backspace" && drawing.length > 0) {
-            store.set({ drawing: drawing.slice(0, -1) });
-          } else if (
-            event.key === "Delete" &&
-            drawing.length === 0 &&
-            deleteSelection()
-          ) {
+          if (drawKeydown(event)) {
             event.preventDefault();
             return;
-          } else {
-            resetZoomKey(event);
-            return;
           }
-          event.preventDefault();
+          resetZoomKey(event);
           return;
         }
         if ((tool === "thing" || tool === "switch") && event.key === "Escape") {
@@ -2408,7 +2623,15 @@ export const mapEditor = definePrimitive({
         stepZoom(Math.sign(steps), at, { reason: "wheel", event });
       },
       keyup(event: KeyboardEvent) {
-        if (event.key === " ") spaceHeld = false;
+        if (event.key === " ") {
+          const tapped = spaceHeld && !spacePanned;
+          spaceHeld = false;
+          spacePanned = false;
+          const { tool } = store.get();
+          if (tapped && (tool === "draw" || tool === "line")) {
+            commitDrawPoint(" ");
+          }
+        }
         if (event.key === "Alt" && store.get().moving) {
           holdAlt(false);
           event.preventDefault();
@@ -2618,6 +2841,15 @@ export const mapEditor = definePrimitive({
       attrs: (state) => measureAttrs(state),
       live: live<MapEditorState, unknown, {}>((state) => measureAttrs(state)),
     }),
+    cursor: slot({
+      selects: selects<MapEditorState, unknown, {}>({
+        ...readsNothing,
+        tool: whole,
+        cursor: whole,
+      }),
+      attrs: (state) => cursorAttrs(state),
+      live: live<MapEditorState, unknown, {}>((state) => cursorAttrs(state)),
+    }),
     handle: slot<KeyedProps>({
       props: { value: "string" },
       selects: selects<MapEditorState, unknown, KeyedProps>({
@@ -2777,6 +3009,19 @@ export const mapEditor = definePrimitive({
         keydown: (event, { api }) => api.cameraKeydown(event),
         pointerdown: (event, { api, el }) =>
           api.pressCamera(event, defined(el)),
+      },
+    }),
+    cameraTurn: slot({
+      attrs: (state) => ({
+        "data-map-key": "camera",
+        style: cameraStyle(state),
+      }),
+      live: live<MapEditorState, unknown, {}>((state) => ({
+        style: cameraStyle(state),
+      })),
+      on: {
+        pointerdown: (event, { api, el }) =>
+          api.pressCamera(event, defined(el), true),
       },
     }),
     findCamera: slot({
@@ -2992,6 +3237,21 @@ function shapeDraft(state: MapEditorState) {
   return shapeCorners(drawShape, drawSides, drawing[0], cursor, grid);
 }
 
+function cursorAttrs(state: MapEditorState) {
+  const shown =
+    (state.tool === "draw" || state.tool === "line") && state.cursor !== null;
+  return {
+    "aria-hidden": "true",
+    style: css({
+      position: "absolute",
+      left: `${state.cursor?.x ?? 0}px`,
+      top: `${state.cursor?.y ?? 0}px`,
+      visibility: shown ? undefined : "hidden",
+      "pointer-events": "none",
+    }),
+  };
+}
+
 function measureAttrs(state: MapEditorState) {
   const measure = measureOf(state);
   return {
@@ -3093,17 +3353,19 @@ function pickTargets(state: MapEditorState): PickTarget[] {
   }
   if (editMode === "sectors") {
     return map.sectors.map((sector) =>
-      sector.door
+      sector.door ||
+      (sector.lift &&
+        (sector.lift.trigger === "switch" || map.switches.length > 0))
         ? {
             key: `${doorKeyPrefix}${sector.id}`,
             at: portPoint(state, `${doorKeyPrefix}${sector.id}`),
-            label: `Door: ${sector.name}`,
+            label: `${sector.lift ? "Lift" : "Door"}: ${sector.name}`,
             room: sector.id,
           }
         : {
             key: `${roomKeyPrefix}${sector.id}`,
             at: roomPoint(map, sector),
-            label: `Room: ${sector.name}`,
+            label: `${sector.lift ? "Lift" : "Room"}: ${sector.name}`,
             room: sector.id,
           },
     );
@@ -3328,6 +3590,7 @@ const parts = createParts(mapEditor, {
   draft: "polyline",
   marquee: "div",
   measure: "div",
+  cursor: "div",
   handle: "button",
   port: "button",
   wire: "line",
@@ -3335,6 +3598,7 @@ const parts = createParts(mapEditor, {
   caption: "div",
   marker: "div",
   camera: "button",
+  cameraTurn: "div",
   findCamera: "button",
   lookHere: "button",
   fit: "button",
@@ -3351,6 +3615,7 @@ export const MapGhost = parts.Ghost;
 export const MapDraft = parts.Draft;
 export const MapMarquee = parts.Marquee;
 export const MapMeasure = parts.Measure;
+export const MapCursor = parts.Cursor;
 export const MapHandle = React.memo(parts.Handle);
 export const MapPort = React.memo(parts.Port);
 export const MapWire = React.memo(parts.Wire);
@@ -3359,6 +3624,7 @@ export const MapFit = parts.Fit;
 export const MapCaption = parts.Caption;
 export const MapMarker = parts.Marker;
 export const MapCamera = parts.Camera;
+export const MapCameraTurn = parts.CameraTurn;
 export const MapFindCamera = parts.FindCamera;
 export const MapLookHere = parts.LookHere;
 
