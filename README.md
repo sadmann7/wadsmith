@@ -33,6 +33,8 @@ Production builds point canonical links, the sitemap and social preview images a
 
 ## License
 
-GPL-2.0-or-later, the same as Woof. See `LICENSE`.
+Wadsmith's own code is MIT. See `LICENSE`.
 
-Freedoom is BSD-licensed. Neither Woof nor Freedoom is committed here; `setup:engine` writes their licenses, and the notices for everything else linked into the engine, to `public/engine`. Anything that distributes Wadsmith or the compiled engine must offer the matching source: this repository, the pinned Woof commit and `engine/woof.patch`.
+Woof, `engine/woof.patch` and the compiled engine in `public/engine` are GPL-2.0-or-later, as Woof is. See `engine/LICENSE`. The app talks to the engine only through its exported functions and the files it writes, so the two stay separate programs.
+
+Freedoom is BSD-licensed. Neither Woof nor Freedoom is committed here; `setup:engine` writes their licenses, and the notices for everything else linked into the engine, to `public/engine`. Anything that distributes the compiled engine must offer its source: the pinned Woof commit, `engine/woof.patch` and the build scripts. The `/source` page does that for wadsmith.com.
