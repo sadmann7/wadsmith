@@ -2074,6 +2074,24 @@ describe("doors and switches", () => {
     expect(freeTag(controlled)).toBe(3);
   });
 
+  it("makes a one-time switch lower its lift once", () => {
+    const switchWall = wallKey(
+      testMap.switches[0].from,
+      testMap.switches[0].to,
+    );
+    const lift = updateSwitch(
+      setRoomLift(testMap, "sector-2", { trigger: "switch", repeat: true }),
+      "switch-1",
+      { door: "sector-2" },
+    );
+    const switchLine = (map: GameMap) =>
+      linesOf(map).find(({ line }) => line.wall === switchWall);
+    expect(switchLine(lift)).toMatchObject({ special: 62, tag: 1 });
+    expect(
+      switchLine(updateSwitch(lift, "switch-1", { once: true })),
+    ).toMatchObject({ special: 21, tag: 1 });
+  });
+
   it("centers a switch segment on the click point", () => {
     const box: GameMap = {
       name: "Switch box",

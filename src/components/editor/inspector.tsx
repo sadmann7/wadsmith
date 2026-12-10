@@ -112,7 +112,7 @@ import {
   lineSpecial,
   lineUsesTag,
   newLineAction,
-  switchDoorSpecial,
+  switchSpecial,
   triggerLabel,
   triggerOptions,
   triggersFor,
@@ -1403,9 +1403,7 @@ export function SwitchInspector({
   const target = item.door
     ? doors.find((door) => door.id === item.door)
     : undefined;
-  const special = target?.door
-    ? switchDoorSpecial(target.door, !item.once)
-    : null;
+  const special = target ? switchSpecial(target, item) : null;
   const writtenTag = target ? (compiledSectorTags(map).get(target.id) ?? 0) : 0;
   return (
     <div className="flex flex-col gap-2.5">

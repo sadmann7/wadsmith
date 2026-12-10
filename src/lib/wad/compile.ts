@@ -41,7 +41,7 @@ import {
   doorSpecial,
   liftRoomSpecial,
   lineSpecial,
-  switchDoorSpecial,
+  switchSpecial,
 } from "@/lib/map/lines";
 
 import { buildBlockmap } from "./blockmap";
@@ -385,11 +385,10 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       const item = switches.get(line.wall);
       const target = sectors.find((sector) => sector.id === item?.door);
       if (item && settings?.lowerFixed !== false) flags |= lineLowerUnpegged;
-      if (item && (target?.door || target?.lift)) {
+      const switched = item && target ? switchSpecial(target, item) : null;
+      if (target && switched !== null) {
         wired = true;
-        special = target.door
-          ? switchDoorSpecial(target.door, !item.once)
-          : liftRoomSpecial({ ...defined(target.lift), trigger: "switch" });
+        special = switched;
         tag = sectorTag(target.id);
       }
       front = writeSide(

@@ -9,6 +9,7 @@ import type {
   LineAction,
   LineActionKind,
   LineTrigger,
+  MapSwitch,
   Sector,
 } from "./types";
 
@@ -600,6 +601,16 @@ export function liftRoomSpecial(
       tag: 0,
     }),
   );
+}
+
+export function switchSpecial(target: Sector, item: MapSwitch) {
+  if (target.door) return switchDoorSpecial(target.door, !item.once);
+  if (!target.lift) return null;
+  return liftRoomSpecial({
+    ...target.lift,
+    trigger: "switch",
+    repeat: target.lift.repeat && !item.once,
+  });
 }
 
 export function newLineAction(
