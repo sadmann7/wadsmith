@@ -112,7 +112,11 @@ import {
   triggersFor,
   usedFromFront,
 } from "@/lib/map/lines";
-import { describeWalls, type LineFlag } from "@/lib/map/many-lines";
+import {
+  describeWalls,
+  type LineFlag,
+  type WallPaintPart,
+} from "@/lib/map/many-lines";
 import { describeSurface, surfaceKey, type WallPart } from "@/lib/map/surfaces";
 import { flatUse, type TextureUse, wallUse } from "@/lib/map/textures";
 import { rankByQuery } from "@/lib/search";
@@ -1085,11 +1089,19 @@ export function LineInspector({
   );
 }
 
+const wallPaintParts: { part: WallPaintPart; label: string }[] = [
+  { part: "wall", label: "Wall" },
+  { part: "upper", label: "Upper" },
+  { part: "lower", label: "Lower" },
+  { part: "middle", label: "Middle" },
+];
+
 interface LinesInspectorProps {
   map: GameMap;
   walls: string[];
+  onlySurfaces?: readonly string[] | null;
   assets: SceneAssets;
-  onPaint: (texture: string) => void;
+  onPaint: (texture: string, part?: WallPaintPart) => void;
   onOffset: (key: "offsetX" | "offsetY", value: number, shift: boolean) => void;
   onFlag: (flag: LineFlag, on: boolean) => void;
   onAction: (kind: LineActionKind | null) => void;
@@ -1101,6 +1113,7 @@ interface LinesInspectorProps {
 export function LinesInspector({
   map,
   walls,
+  onlySurfaces,
   assets,
   onPaint,
   onOffset,
@@ -1110,28 +1123,66 @@ export function LinesInspector({
   onTargetChange,
   onFrontChange,
 }: LinesInspectorProps) {
-  const look = describeWalls(map, walls);
+  const look = describeWalls(
+    map,
+    walls,
+    onlySurfaces ? { only: onlySurfaces } : undefined,
+  );
   const kind = getIsLineActionKind(look.action) ? look.action : null;
   const target = look.tag
     ? map.sectors.find((item) => item.tag === look.tag)
     : undefined;
   const context = `${walls.length} lines`;
+  const use = wallUse(map);
+  const activeParts = wallPaintParts.filter(
+    ({ part }) => look.parts[part].count > 0,
+  );
   return (
     <>
       <InspectorSection title="Wall textures" detail={context}>
-        {look.showing ? (
-          <TextureField
-            picture={assets.texture}
-            assets={assets}
-            label="Wall"
-            value={look.texture ?? mixed}
-            options={wallTextures}
-            browse={{ kind: "wall", use: wallUse(map), context }}
-            light={255}
-            onChange={(texture) => {
-              if (texture !== mixed) onPaint(texture);
-            }}
-          />
+        {onlySurfaces && look.surfaceCount > 0 ? (
+          <>
+            <TextureField
+              picture={assets.texture}
+              assets={assets}
+              label="Wall"
+              value={look.texture ?? mixed}
+              mixed={look.textures}
+              options={wallTextures}
+              browse={{ kind: "wall", use, context }}
+              light={255}
+              onChange={(texture) => {
+                if (texture !== mixed) onPaint(texture);
+              }}
+            />
+            <p className="text-muted-foreground">
+              {look.surfaceCount}{" "}
+              {look.surfaceCount === 1 ? "matching part" : "matching parts"}.
+              Other textures on these lines stay as they are.
+            </p>
+          </>
+        ) : activeParts.length > 0 ? (
+          activeParts.map(({ part, label }) => {
+            const partLook = look.parts[part];
+            const isMiddle = part === "middle";
+            return (
+              <TextureField
+                key={part}
+                picture={assets.texture}
+                assets={assets}
+                label={label}
+                value={partLook.texture ?? mixed}
+                mixed={partLook.textures}
+                options={isMiddle ? assets.names.middles : wallTextures}
+                browse={isMiddle ? undefined : { kind: "wall", use, context }}
+                light={255}
+                whole={isMiddle}
+                onChange={(texture) => {
+                  if (texture !== mixed) onPaint(texture, part);
+                }}
+              />
+            );
+          })
         ) : (
           <p className="text-muted-foreground">
             The rooms on either side are level, so these lines show no wall.
