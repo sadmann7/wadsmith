@@ -3,6 +3,8 @@ import type {
   DoorSettings,
   GameMap,
   KeyColor,
+  LiftSettings,
+  LiftTrigger,
   LineAction,
   LineSettings,
   LineSide,
@@ -277,6 +279,9 @@ function parseSector(value: unknown, vertices: Record<string, Point>): Sector {
     ...(sector.door === undefined
       ? {}
       : { door: parseDoor(sector.door, label) }),
+    ...(sector.lift === undefined || sector.door !== undefined
+      ? {}
+      : { lift: parseLift(sector.lift, label) }),
     ...(sector.effect === undefined
       ? {}
       : { effect: sector.effect as SectorEffect }),
@@ -337,6 +342,29 @@ function parseDoor(value: unknown, label: string): DoorSettings {
     ...(door.fast ? { fast: true } : {}),
     ...(door.secret === undefined ? {} : { secret: door.secret }),
     texture: texture(door.texture, null, label),
+  };
+}
+
+const liftTriggers: readonly LiftTrigger[] = ["use", "walk", "switch"];
+
+function parseLift(value: unknown, label: string): LiftSettings {
+  const lift = record(value, label);
+  if (!liftTriggers.includes(lift.trigger as LiftTrigger)) {
+    fail(`${label} has an unknown lift trigger.`);
+  }
+  if (
+    typeof lift.repeat !== "boolean" ||
+    (lift.fast !== undefined && typeof lift.fast !== "boolean")
+  ) {
+    fail(`${label} is not valid.`);
+  }
+  return {
+    trigger: lift.trigger as LiftTrigger,
+    repeat: lift.repeat,
+    ...(lift.fast ? { fast: true } : {}),
+    ...(lift.low === undefined
+      ? {}
+      : { low: integer(lift.low, heightLimit, label) }),
   };
 }
 

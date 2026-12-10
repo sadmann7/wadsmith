@@ -5,6 +5,8 @@ import type {
   DoorSettings,
   GameMap,
   KeyColor,
+  LiftSettings,
+  LiftTrigger,
   LineActionKind,
   LineSettings,
   LineSide,
@@ -83,10 +85,12 @@ import {
 import { atLeast } from "@/lib/map/complevel";
 import {
   defaultDoor,
+  defaultLift,
   type DoorOpener,
   freeTag,
   gridSize,
   isDoorSecret,
+  liftLowestNeighbor,
   type RoomNumber,
   sectorTouchesSecret,
   withDoorOpener,
@@ -112,7 +116,11 @@ import {
   triggersFor,
   usedFromFront,
 } from "@/lib/map/lines";
-import { describeWalls, type LineFlag } from "@/lib/map/many-lines";
+import {
+  describeWalls,
+  type LineFlag,
+  type WallPaintPart,
+} from "@/lib/map/many-lines";
 import { describeSurface, surfaceKey, type WallPart } from "@/lib/map/surfaces";
 import { flatUse, type TextureUse, wallUse } from "@/lib/map/textures";
 import { rankByQuery } from "@/lib/search";
@@ -166,7 +174,7 @@ export function SectorInspector({
   assets,
   onChange,
 }: SectorInspectorProps) {
-  const { door } = sector;
+  const { door, lift } = sector;
   const level = map.complevel ?? "vanilla";
   const special = sectorSpecialOf(sector);
   const boom = atLeast(level, "boom") || special > vanillaSectorTypes;
@@ -293,6 +301,23 @@ export function SectorInspector({
             assets={assets}
             light={sector.light}
             onChange={(next) => onChange({ door: next })}
+          />
+        ) : null}
+      </InspectorSection>
+      <InspectorSection title="Lift">
+        <ToggleField
+          label="Works as a lift"
+          checked={Boolean(lift)}
+          onChange={(checked) =>
+            onChange({ lift: checked ? defaultLift : undefined })
+          }
+        />
+        {lift ? (
+          <LiftFields
+            map={map}
+            sector={sector}
+            lift={lift}
+            onChange={onChange}
           />
         ) : null}
       </InspectorSection>
@@ -602,6 +627,14 @@ export function LineInspector({
       : [];
   });
   const opensDoor = back?.door?.opensBy === "use";
+  const lowersLift =
+    !detail &&
+    !front.door &&
+    !back?.door &&
+    (back?.lift?.trigger === "use" ||
+      (front.lift?.trigger === "use" && settings.front === front.id) ||
+      back?.lift?.trigger === "walk" ||
+      front.lift?.trigger === "walk");
   const roomWall = fields.find(
     ({ info, texture }) =>
       info.paints === "wall" &&
@@ -736,7 +769,10 @@ export function LineInspector({
       <InspectorSection title="Action">
         {line.wiredSwitch ? (
           <p className="text-muted-foreground">
-            The switch on this line opens its door.
+            The switch on this line{" "}
+            {map.sectors.find((item) => item.id === line.mapSwitch?.door)?.lift
+              ? "lowers its lift."
+              : "opens its door."}
           </p>
         ) : (
           <>
@@ -760,7 +796,11 @@ export function LineInspector({
                   : []),
                 {
                   value: "none",
-                  label: opensDoor ? "From door settings" : "Nothing",
+                  label: opensDoor
+                    ? "From door settings"
+                    : lowersLift
+                      ? "From lift settings"
+                      : "Nothing",
                 },
               ]}
               groups={[
@@ -1076,11 +1116,19 @@ export function LineInspector({
   );
 }
 
+const wallPaintParts: { part: WallPaintPart; label: string }[] = [
+  { part: "wall", label: "Wall" },
+  { part: "upper", label: "Upper" },
+  { part: "lower", label: "Lower" },
+  { part: "middle", label: "Middle" },
+];
+
 interface LinesInspectorProps {
   map: GameMap;
   walls: string[];
+  onlySurfaces?: readonly string[] | null;
   assets: SceneAssets;
-  onPaint: (texture: string) => void;
+  onPaint: (texture: string, part?: WallPaintPart) => void;
   onOffset: (key: "offsetX" | "offsetY", value: number, shift: boolean) => void;
   onFlag: (flag: LineFlag, on: boolean) => void;
   onAction: (kind: LineActionKind | null) => void;
@@ -1092,6 +1140,7 @@ interface LinesInspectorProps {
 export function LinesInspector({
   map,
   walls,
+  onlySurfaces,
   assets,
   onPaint,
   onOffset,
@@ -1101,28 +1150,66 @@ export function LinesInspector({
   onTargetChange,
   onFrontChange,
 }: LinesInspectorProps) {
-  const look = describeWalls(map, walls);
+  const look = describeWalls(
+    map,
+    walls,
+    onlySurfaces ? { only: onlySurfaces } : undefined,
+  );
   const kind = getIsLineActionKind(look.action) ? look.action : null;
   const target = look.tag
     ? map.sectors.find((item) => item.tag === look.tag)
     : undefined;
   const context = `${walls.length} lines`;
+  const use = wallUse(map);
+  const activeParts = wallPaintParts.filter(
+    ({ part }) => look.parts[part].count > 0,
+  );
   return (
     <>
       <InspectorSection title="Wall textures" detail={context}>
-        {look.showing ? (
-          <TextureField
-            picture={assets.texture}
-            assets={assets}
-            label="Wall"
-            value={look.texture ?? mixed}
-            options={wallTextures}
-            browse={{ kind: "wall", use: wallUse(map), context }}
-            light={255}
-            onChange={(texture) => {
-              if (texture !== mixed) onPaint(texture);
-            }}
-          />
+        {onlySurfaces && look.surfaceCount > 0 ? (
+          <>
+            <TextureField
+              picture={assets.texture}
+              assets={assets}
+              label="Wall"
+              value={look.texture ?? mixed}
+              mixed={look.textures}
+              options={wallTextures}
+              browse={{ kind: "wall", use, context }}
+              light={255}
+              onChange={(texture) => {
+                if (texture !== mixed) onPaint(texture);
+              }}
+            />
+            <p className="text-muted-foreground">
+              {look.surfaceCount}{" "}
+              {look.surfaceCount === 1 ? "matching part" : "matching parts"}.
+              Other textures on these lines stay as they are.
+            </p>
+          </>
+        ) : activeParts.length > 0 ? (
+          activeParts.map(({ part, label }) => {
+            const partLook = look.parts[part];
+            const isMiddle = part === "middle";
+            return (
+              <TextureField
+                key={part}
+                picture={assets.texture}
+                assets={assets}
+                label={label}
+                value={partLook.texture ?? mixed}
+                mixed={partLook.textures}
+                options={isMiddle ? assets.names.middles : wallTextures}
+                browse={isMiddle ? undefined : { kind: "wall", use, context }}
+                light={255}
+                whole={isMiddle}
+                onChange={(texture) => {
+                  if (texture !== mixed) onPaint(texture, part);
+                }}
+              />
+            );
+          })
         ) : (
           <p className="text-muted-foreground">
             The rooms on either side are level, so these lines show no wall.
@@ -1925,6 +2012,80 @@ function DoorFields({
         whole
         onChange={(texture) => onChange({ ...door, texture })}
       />
+    </>
+  );
+}
+
+const liftTriggers: Choice[] = [
+  { value: "use", label: "Use" },
+  { value: "walk", label: "Walk over" },
+  { value: "switch", label: "Switch" },
+];
+const liftRepeats: Choice[] = [
+  { value: "repeat", label: "Every time" },
+  { value: "once", label: "Once" },
+];
+
+interface LiftFieldsProps {
+  map: GameMap;
+  sector: Sector;
+  lift: LiftSettings;
+  onChange: (patch: Partial<Sector>) => void;
+}
+
+function LiftFields({ map, sector, lift, onChange }: LiftFieldsProps) {
+  const lowest = liftLowestNeighbor(map, sector);
+  const low = lift.low ?? lowest ?? sector.floor;
+  return (
+    <>
+      <ChoiceField
+        label="Triggered by"
+        value={lift.trigger}
+        items={liftTriggers}
+        onChange={(value) =>
+          onChange({ lift: { ...lift, trigger: value as LiftTrigger } })
+        }
+      />
+      <ChoiceField
+        label="Works"
+        value={lift.repeat ? "repeat" : "once"}
+        items={liftRepeats}
+        onChange={(value) =>
+          onChange({ lift: { ...lift, repeat: value === "repeat" } })
+        }
+      />
+      <ToggleField
+        label="Moves fast"
+        checked={Boolean(lift.fast)}
+        onChange={(fast) =>
+          onChange({ lift: { ...lift, fast: fast || undefined } })
+        }
+      />
+      <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+        <NumberSetting
+          label="Low"
+          value={low}
+          step={8}
+          min={-1024}
+          max={1024}
+          onChange={(next) =>
+            onChange({
+              lift: {
+                ...lift,
+                low: lowest !== null && next === lowest ? undefined : next,
+              },
+            })
+          }
+        />
+        <NumberSetting
+          label="High"
+          value={sector.floor}
+          step={8}
+          min={-1024}
+          max={1024}
+          onChange={(floor) => onChange({ floor })}
+        />
+      </div>
     </>
   );
 }

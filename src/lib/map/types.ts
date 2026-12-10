@@ -14,6 +14,15 @@ export interface DoorSettings {
   texture: string;
 }
 
+export type LiftTrigger = "use" | "walk" | "switch";
+
+export interface LiftSettings {
+  trigger: LiftTrigger;
+  repeat: boolean;
+  fast?: boolean;
+  low?: number;
+}
+
 export type SectorEffect =
   | "flicker"
   | "blink"
@@ -45,6 +54,7 @@ export interface Sector {
   wallTexture: string;
   wallOverrides?: Record<string, string>;
   door?: DoorSettings;
+  lift?: LiftSettings;
   effect?: SectorEffect;
   rawEffect?: number;
   tag?: number;

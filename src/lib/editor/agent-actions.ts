@@ -2,6 +2,8 @@ import type {
   Complevel,
   DoorSettings,
   GameMap,
+  LiftSettings,
+  LiftTrigger,
   LineActionKind,
   LineTrigger,
   Point,
@@ -34,6 +36,7 @@ import {
   addThing,
   applyPositions,
   defaultDoor,
+  defaultLift,
   fillHole,
   freeWallAt,
   gridSize,
@@ -50,6 +53,7 @@ import {
   type RoomSide,
   setLineTarget,
   setRoomDoor,
+  setRoomLift,
   setRoomWalls,
   splitWall,
   startFacing,
@@ -171,7 +175,7 @@ const maxNoteLength = 200;
 // Problems an agent finishes with a later edit, like a door that waits for
 // its switch. They are reported back and never refuse the edit.
 const unfinished =
-  /^(empty|no-player|door-unwired|switch-unwired|line-key|door-key)(:|$)/;
+  /^(empty|no-player|door-unwired|lift-unwired|switch-unwired|line-key|door-key)(:|$)/;
 
 const room = (description = "A room's id or name."): AgentParam => ({
   name: "room",
@@ -785,7 +789,67 @@ export const agentActions: AgentAction[] = [
     description: "Turns a door back into a plain room.",
     params: [room("The door.")],
     run: (map, args) => ({
-      map: setRoomDoor(map, findRoom(map, args.room).id, undefined),
+      map: setRoomDoor(map, findDoor(map, args.room).id, undefined),
+    }),
+  },
+  {
+    name: "makeLift",
+    description:
+      "Turns a room into a lift that lowers to its low height and rises back to its floor height.",
+    params: [
+      room("The room that becomes the lift."),
+      optional({
+        name: "trigger",
+        type: "string",
+        description:
+          "How the player triggers the lift: use, walk, or switch. Use when left out.",
+        choices: ["use", "walk", "switch"],
+      }),
+      optional({
+        name: "repeat",
+        type: "boolean",
+        description:
+          "Whether the lift works every time. True when left out; false for one-time.",
+      }),
+      optional({
+        name: "fast",
+        type: "boolean",
+        description: "Moves at the fast lift speed.",
+      }),
+      optional({
+        name: "low",
+        type: "number",
+        min: -1024,
+        max: 1024,
+        description:
+          "The height the lift lowers to. Defaults to the lowest room beside it.",
+      }),
+    ],
+    run: (map, args) => {
+      const trigger: LiftTrigger = choice(
+        args,
+        "trigger",
+        ["use", "walk", "switch"],
+        "use",
+      );
+      const lift: LiftSettings = {
+        ...defaultLift,
+        trigger,
+        repeat: flag(args, "repeat") ?? true,
+        ...(flag(args, "fast") && { fast: true }),
+        ...(args.low !== undefined && {
+          low: number(args, "low", -1024, 1024),
+        }),
+      };
+      return { map: setRoomLift(map, findRoom(map, args.room).id, lift) };
+    },
+  },
+  {
+    name: "removeLift",
+    description: "Turns a lift back into a plain room.",
+    params: [room("The lift.")],
+    run: (map, args) => ({
+      map: setRoomLift(map, findLift(map, args.room).id, undefined),
     }),
   },
   {
@@ -1375,7 +1439,7 @@ export const agentActions: AgentAction[] = [
     params: [room("The room the switch goes in."), doorParam()],
     run: (map, args, context) => {
       const source = findRoom(map, args.room);
-      const target = findDoor(map, args.door);
+      const target = findSwitchTarget(map, args.door);
       const texture = switchTexture(args, context);
       const added = addSwitchInRoom(map, source.id, target.id);
       if (!added) throw new Error(`${source.name} has no free wall.`);
@@ -1408,7 +1472,8 @@ export const agentActions: AgentAction[] = [
       }
       const from = map.vertices[free.from];
       const to = map.vertices[free.to];
-      const door = args.door === undefined ? null : findDoor(map, args.door);
+      const door =
+        args.door === undefined ? null : findSwitchTarget(map, args.door);
       const added = addSwitch(
         map,
         free,
@@ -1430,7 +1495,8 @@ export const agentActions: AgentAction[] = [
     ],
     run: (map, args) => ({
       map: updateSwitch(map, findSwitch(map, args.switch), {
-        door: args.door === undefined ? null : findDoor(map, args.door).id,
+        door:
+          args.door === undefined ? null : findSwitchTarget(map, args.door).id,
       }),
     }),
   },
@@ -1704,6 +1770,14 @@ export function agentRisk(
         title: `Turn ${sector.name} back into a plain room?`,
         detail: "It stops opening. Undo brings the door back.",
         confirm: "Remove door",
+      };
+    }
+    if (name === "removeLift") {
+      const sector = findLift(map, args.room);
+      return {
+        title: `Turn ${sector.name} back into a plain room?`,
+        detail: "It stops moving as a lift. Undo brings the lift back.",
+        confirm: "Remove lift",
       };
     }
     if (name === "removeHole") {
@@ -2035,6 +2109,7 @@ function roomSummary(map: GameMap, sector: Sector) {
     ceiling: sector.ceiling,
     light: sector.light,
     ...(sector.door && { door: doorKey(sector) ?? sector.door.opensBy }),
+    ...(sector.lift && { lift: sector.lift.trigger }),
     ...(sector.tag && { tag: sector.tag }),
     ...(sector.effect && { effect: sector.effect }),
     box,
@@ -2071,6 +2146,7 @@ function roomDetail(map: GameMap, sector: Sector) {
     ceilingTexture: sector.ceilingTexture,
     wallTexture: sector.wallTexture,
     ...(sector.door && { door: sector.door }),
+    ...(sector.lift && { lift: sector.lift }),
     corners: outline.map(corner),
     pillars: holes.map((loop) => loop.map(corner)),
     walls,
@@ -2204,6 +2280,20 @@ function findRoom(map: GameMap, value: unknown) {
 function findDoor(map: GameMap, value: unknown) {
   const sector = findRoom(map, value);
   if (!sector.door) throw new Error(`${sector.name} is not a door.`);
+  return sector;
+}
+
+function findLift(map: GameMap, value: unknown) {
+  const sector = findRoom(map, value);
+  if (!sector.lift) throw new Error(`${sector.name} is not a lift.`);
+  return sector;
+}
+
+function findSwitchTarget(map: GameMap, value: unknown) {
+  const sector = findRoom(map, value);
+  if (!sector.door && !sector.lift) {
+    throw new Error(`${sector.name} is not a door or lift.`);
+  }
   return sector;
 }
 

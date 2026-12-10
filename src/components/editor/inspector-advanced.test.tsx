@@ -172,6 +172,36 @@ it("keeps a room's special number and tag in Advanced", () => {
   const advanced = advancedSection();
   expect(advanced.textContent).toContain("Special number");
   expect(advanced.textContent).toContain("Tag");
+  expect(document.body.textContent).toContain("Works as a lift");
+});
+
+it("shows lift trigger and height fields when a room works as a lift", () => {
+  const liftRoom = {
+    ...room,
+    floor: 128,
+    ceiling: 256,
+    lift: { trigger: "use" as const, repeat: true },
+  };
+  render(
+    <SectorInspector
+      map={{
+        ...withLevel("vanilla"),
+        sectors: [liftRoom, ...testMap.sectors.slice(1)],
+      }}
+      sector={liftRoom}
+      assets={assets}
+      onChange={() => {}}
+    />,
+  );
+  expect(document.body.textContent).toContain("Triggered by");
+  expect(document.body.textContent).toContain("Works");
+  expect(document.body.textContent).toContain("Moves fast");
+  expect(
+    document.querySelector('[aria-label="Low"]')?.getAttribute("role"),
+  ).toBe("spinbutton");
+  expect(
+    document.querySelector('[aria-label="High"]')?.getAttribute("role"),
+  ).toBe("spinbutton");
 });
 
 it("keeps Closes again on when a door opens with a switch", async () => {

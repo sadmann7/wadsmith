@@ -7,10 +7,10 @@ describe("a map action while a dialog is open", () => {
     expect(
       dialogOpenError("listRooms", [
         { component: "map-editor", label: "Map" },
-        { component: "dialog", label: "Keep online", open: true },
+        { component: "dialog", label: "Share", open: true },
       ]),
     ).toBe(
-      'The "Keep online" dialog is open, so the map takes no listRooms until it closes. Ask the person to finish or close it, then run listRooms again.',
+      'The "Share" dialog is open, so the map takes no listRooms until it closes. Ask the person to finish or close it, then run listRooms again.',
     );
   });
 

@@ -29,7 +29,7 @@ export const editorShortcuts = {
   },
   find: {
     keys: "mod+shift+f",
-    description: "Find and select by texture, tag, action or thing type",
+    description: "Find and replace by texture, flat, tag, action or thing type",
   },
   undo: { keys: "mod+z", description: "Undo" },
   redo: { keys: "mod+shift+z", description: "Redo" },
