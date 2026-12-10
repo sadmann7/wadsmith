@@ -19,6 +19,7 @@ import {
   Play,
   Redo2,
   ScanEye,
+  Share2,
   TriangleAlert,
   Undo2,
   Users,
@@ -152,6 +153,7 @@ import {
   setLinesTarget,
   setLineTarget,
   setRoomDoor,
+  setRoomLift,
   setRoomWalls,
   shiftRooms,
   switchKeyPrefix,
@@ -799,7 +801,7 @@ export function EditorScreen({
   const selectedSwitch = map.switches.find((item) =>
     selection.includes(`${switchKeyPrefix}${item.id}`),
   );
-  const doors = map.sectors.filter((item) => item.door);
+  const doors = map.sectors.filter((item) => item.door || item.lift);
 
   const showMap = (next: GameMap) => {
     clearRefusal();
@@ -2413,7 +2415,7 @@ export function EditorScreen({
     room: sector
       ? {
           name: sector.name,
-          meta: `${sector.door ? "Door" : "Sector"} · ${sectorLoops(sector).flatMap(loopEdges).length} walls`,
+          meta: `${sector.door ? "Door" : sector.lift ? "Lift" : "Sector"} · ${sectorLoops(sector).flatMap(loopEdges).length} walls`,
         }
       : undefined,
   });
@@ -2891,9 +2893,7 @@ export function EditorScreen({
                 <MenuItem value="episodes">Episode home</MenuItem>
                 <MenuItem value="new">New map…</MenuItem>
                 <MenuItem value="settings">Map settings…</MenuItem>
-                {onShare ? (
-                  <MenuItem value="share">Keep online…</MenuItem>
-                ) : null}
+                {onShare ? <MenuItem value="share">Share…</MenuItem> : null}
                 <MenuItem value="open">Replace with map file…</MenuItem>
                 <MenuItem value="save" shortcut={shortcutKeys.save}>
                   Save map file
@@ -3159,6 +3159,12 @@ export function EditorScreen({
                 <span className="max-xl:sr-only">{mapStatus}</span>
               </Button>
             )}
+            {onShare ? (
+              <Button title="Share" onClick={onShare}>
+                <Share2 size={14} aria-hidden="true" />
+                <span className="max-xl:sr-only">Share</span>
+              </Button>
+            ) : null}
             <Button
               disabled={!canPlayCoop}
               title="Play together"
@@ -3950,9 +3956,15 @@ export function EditorScreen({
                                   patch.door.texture,
                                 )
                               : setRoomDoor(map, sector.id, patch.door)
-                            : patch.wallTexture
-                              ? setRoomWalls(map, sector.id, patch.wallTexture)
-                              : updateSector(map, sector.id, patch),
+                            : "lift" in patch
+                              ? setRoomLift(map, sector.id, patch.lift)
+                              : patch.wallTexture
+                                ? setRoomWalls(
+                                    map,
+                                    sector.id,
+                                    patch.wallTexture,
+                                  )
+                                : updateSector(map, sector.id, patch),
                           `sector:${sector.id}`,
                         )
                       }
