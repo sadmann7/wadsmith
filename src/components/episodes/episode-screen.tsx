@@ -167,6 +167,10 @@ const ShareDialog = lazyPart(
   () => import("./share-dialog").then((m) => m.ShareDialog),
   (props) => <PartUnavailable onClose={props.onClose} />,
 );
+const LiveNameDialog = lazyPart(
+  () => import("./live-name-dialog").then((m) => m.LiveNameDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
+);
 const WadImportDialog = lazyPart(
   () => import("./wad-import-dialog").then((m) => m.WadImportDialog),
   (props) => <PartUnavailable onClose={props.onClose} />,
@@ -271,6 +275,7 @@ export function EpisodeScreen() {
   } | null>(null);
   const [texturesOpen, setTexturesOpen] = React.useState(false);
   const [sharing, setSharing] = React.useState(false);
+  const [askingLiveName, setAskingLiveName] = React.useState(false);
   // What the publish dialog is for: the open map, or an episode by its id.
   const [publishing, setPublishing] = React.useState<
     { kind: "map" } | { kind: "episode"; id: string } | null
@@ -369,6 +374,7 @@ export function EpisodeScreen() {
     live.current?.link.close();
     live.current = null;
     setPeers([]);
+    setAskingLiveName(false);
   }, []);
   // The live link's steps, which need the sync loop declared after them.
   const cloudSteps = React.useRef({
@@ -583,6 +589,7 @@ export function EpisodeScreen() {
       });
       live.current = { mapId, link };
       link.send(current.saver.map);
+      if (!loadName() && !getWasLiveNameAsked()) setAskingLiveName(true);
       return true;
     };
     cloudSteps.current = { goLive, settle };
@@ -1690,6 +1697,7 @@ export function EpisodeScreen() {
         "application/octet-stream",
       );
       setBuildingEpisode(null);
+      setMessage(`Downloaded ${fileName}.`);
       return null;
     } catch (error) {
       return `Couldn't build the episode. ${(error as Error).message}`;
@@ -1852,6 +1860,20 @@ export function EpisodeScreen() {
               })
             }
             onClose={() => setSharing(false)}
+          />
+        ) : null}
+        {askingLiveName && !sharing && !clash ? (
+          <LiveNameDialog
+            onSave={(name) => {
+              saveName(name);
+              markLiveNameAsked();
+              live.current?.link.setName(name);
+              setAskingLiveName(false);
+            }}
+            onClose={() => {
+              markLiveNameAsked();
+              setAskingLiveName(false);
+            }}
           />
         ) : null}
         {clash ? (
@@ -2461,4 +2483,22 @@ function download(name: string, data: BlobPart, type: string) {
   link.download = name;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+const liveNameAskedKey = "wadsmith:live-name-asked";
+
+function getWasLiveNameAsked() {
+  try {
+    return localStorage.getItem(liveNameAskedKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markLiveNameAsked() {
+  try {
+    localStorage.setItem(liveNameAskedKey, "1");
+  } catch {
+    // Storage may be blocked.
+  }
 }

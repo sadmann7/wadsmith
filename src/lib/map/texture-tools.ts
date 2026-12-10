@@ -1,6 +1,6 @@
 import type { GameMap, LineSettings, Sector } from "./types";
 
-import { updateLineSide, updateSector } from "./edit";
+import { updateLineSide } from "./edit";
 import {
   engineOrder,
   loopEdges,
@@ -212,19 +212,33 @@ export function replaceTexture(
       },
     };
   }
-  const sectors = map.sectors.reduce((changed, sector) => {
+  let sectorsChanged = false;
+  const sectors = map.sectors.map((sector) => {
     const patch = wallPatch(sector, swap);
-    return patch ? updateSector(changed, sector.id, patch) : changed;
-  }, map).sectors;
-  const lines =
-    map.lines &&
-    Object.fromEntries(
-      Object.entries(map.lines).map(([wall, line]) => [
-        wall,
-        swapSides(line, from, to),
-      ]),
-    );
-  return { count, map: { ...map, sectors, ...(lines ? { lines } : {}) } };
+    if (!patch) return sector;
+    sectorsChanged = true;
+    return { ...sector, ...patch };
+  });
+  let linesChanged = false;
+  let lines = map.lines;
+  if (map.lines) {
+    const nextLines: Record<string, LineSettings> = {};
+    for (const [wall, line] of Object.entries(map.lines)) {
+      const swapped = swapSides(line, from, to);
+      if (swapped !== line) linesChanged = true;
+      nextLines[wall] = swapped;
+    }
+    if (linesChanged) lines = nextLines;
+  }
+  if (!sectorsChanged && !linesChanged) return { map, count };
+  return {
+    count,
+    map: {
+      ...map,
+      ...(sectorsChanged ? { sectors } : {}),
+      ...(linesChanged ? { lines } : {}),
+    },
+  };
 }
 
 function swapSides(line: LineSettings, from: string, to: string) {

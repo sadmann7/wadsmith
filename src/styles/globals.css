@@ -697,6 +697,7 @@
   }
 
   .map-peer {
+    z-index: 6;
     display: flex;
     align-items: flex-start;
     gap: 2px;

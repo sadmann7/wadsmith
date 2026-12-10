@@ -1,6 +1,7 @@
 import type { GameMap, KeyColor, Point, Thing } from "@/lib/map/types";
 
 import { keyThings } from "@/lib/map/catalog";
+import { isDoorSecret } from "@/lib/map/edit";
 import { sectorAt, wallOwners } from "@/lib/map/geometry";
 import { actionForSpecial, endsLevel, getIsTeleport } from "@/lib/map/lines";
 
@@ -62,13 +63,15 @@ export function minimapLines(
       (settings?.raw?.special
         ? actionForSpecial(settings.raw.special, settings.raw.tag)
         : undefined);
-    const door = owners.find((owner) => owner.door)?.door;
+    const doorSector = owners.find((owner) => owner.door);
+    const door = doorSector?.door;
+    const secretDoor = doorSector ? isDoorSecret(map, doorSector) : false;
     const lock = action?.key ?? door?.key;
     const [first] = owners;
     let kind: MinimapLineKind;
     if (action && endsLevel(action.kind)) {
       kind = "exit";
-    } else if (owners.length < 2 || settings?.secret) {
+    } else if (owners.length < 2 || settings?.secret || secretDoor) {
       kind = "wall";
     } else if (door || lock) {
       kind = "door";
@@ -102,6 +105,7 @@ export function secretAreas(map: GameMap): string[][] {
   const link = (from: string, to: string) =>
     links.set(from, [...(links.get(from) ?? []), to]);
   const behindSecret = new Set<string>();
+  const secretPairs: [string, string][] = [];
   for (const [key, owners] of wallOwners(map)) {
     const settings = map.lines?.[key];
     const action =
@@ -122,8 +126,10 @@ export function secretAreas(map: GameMap): string[][] {
     }
     const [a, b] = owners;
     if (!a || !b || a.id === b.id) continue;
-    if (settings?.secret) {
+    const doorSector = owners.find((owner) => owner.door);
+    if (settings?.secret || (doorSector && isDoorSecret(map, doorSector))) {
       behindSecret.add(a.id).add(b.id);
+      if (doorSector) secretPairs.push([a.id, b.id]);
     } else {
       link(a.id, b.id);
       link(b.id, a.id);
@@ -158,6 +164,12 @@ export function secretAreas(map: GameMap): string[][] {
       .map((to) => [to, from]),
   );
   for (const [to, from] of backLinks) link(to, from);
+  for (const [a, b] of secretPairs) {
+    if (secret.has(a) && secret.has(b)) {
+      link(a, b);
+      link(b, a);
+    }
+  }
   const grouped = new Set<string>();
   return [...secret].flatMap((id) =>
     grouped.has(id) ? [] : [spread(id, grouped, secret)],

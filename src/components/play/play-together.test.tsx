@@ -3,18 +3,39 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { type CoopGame } from "@/lib/engine/room";
 import { testMap } from "@/lib/map/test-map";
 import { getIsOffline } from "@/lib/offline";
+import { readLumps } from "@/lib/wad/inspect";
 
 import { PlayTogether } from "./play-together";
+
+let hostedGame: CoopGame | null = null;
 
 vi.mock("@/hooks/use-iwad", () => ({ useIwad: () => null }));
 vi.mock("@/lib/offline", () => ({ getIsOffline: vi.fn(() => false) }));
 vi.mock("@/lib/engine/coop", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/engine/coop")>()),
   roomsUrl: "wss://rooms.test",
-  openTransport: vi.fn(() => {
-    throw new Error("No rooms in tests.");
+  openTransport: vi.fn(() => ({
+    identify: () => {},
+    post: () => {},
+    listen: () => () => {},
+    close: () => {},
+  })),
+}));
+vi.mock("@/lib/engine/room", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/engine/room")>()),
+  hostRoom: vi.fn((_transport, options: { game: CoopGame }) => {
+    hostedGame = options.game;
+    return {
+      start: () => {},
+      send: () => {},
+      signal: () => {},
+      stall: () => {},
+      players: () => [],
+      close: () => {},
+    };
   }),
 }));
 
@@ -25,6 +46,7 @@ let root: Root | null = null;
 afterEach(() => {
   React.act(() => root?.unmount());
   root = null;
+  hostedGame = null;
   vi.mocked(getIsOffline).mockReturnValue(false);
   document.body.replaceChildren();
 });
@@ -39,6 +61,17 @@ it("says a room needs a connection instead of creating one offline", () => {
   expect(createRoomButton().disabled).toBe(false);
 });
 
+it("compiles a co-op map in its own slot", () => {
+  render("MAP02");
+  React.act(() => createRoomButton().click());
+  if (!hostedGame) throw new Error("Co-op room was not hosted.");
+  const lumps = readLumps({
+    name: "map.wad",
+    data: hostedGame.wad,
+  });
+  expect(lumps[0]?.name).toBe("MAP02");
+});
+
 const coopMap = {
   ...testMap,
   things: [
@@ -47,7 +80,7 @@ const coopMap = {
   ],
 };
 
-function render() {
+function render(slot = "MAP01") {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -56,7 +89,7 @@ function render() {
       <PlayTogether
         map={coopMap}
         title="Test"
-        slot="MAP01"
+        slot={slot}
         par={null}
         onStart={() => {}}
         onClose={() => {}}

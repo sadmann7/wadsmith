@@ -25,9 +25,9 @@ import type { EditMode } from "./map-editor";
 export type MapMode = EditMode | "draw" | "line";
 
 export const modeNames: Record<MapMode, string> = {
-  vertices: "Corners",
-  lines: "Walls",
-  sectors: "Rooms",
+  vertices: "Select corners",
+  lines: "Select walls",
+  sectors: "Select rooms",
   things: "Things",
   draw: "Draw room",
   line: "Draw line",

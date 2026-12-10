@@ -10,7 +10,7 @@ import type {
 } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
-import { doorTrackTexture, thingCatalog } from "@/lib/map/catalog";
+import { doorTrackOf, thingCatalog } from "@/lib/map/catalog";
 import {
   loopEdges,
   loopPolygon,
@@ -440,7 +440,12 @@ export function renderScene(
       const next: Sector | null = wall.neighbor;
       if (!next) {
         const name =
-          wall.switchTexture ?? (current.door ? doorTrackTexture : null);
+          wall.switchTexture ??
+          (current.door
+            ? (wall.side?.middle ??
+              current.wallOverrides?.[wall.key] ??
+              doorTrackOf(current.door))
+            : null);
         const picture = name ? assets.texture(name) : partPicture("middle");
         const pegged = wall.line?.lowerFixed ?? name !== null;
         paintWall(ceilingRow, floorRow, "middle", picture, (plane) =>

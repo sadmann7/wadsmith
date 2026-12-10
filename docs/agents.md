@@ -8,7 +8,7 @@ An agent can build a whole map. Its actions cover rooms, pillars, doors, corners
 - **Several agents at once:** each agent runs its own server, and there are three ways to have them build one map.
   - **One file:** give every server the same `--map`. Each call reads the file again when another server changed it and locks it while its edit is written, so no agent's edit overwrites another's. With `--map` or `--live`, `newMap` and `openMap` need `replace: true` on a map that has work in it, since they erase everyone's.
   - **A part each:** give each server its own `--map`, then have one agent `importMap` the others' files. Parts land where they were drawn, corners that meet join, and `x` and `y` move a part.
-  - **Live with people:** put the map online with **File**, **Keep online…**, and start each server with `--live <edit link> --rooms <rooms server>` (or `NEXT_PUBLIC_ROOMS_URL` set) and `--name` for what the others see. Agents and people in the browser then edit the map together through the same link: everyone sees each edit as it lands, and each agent's pointer where it last worked. An edit the server turns away comes back in the agent's next answer.
+  - **Live with people:** put the map online with **File**, **Share…** (or **Share** in the top bar), and start each server with `--live <edit link> --rooms <rooms server>` (or `NEXT_PUBLIC_ROOMS_URL` set) and `--name` for what the others see. Agents and people in the browser then edit the map together through the same link: everyone sees each edit as it lands, and each agent's pointer where it last worked. An edit the server turns away comes back in the agent's next answer.
 
 To build a map from a sentence, open the repo in Claude Code and ask for one:
 

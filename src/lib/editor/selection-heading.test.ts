@@ -50,4 +50,14 @@ it("names the part the inspector shows when rooms are mixed in", () => {
       placing: "Pick a thing to place",
     }),
   ).toEqual({ title: "Things", meta: "Pick a thing to place" });
+  const line = { name: "Wall", meta: "128 long · Room 1" };
+  expect(
+    selectionHeading({
+      things: 0,
+      lines: 1,
+      line,
+      rooms: 1,
+      placing: "Pick a thing to place",
+    }),
+  ).toEqual({ title: "Wall", meta: "128 long · Room 1" });
 });

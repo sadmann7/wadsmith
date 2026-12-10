@@ -2,7 +2,7 @@ import type { WallPart } from "@/lib/map/surfaces";
 import type { GameMap, Point, Sector, Thing, ThingKind } from "@/lib/map/types";
 import type { Picture, SceneAssets } from "@/lib/wad/assets";
 
-import { doorTrackTexture, thingCatalog } from "@/lib/map/catalog";
+import { doorTrackOf, thingCatalog } from "@/lib/map/catalog";
 import {
   loopEdges,
   loopPolygon,
@@ -754,7 +754,12 @@ function sectorChunk(mesh: SceneMesh, current: Sector): SectorChunk {
     const next = wall.neighbor;
     if (!next) {
       const name =
-        wall.switchTexture ?? (current.door ? doorTrackTexture : null);
+        wall.switchTexture ??
+        (current.door
+          ? (wall.side?.middle ??
+            current.wallOverrides?.[wall.key] ??
+            doorTrackOf(current.door))
+          : null);
       const picked = name ? texture(name) : partTexture("middle");
       const pegged = wall.line?.lowerFixed ?? name !== null;
       paint(

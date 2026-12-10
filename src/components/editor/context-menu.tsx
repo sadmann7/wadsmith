@@ -221,7 +221,7 @@ interface MapContextMenuProps {
 
 type BodyProps = Omit<MapContextMenuProps, "controller" | "onOpenChange">;
 
-const contentClass = "z-30 w-max min-w-54 max-w-80";
+const contentClass = "z-30 w-max min-w-54 max-w-96";
 const itemClass = "data-[popup-open]:bg-muted";
 const iconClass = "flex w-3.5 shrink-0 justify-center text-muted-foreground";
 
@@ -348,7 +348,18 @@ function ThingsMenu({ ids, ...props }: ThingsMenuProps) {
           ? `${labelOfThing(first, props.customThings)} · Thing ${String(number).padStart(2, "0")}`
           : `${things.length} things`}
       </Heading>
-      <SubMenu icon={Replace} label="Change type" disabled={kinds.length === 0}>
+      <SubMenu
+        icon={Replace}
+        label="Change type"
+        disabled={kinds.length === 0}
+        reason={
+          things.every((thing) => thingCatalog[thing.kind].category === "start")
+            ? "Start can't change type"
+            : things.every((thing) => thing.kind === "custom")
+              ? "Custom thing can't change type"
+              : "Selection has mixed types"
+        }
+      >
         <Choices
           value={sameKind ? first.kind : null}
           items={kinds.map((kind) => ({
@@ -426,19 +437,31 @@ interface SubMenuProps {
   icon: LucideIcon;
   label: string;
   disabled?: boolean;
+  reason?: string;
   children: React.ReactNode;
 }
 
-function SubMenu({ icon: Icon, label, disabled, children }: SubMenuProps) {
+function SubMenu({
+  icon: Icon,
+  label,
+  disabled,
+  reason,
+  children,
+}: SubMenuProps) {
   return (
     <MenuSub>
-      <MenuSubTrigger className={itemClass} disabled={disabled}>
+      <MenuSubTrigger
+        className={itemClass}
+        disabled={disabled}
+        title={disabled ? reason : undefined}
+      >
         <MenuItemIcon className={iconClass}>
           <Icon size={14} />
         </MenuItemIcon>
         {label}
+        {disabled && reason ? <DisabledReason reason={reason} /> : null}
       </MenuSubTrigger>
-      <MenuSubContent className="z-30 w-max max-w-72 min-w-44" sideOffset={4}>
+      <MenuSubContent className="z-30 w-max max-w-96 min-w-44" sideOffset={4}>
         {children}
       </MenuSubContent>
     </MenuSub>
@@ -491,6 +514,7 @@ interface ItemProps {
   shortcut?: string;
   children: React.ReactNode;
   disabled?: boolean;
+  reason?: string;
   destructive?: boolean;
   onSelect: () => void;
 }
@@ -499,13 +523,17 @@ function Item({
   icon: Icon,
   shortcut,
   children,
+  disabled,
+  reason,
   destructive,
   ...props
 }: ItemProps) {
   return (
     <MenuItem
       className={`${itemClass} data-[destructive]:data-[highlighted]:bg-destructive/10`}
+      disabled={disabled}
       destructive={destructive}
+      title={disabled ? reason : undefined}
       aria-keyshortcuts={shortcut ? ariaKeyshortcuts(shortcut) : undefined}
       {...props}
     >
@@ -513,7 +541,9 @@ function Item({
         <Icon size={14} />
       </MenuItemIcon>
       {children}
-      {shortcut ? (
+      {disabled && reason ? (
+        <DisabledReason reason={reason} />
+      ) : shortcut ? (
         <MenuShortcut
           keys={shortcut}
           className={
@@ -541,6 +571,7 @@ function ShowItem({ map, keys, target, onShow }: ShowItemProps) {
       icon={Box}
       shortcut={keys.showSelection}
       disabled={!viewOfTarget(map, target)}
+      reason="Outside any room"
       onSelect={() => onShow(target)}
     >
       Show in 3D
@@ -561,6 +592,7 @@ function EditItems({ edit, keys, point }: EditItemsProps) {
         icon={Scissors}
         shortcut="mod+x"
         disabled={!edit.canCopy}
+        reason="Select a room or thing"
         onSelect={edit.onCut}
       >
         Cut
@@ -569,6 +601,7 @@ function EditItems({ edit, keys, point }: EditItemsProps) {
         icon={Copy}
         shortcut="mod+c"
         disabled={!edit.canCopy}
+        reason="Select a room or thing"
         onSelect={edit.onCopy}
       >
         Copy
@@ -578,6 +611,7 @@ function EditItems({ edit, keys, point }: EditItemsProps) {
         icon={CopyPlus}
         shortcut={keys.duplicate}
         disabled={!edit.canCopy}
+        reason="Select a room or thing"
         onSelect={edit.onDuplicate}
       >
         Duplicate
@@ -585,6 +619,7 @@ function EditItems({ edit, keys, point }: EditItemsProps) {
       <TransformMenu
         keys={keys}
         disabled={!edit.canTransform}
+        reason="Nothing to transform"
         onTransform={edit.onTransform}
         onTransformBy={edit.onTransformBy}
       />
@@ -616,6 +651,7 @@ function PrefabsItem({ edit, point }: EditItemsProps) {
 interface TransformMenuProps {
   keys: Keymap;
   disabled?: boolean;
+  reason?: string;
   onTransform: (transform: Transform) => void;
   onTransformBy: () => void;
 }
@@ -623,11 +659,17 @@ interface TransformMenuProps {
 function TransformMenu({
   keys,
   disabled,
+  reason,
   onTransform,
   onTransformBy,
 }: TransformMenuProps) {
   return (
-    <SubMenu icon={RotateCw} label="Transform" disabled={disabled}>
+    <SubMenu
+      icon={RotateCw}
+      label="Transform"
+      disabled={disabled}
+      reason={reason}
+    >
       {selectionTransforms.map(({ value, label, shortcut, transform }) => (
         <MenuItem
           key={value}
@@ -670,6 +712,7 @@ function CameraItem({
         icon={Video}
         shortcut={keys.look}
         disabled={!getCanStand(map, point)}
+        reason="Outside any room"
         onSelect={() => point && onMoveCamera(point)}
       >
         Move camera here
@@ -712,6 +755,7 @@ function CornersMenu({ ids, ...props }: CornersMenuProps) {
       <Item
         icon={Grid3x3}
         disabled={snapped}
+        reason="Already on grid"
         onSelect={() => onCommit(snapCorners(map, ids, grid))}
       >
         Snap to grid
@@ -727,6 +771,7 @@ function CornersMenu({ ids, ...props }: CornersMenuProps) {
       <Item
         icon={Trash2}
         disabled={removed === map}
+        reason="Room needs 3 corners"
         onSelect={() => onCommit(removed, { keys: [], sector: null })}
       >
         {corners.length === 1 ? "Delete corner" : "Delete corners"}
@@ -734,6 +779,7 @@ function CornersMenu({ ids, ...props }: CornersMenuProps) {
       <TransformMenu
         keys={props.keys}
         disabled={!props.edit.canTransform}
+        reason="Nothing to transform"
         onTransform={props.edit.onTransform}
         onTransformBy={props.edit.onTransformBy}
       />
@@ -768,9 +814,13 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
   if (!room) return null;
   const point = target.point ?? roomCenter(map, room);
   const copied = { floor: room.floor, ceiling: room.ceiling };
-  const added = (side: RoomSide) => {
+  const roomSideOption = (side: RoomSide) => {
     const next = addRoomOnSide(map, room.id, side, 192, copied);
-    return next && addsNoProblems(map, next.map) ? next : null;
+    if (!next) return { next: null, reason: "No open wall" };
+    if (!addsNoProblems(map, next.map)) {
+      return { next: null, reason: "Blocked by another room" };
+    }
+    return { next, reason: undefined };
   };
   const holdsPlayer = map.things.some(
     (thing) => thing.kind === "player" && sectorAt(map, thing) === room,
@@ -779,24 +829,33 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
   const holdsThing = map.things.some((thing) => sectorAt(map, thing) === room);
   const { picked } = props.textures;
   const pillar = holdsThing ? null : makePillar(map, room.id);
+  const pillarReason = holdsThing
+    ? "Remove things first"
+    : room.door
+      ? "Room is a door"
+      : !container
+        ? "Must be inside another room"
+        : "Room has pillars or lines";
   return (
     <>
       <Heading>
-        {room.name} · {room.door ? "Door" : "Room"}
+        {room.name} · {room.door ? "Door" : room.lift ? "Lift" : "Room"}
       </Heading>
       <SubMenu icon={Plus} label="Add room">
         {roomSides.map(({ side, label }) => {
-          const next = added(side);
+          const { next, reason } = roomSideOption(side);
           return (
             <MenuItem
               key={side}
               className={itemClass}
               disabled={!next}
+              title={reason}
               onSelect={() =>
                 next && onCommit(next.map, { keys: [], sector: next.id })
               }
             >
               {label}
+              {reason ? <DisabledReason reason={reason} /> : null}
             </MenuItem>
           );
         })}
@@ -806,9 +865,12 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
         icon={DoorOpen}
         shortcut={props.keys.makeDoor}
         disabled={!room.door && holdsPlayer}
+        reason="Player starts here"
         onSelect={() =>
           onCommit(
-            setRoomDoor(map, room.id, room.door ? undefined : defaultDoor),
+            setRoomDoor(map, room.id, room.door ? undefined : defaultDoor, {
+              rename: true,
+            }),
           )
         }
       >
@@ -817,6 +879,7 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
       <Item
         icon={Cuboid}
         disabled={!pillar}
+        reason={pillarReason}
         onSelect={() =>
           pillar &&
           onCommit(pillar, { keys: [], sector: container?.id ?? null })
@@ -827,6 +890,7 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
       <Item
         icon={Shapes}
         disabled={Boolean(room.door)}
+        reason="Room is a door"
         onSelect={() => props.edit.onStairs(room.id)}
       >
         Build stairs…
@@ -835,6 +899,13 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
         <MenuItem
           className={itemClass}
           disabled={!picked || Boolean(room.door)}
+          title={
+            room.door
+              ? "Room is a door"
+              : !picked
+                ? "Pick up a texture first"
+                : undefined
+          }
           onSelect={() =>
             picked && onCommit(setRoomWalls(map, room.id, picked))
           }
@@ -842,6 +913,11 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
           {picked
             ? `Apply ${picked} to every wall`
             : "Apply the picked texture"}
+          {room.door ? (
+            <DisabledReason reason="Room is a door" />
+          ) : !picked ? (
+            <DisabledReason reason="Pick up a texture first" />
+          ) : null}
         </MenuItem>
         <Rule />
         {(
@@ -861,38 +937,43 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
         ))}
       </SubMenu>
       <SubMenu icon={MousePointer2} label="Select similar">
-        {roomLikeness.map(({ by, label }) => (
-          <MenuItem
-            key={by}
-            className={itemClass}
-            disabled={by === "tag" && !room.tag}
-            onSelect={() => {
-              const ids = similarRooms(map, room.id, by);
-              if (ids.length === 1) {
-                props.onSelect({ keys: [], sector: ids[0] });
-                return;
-              }
-              const picked = new Set(ids);
-              props.onSelect({
-                // Corner mode picks rooms by their corners, so its handles
-                // show them.
-                keys:
-                  props.editMode === "sectors"
-                    ? ids.map((id) => `${roomKeyPrefix}${id}`)
-                    : [
-                        ...new Set(
-                          map.sectors
-                            .filter((sector) => picked.has(sector.id))
-                            .flatMap(sectorVertices),
-                        ),
-                      ],
-                sector: null,
-              });
-            }}
-          >
-            {label}
-          </MenuItem>
-        ))}
+        {roomLikeness.map(({ by, label }) => {
+          const disabled = by === "tag" && !room.tag;
+          return (
+            <MenuItem
+              key={by}
+              className={itemClass}
+              disabled={disabled}
+              title={disabled ? "Room has no tag" : undefined}
+              onSelect={() => {
+                const ids = similarRooms(map, room.id, by);
+                if (ids.length === 1) {
+                  props.onSelect({ keys: [], sector: ids[0] });
+                  return;
+                }
+                const picked = new Set(ids);
+                props.onSelect({
+                  // Corner mode picks rooms by their corners, so its handles
+                  // show them.
+                  keys:
+                    props.editMode === "sectors"
+                      ? ids.map((id) => `${roomKeyPrefix}${id}`)
+                      : [
+                          ...new Set(
+                            map.sectors
+                              .filter((sector) => picked.has(sector.id))
+                              .flatMap(sectorVertices),
+                          ),
+                        ],
+                  sector: null,
+                });
+              }}
+            >
+              {label}
+              {disabled ? <DisabledReason reason="Room has no tag" /> : null}
+            </MenuItem>
+          );
+        })}
       </SubMenu>
       <Rule />
       <EditItems edit={props.edit} keys={props.keys} point={point} />
@@ -963,6 +1044,7 @@ function PlaceMenu({
       icon={recent[0]?.icon ?? Plus}
       label="Place thing"
       disabled={!getCanStand(map, point)}
+      reason="Outside any room"
     >
       {recent.length > 0 ? (
         <>
@@ -1030,11 +1112,16 @@ function SwitchMenu({ id, ...props }: SwitchMenuProps) {
   const item = map.switches.find((entry) => entry.id === id);
   if (!item) return null;
   const room = map.sectors.find((sector) => sector.id === item.sector);
-  const doors = map.sectors.filter((sector) => sector.door);
+  const doors = map.sectors.filter((sector) => sector.door || sector.lift);
   return (
     <>
       <Heading>Switch · {room?.name}</Heading>
-      <SubMenu icon={Link} label="Connect to door" disabled={!doors.length}>
+      <SubMenu
+        icon={Link}
+        label="Connect to"
+        disabled={!doors.length}
+        reason="No doors in map"
+      >
         <Choices
           value={item.door}
           items={doors.map((door) => ({ value: door.id, label: door.name }))}
@@ -1044,6 +1131,7 @@ function SwitchMenu({ id, ...props }: SwitchMenuProps) {
       <Item
         icon={Unlink}
         disabled={!item.door}
+        reason="Not connected"
         onSelect={() => onCommit(updateSwitch(map, id, { door: null }))}
       >
         Disconnect
@@ -1143,6 +1231,7 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
       <Item
         icon={ToggleRight}
         disabled={!free}
+        reason="Needs a plain outer wall"
         onSelect={() => {
           if (!free) return;
           const added = addSwitch(
@@ -1163,6 +1252,7 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
       <Item
         icon={Plus}
         disabled={!corner}
+        reason="Too close to a corner"
         onSelect={() =>
           corner && onCommit(corner.map, { keys: [corner.id], sector: null })
         }
@@ -1172,6 +1262,7 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
       <Item
         icon={Plus}
         disabled={!middle}
+        reason="Wall is too short"
         onSelect={() =>
           middle && onCommit(middle.map, { keys: [middle.id], sector: null })
         }
@@ -1206,7 +1297,12 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
           </Item>
         </>
       ) : null}
-      <SubMenu icon={Zap} label="Action" disabled={line.wiredSwitch}>
+      <SubMenu
+        icon={Zap}
+        label="Action"
+        disabled={line.wiredSwitch}
+        reason="Wired to a door"
+      >
         <Choices
           value={action?.kind ?? "none"}
           items={[{ value: "none", label: "Nothing" }]}
@@ -1257,20 +1353,29 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
           icon={Paintbrush}
           label="Texture"
           disabled={!texture && aligned === map}
+          reason="No wall texture showing"
         >
           <MenuItem
             className={itemClass}
             disabled={aligned === map}
+            title={aligned === map ? "Already aligned" : undefined}
             onSelect={() => onCommit(aligned)}
           >
             Align along the room
+            {aligned === map ? (
+              <DisabledReason reason="Already aligned" />
+            ) : null}
           </MenuItem>
           <MenuItem
             className={itemClass}
             disabled={!texture}
+            title={!texture ? "No wall texture showing" : undefined}
             onSelect={() => texture && props.textures.onPick(texture)}
           >
             {texture ? `Pick up ${texture}` : "Pick up the texture"}
+            {!texture ? (
+              <DisabledReason reason="No wall texture showing" />
+            ) : null}
           </MenuItem>
           <MenuItem
             className={itemClass}
@@ -1279,6 +1384,15 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
               surfaces.every(
                 (key) => describeSurface(map, key)?.texture === picked,
               )
+            }
+            title={
+              !picked
+                ? "Pick up a texture first"
+                : surfaces.every(
+                      (key) => describeSurface(map, key)?.texture === picked,
+                    )
+                  ? "Already uses this texture"
+                  : undefined
             }
             onSelect={() =>
               picked &&
@@ -1291,11 +1405,19 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
             }
           >
             {picked ? `Apply ${picked}` : "Apply the picked texture"}
+            {!picked ? (
+              <DisabledReason reason="Pick up a texture first" />
+            ) : surfaces.every(
+                (key) => describeSurface(map, key)?.texture === picked,
+              ) ? (
+              <DisabledReason reason="Already uses this texture" />
+            ) : null}
           </MenuItem>
           <Rule />
           <MenuItem
             className={itemClass}
             disabled={!texture}
+            title={!texture ? "No wall texture showing" : undefined}
             onSelect={() =>
               texture && props.textures.onReplace("wall", texture)
             }
@@ -1303,28 +1425,37 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
             {texture
               ? `Replace ${texture} everywhere…`
               : "Replace the texture everywhere…"}
+            {!texture ? (
+              <DisabledReason reason="No wall texture showing" />
+            ) : null}
           </MenuItem>
         </SubMenu>
       )}
       <SubMenu icon={MousePointer2} label="Select similar">
-        {wallLikeness.map(({ by, label }) => (
-          <MenuItem
-            key={by}
-            className={itemClass}
-            disabled={by === "action" && !action && !raw && !line.wiredSwitch}
-            onSelect={() =>
-              props.onSelect({
-                keys: similarWalls(map, wall, sector, by).map(
-                  (item) => `${wallKeyPrefix}${item}`,
-                ),
-                sector: null,
-                wall: { sector, wall },
-              })
-            }
-          >
-            {label}
-          </MenuItem>
-        ))}
+        {wallLikeness.map(({ by, label }) => {
+          const disabled =
+            by === "action" && !action && !raw && !line.wiredSwitch;
+          return (
+            <MenuItem
+              key={by}
+              className={itemClass}
+              disabled={disabled}
+              title={disabled ? "Wall has no action" : undefined}
+              onSelect={() =>
+                props.onSelect({
+                  keys: similarWalls(map, wall, sector, by).map(
+                    (item) => `${wallKeyPrefix}${item}`,
+                  ),
+                  sector: null,
+                  wall: { sector, wall },
+                })
+              }
+            >
+              {label}
+              {disabled ? <DisabledReason reason="Wall has no action" /> : null}
+            </MenuItem>
+          );
+        })}
       </SubMenu>
       <Rule />
       <ShowItem {...props} />
@@ -1435,6 +1566,7 @@ function EmptyMenu(props: EmptyMenuProps) {
       <Item
         icon={PenLine}
         disabled={!point}
+        reason="Pick a spot on the map"
         onSelect={() => point && onDrawRoom(point)}
       >
         Draw room here
@@ -1455,5 +1587,18 @@ function EmptyMenu(props: EmptyMenuProps) {
         Fit map
       </Item>
     </>
+  );
+}
+
+interface DisabledReasonProps {
+  reason: string;
+}
+
+function DisabledReason({ reason }: DisabledReasonProps) {
+  return (
+    <span className="ml-auto pl-3 text-xs text-muted-foreground">
+      <span className="sr-only"> — </span>
+      {reason}
+    </span>
   );
 }

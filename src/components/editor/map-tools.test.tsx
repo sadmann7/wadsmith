@@ -20,9 +20,9 @@ afterEach(() => {
 it("names the six modes in plain words, with their keys", () => {
   const { radios } = renderTools("things");
   expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
-    "Corners",
-    "Walls",
-    "Rooms",
+    "Select corners",
+    "Select walls",
+    "Select rooms",
     "Things",
     "Draw room",
     "Draw line",
@@ -76,7 +76,7 @@ it("sets the draw tools apart from the selection modes", () => {
 it("shows the mode and its key in the tooltip", () => {
   const { container } = renderTools("things");
   const tips = [...container.ownerDocument.querySelectorAll("[role=tooltip]")];
-  const rooms = tips.find((tip) => tip.textContent?.startsWith("Rooms"));
+  const rooms = tips.find((tip) => tip.textContent?.startsWith("Select rooms"));
   expect(
     rooms?.querySelector("kbd")?.textContent?.replace(/[\u2066\u2069]/g, ""),
   ).toBe("S");

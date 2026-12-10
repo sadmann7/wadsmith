@@ -18,8 +18,9 @@ import {
   slotCount,
 } from "@/lib/engine/game";
 import { sectorSpecialOf } from "@/lib/map/boom";
-import { doorTrackTexture, thingCatalog } from "@/lib/map/catalog";
-import { higherLevel } from "@/lib/map/complevel";
+import { doorTrackOf, thingCatalog } from "@/lib/map/catalog";
+import { getBlocksPlayer, higherLevel } from "@/lib/map/complevel";
+import { isDoorSecret, liftLowestNeighbor } from "@/lib/map/edit";
 import { formatLimitMessage, formatLimits } from "@/lib/map/format-limits";
 import {
   engineOrder,
@@ -32,7 +33,12 @@ import {
   wallPartTexture,
   wallTextureOf,
 } from "@/lib/map/geometry";
-import { doorSpecial, lineSpecial, switchDoorSpecial } from "@/lib/map/lines";
+import {
+  doorSpecial,
+  liftRoomSpecial,
+  lineSpecial,
+  switchDoorSpecial,
+} from "@/lib/map/lines";
 
 import { buildBlockmap } from "./blockmap";
 import { getUsesCustomThings, modLumps } from "./custom-things";
@@ -46,6 +52,8 @@ const lineBlocksPlayer = 0x0001;
 const lineTwoSided = 0x0004;
 
 const lineLowerUnpegged = 0x0010;
+const lineSecret = 0x0020;
+const lineHidden = 0x0080;
 
 const specialScrollLeft = 48;
 
@@ -81,7 +89,7 @@ export function toDoom(point: Point): Point {
   return { x: Math.round(point.x), y: -Math.round(point.y) };
 }
 
-type LevelLine = NodeLine & { wall: string };
+type LevelLine = NodeLine & { wall: string; control?: boolean };
 
 interface WallSide {
   sector: number;
@@ -192,10 +200,16 @@ export function buildLevel(map: GameMap) {
     if (front.door && back.door) {
       throw new Error(`${front.name} touches another door.`);
     }
-    // The engine opens the sector behind a used line, so doors stay on the
-    // back, and a line's chosen front room ends up in front.
+    // The engine opens the sector behind a used line, so doors and use-triggered
+    // lifts stay on the back, and a line's chosen front room ends up in front.
+    const liftUse =
+      front.lift?.trigger === "use" &&
+      !back.door &&
+      !back.lift &&
+      !map.lines?.[wall]?.front;
     const flipped =
-      front.door || (!back.door && map.lines?.[wall]?.front === back.id);
+      front.door ||
+      (!back.door && (map.lines?.[wall]?.front === back.id || liftUse));
     lines.push(
       flipped
         ? {
@@ -225,7 +239,12 @@ export interface EpisodeLevel {
 const episodeSlot = /^E(\d)M(\d)$/;
 
 export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
-  const { vertices, sectors, lines } = buildLevel(map);
+  const built = buildLevel(map);
+  const { vertices, sectors, lines, tags } = withLiftControls(
+    built,
+    map,
+    sectorTags(map, built.sectors),
+  );
   const bsp = buildNodes(vertices, lines);
 
   const things = new LumpWriter();
@@ -261,13 +280,32 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
     sideCount += 1;
     return sideCount - 1;
   };
-  const tags = sectorTags(map, sectors);
-  const doorTag = (id: string) =>
+  const sectorTag = (id: string) =>
     tags[sectors.findIndex((sector) => sector.id === id)];
   const switches = new Map(
     map.switches.map((item) => [wallKey(item.from, item.to), item]),
   );
   for (const line of lines) {
+    if (line.control) {
+      const flags =
+        lineHidden |
+        lineBlocksPlayer |
+        (line.backSector !== null ? lineTwoSided : 0);
+      const front = writeSide(line.frontSector, {}, undefined);
+      const back =
+        line.backSector !== null
+          ? writeSide(line.backSector, {}, undefined)
+          : noSidedef;
+      linedefs
+        .int16(line.start)
+        .int16(line.end)
+        .int16(flags)
+        .int16(0)
+        .int16(0)
+        .int16(front)
+        .int16(back);
+      continue;
+    }
     const frontSector = sectors[line.frontSector];
     const settings = map.lines?.[line.wall];
     const sideOf = (sector: Sector) => settings?.sides?.[sector.id];
@@ -284,9 +322,25 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       const detail = line.backSector === line.frontSector;
       const door = detail ? undefined : backSector.door;
       const doorway = detail ? undefined : (door ?? frontSector.door);
-      flags = lineTwoSided | (settings?.blocksAll ? lineBlocksPlayer : 0);
+      const doorSector = detail
+        ? undefined
+        : backSector.door
+          ? backSector
+          : frontSector.door
+            ? frontSector
+            : undefined;
+      flags =
+        lineTwoSided |
+        (settings?.blocksAll ? lineBlocksPlayer : 0) |
+        (doorSector && isDoorSecret(map, doorSector) ? lineSecret : 0);
       if (door?.opensBy === "use" && !settings?.shut) {
         special = doorSpecial(door, map.complevel ?? "vanilla");
+      } else if (!detail && !doorway && !settings?.shut) {
+        const liftSide = liftLineTarget(map, frontSector, backSector, settings);
+        if (liftSide?.lift) {
+          special = liftRoomSpecial(liftSide.lift);
+          tag = sectorTag(liftSide.id);
+        }
       }
       // A door's face is the door's texture unless the side chose its own.
       const textures = (sector: Sector) =>
@@ -315,17 +369,24 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       if (settings?.lowerFixed !== false) flags |= lineLowerUnpegged;
       front = writeSide(
         line.frontSector,
-        { middle: doorTrackTexture },
+        {
+          middle:
+            sideOf(frontSector)?.middle ??
+            frontSector.wallOverrides?.[line.wall] ??
+            doorTrackOf(frontSector.door),
+        },
         sideOf(frontSector),
       );
     } else {
       const item = switches.get(line.wall);
       const target = sectors.find((sector) => sector.id === item?.door);
       if (item && settings?.lowerFixed !== false) flags |= lineLowerUnpegged;
-      if (item && target?.door) {
+      if (item && (target?.door || target?.lift)) {
         wired = true;
-        special = switchDoorSpecial(target.door);
-        tag = doorTag(target.id);
+        special = target.door
+          ? switchDoorSpecial(target.door)
+          : liftRoomSpecial({ ...defined(target.lift), trigger: "switch" });
+        tag = sectorTag(target.id);
       }
       front = writeSide(
         line.frontSector,
@@ -338,8 +399,12 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       special = lineSpecial(settings.action) ?? 0;
       tag = settings.action.tag;
     } else if (settings?.raw && !wired) {
-      special = settings.raw.special || special;
-      tag = settings.raw.tag;
+      if (settings.raw.special) {
+        special = settings.raw.special;
+        tag = settings.raw.tag;
+      } else if (special === 0) {
+        tag = settings.raw.tag;
+      }
     }
     if (settings?.scrolls && special === 0) special = specialScrollLeft;
 
@@ -534,7 +599,8 @@ function thingFlags(thing: Thing) {
   );
 }
 
-// A switch's door gets a tag no line or sector in the map has chosen.
+// A switch's target or a lift room gets a tag no line or sector in the map has
+// chosen.
 function sectorTags(map: GameMap, sectors: Sector[]) {
   const used = new Set([
     ...sectors.map((sector) => sector.tag ?? 0),
@@ -544,12 +610,133 @@ function sectorTags(map: GameMap, sectors: Sector[]) {
   ]);
   return sectors.map((sector, index) => {
     if (sector.tag) return sector.tag;
-    if (!map.switches.some((item) => item.door === sector.id)) return 0;
+    if (!sector.lift && !map.switches.some((item) => item.door === sector.id)) {
+      return 0;
+    }
     let tag = index + 1;
     while (used.has(tag)) tag += 1;
     used.add(tag);
     return tag;
   });
+}
+
+function liftLineTarget(
+  map: GameMap,
+  frontSector: Sector,
+  backSector: Sector,
+  settings: LineSettings | undefined,
+) {
+  if (backSector.lift?.trigger === "use") return backSector;
+  if (
+    frontSector.lift?.trigger === "use" &&
+    settings?.front === frontSector.id
+  ) {
+    return frontSector;
+  }
+  if (getBlocksPlayer(map, settings)) return undefined;
+  if (backSector.lift?.trigger === "walk") return backSector;
+  if (frontSector.lift?.trigger === "walk") return frontSector;
+  return undefined;
+}
+
+const liftControlSize = 32;
+const liftControlGap = 64;
+const liftControlStep = 48;
+
+// Doom lifts lower to the lowest surrounding floor, so a lift whose Low height
+// sits below every neighbouring room joins a hidden off-map control sector.
+function withLiftControls(
+  built: ReturnType<typeof buildLevel>,
+  map: GameMap,
+  baseTags: number[],
+) {
+  const extra: { index: number; sector: Sector; low: number }[] = [];
+  built.sectors.forEach((sector, index) => {
+    const low = sector.lift?.low;
+    if (low === undefined || low >= sector.floor) return;
+    const lowest = liftLowestNeighbor(map, sector);
+    if (lowest !== null && low >= lowest) return;
+    extra.push({ index, sector, low });
+  });
+  if (extra.length === 0) return { ...built, tags: baseTags };
+  const vertices = [...built.vertices];
+  const sectors = [...built.sectors];
+  const lines = [...built.lines];
+  const tags = [...baseTags];
+  const baseX =
+    (vertices.length > 0
+      ? Math.max(...vertices.map((vertex) => vertex.x))
+      : 0) + liftControlGap;
+  const baseY =
+    vertices.length > 0 ? Math.min(...vertices.map((vertex) => vertex.y)) : 0;
+  extra.forEach(({ index, sector, low }, at) => {
+    const y = baseY + at * liftControlStep;
+    const v0 = vertices.length;
+    vertices.push(
+      { x: baseX, y },
+      { x: baseX, y: y + liftControlSize },
+      { x: baseX + liftControlSize, y: y + liftControlSize },
+      { x: baseX + liftControlSize, y },
+    );
+    const controlIndex = sectors.length;
+    sectors.push({
+      ...sector,
+      id: `__lift-control-${at}`,
+      name: `Lift control ${at}`,
+      floor: low,
+      ceiling: Math.max(low + 64, sector.ceiling),
+      tag: undefined,
+      door: undefined,
+      lift: undefined,
+      effect: undefined,
+      rawEffect: undefined,
+    });
+    tags.push(0);
+    const wall = `__lift-control-${at}`;
+    lines.push(
+      {
+        start: v0,
+        end: v0 + 1,
+        frontSector: controlIndex,
+        backSector: null,
+        wall: `${wall}:0`,
+        control: true,
+      },
+      {
+        start: v0 + 1,
+        end: v0 + 2,
+        frontSector: controlIndex,
+        backSector: null,
+        wall: `${wall}:1`,
+        control: true,
+      },
+      {
+        start: v0 + 2,
+        end: v0,
+        frontSector: controlIndex,
+        backSector: index,
+        wall: `${wall}:2`,
+        control: true,
+      },
+      {
+        start: v0 + 2,
+        end: v0 + 3,
+        frontSector: index,
+        backSector: null,
+        wall: `${wall}:3`,
+        control: true,
+      },
+      {
+        start: v0 + 3,
+        end: v0,
+        frontSector: index,
+        backSector: null,
+        wall: `${wall}:4`,
+        control: true,
+      },
+    );
+  });
+  return { vertices, sectors, lines, tags };
 }
 
 const lineBlocksEnemies = 0x0002;
@@ -558,9 +745,7 @@ const lineBlocksPlayers = 0x2000;
 
 const lineUpperUnpegged = 0x0008;
 
-const lineSecret = 0x0020;
 const lineSoundBlock = 0x0040;
-const lineHidden = 0x0080;
 const lineMapped = 0x0100;
 const linePassUse = 0x0200;
 

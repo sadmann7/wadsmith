@@ -2,8 +2,11 @@ import * as CollapsiblePrimitive from "@ui-sdk/react/collapsible";
 import { ChevronDown } from "lucide-react";
 import * as React from "react";
 
+import { cn } from "@/lib/cn";
+
 interface PlayerDockProps {
   isCollapsed: boolean;
+  isDrawing?: boolean;
   onCollapsedChange: (isCollapsed: boolean) => void;
   actions?: React.ReactNode;
   children: React.ReactNode;
@@ -11,13 +14,17 @@ interface PlayerDockProps {
 
 export function PlayerDock({
   isCollapsed,
+  isDrawing = false,
   onCollapsedChange,
   actions,
   children,
 }: PlayerDockProps) {
   return (
     <CollapsiblePrimitive.Collapsible
-      className="player-dock"
+      className={cn(
+        "player-dock",
+        isDrawing && "pointer-events-none opacity-40",
+      )}
       open={!isCollapsed}
       onOpenChange={(open) => onCollapsedChange(!open)}
     >
