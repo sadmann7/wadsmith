@@ -174,6 +174,17 @@ export function issuesSince(before: GameMap, context: CheckContext = {}) {
   };
 }
 
+// Where things stand is still checked on a map whose only errors leave its
+// rooms sound, such as one with no player start yet.
+export function inspectStanding(map: GameMap, context: CheckContext) {
+  const found = inspectMap(map, context);
+  if (found.layers.things || found.layers.rooms?.length !== 0) return found;
+  const errors: MapIssue[] = [];
+  const warnings = [...found.warnings];
+  validateStanding(map, errors, warnings, context.custom);
+  return { errors: [...found.errors, ...errors], warnings };
+}
+
 const coordinateLimit = 32000;
 const maxWallLength = 32767;
 
@@ -302,17 +313,6 @@ function validateStanding(
     }
   }
   if (issues.length === 0) validateReach(map, warnings, custom);
-}
-
-// Where things stand is still checked on a map whose only errors leave its
-// rooms sound, such as one with no player start yet.
-export function inspectStanding(map: GameMap, context: CheckContext) {
-  const found = inspectMap(map, context);
-  if (found.layers.things || found.layers.rooms?.length !== 0) return found;
-  const errors: MapIssue[] = [];
-  const warnings = [...found.warnings];
-  validateStanding(map, errors, warnings, context.custom);
-  return { errors: [...found.errors, ...errors], warnings };
 }
 
 function freshIssues(old: MapIssue[], found: MapIssue[]): MapIssue[] {

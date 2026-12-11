@@ -2076,6 +2076,8 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
   };
 }
 
+const standing = /^(unreachable(-[a-z]+)?|in-door):/;
+
 // Warnings the edit caused, and those still on a thing it moved. Where things
 // stand isn't checked on a map with broken rooms, so those warnings only count
 // when the map before the edit was checked for them too.
@@ -2100,8 +2102,6 @@ function newWarnings(before: GameMap, after: GameMap, context: CheckContext) {
         (issue.target !== undefined && moved.has(issue.target))),
   );
 }
-
-const standing = /^(unreachable(-[a-z]+)?|in-door):/;
 
 function warningKey({ id, message, detail }: MapIssue) {
   return `${id}\n${message}\n${detail ?? ""}`;
