@@ -455,7 +455,7 @@ describe("UDMF maps", () => {
     [
       "Generic_Lift",
       "special = 203; arg0 = 3; arg1 = 64; arg2 = 24; arg3 = 4; playeruse = true;",
-      0x3400 | 2 | (2 << 3) | (1 << 6) | (3 << 8),
+      0x3400 | 2 | (3 << 3) | (1 << 6) | (3 << 8),
     ],
     [
       "Generic_Stairs",
@@ -467,11 +467,7 @@ describe("UDMF maps", () => {
       "special = 284; arg0 = 3; arg1 = 16; arg2 = 16; arg3 = 1; arg4 = 10; playeruse = true; repeatspecial = true;",
       0x2f80 | 3 | (1 << 3) | (1 << 6),
     ],
-    [
-      "MBF21 Scroll_Texture_Offsets",
-      "special = 225; arg1 = 3; arg2 = 2; arg3 = 8;",
-      1026,
-    ],
+    ["Scroll_Texture_Offsets", "special = 225; id = 3;", 255],
   ])("keep %s through import, save and build", (_, fields, special) => {
     const textmap = room("zdoom")
       .replace(
@@ -854,6 +850,7 @@ function toHexenLine(special: number, tag: number): Field[] {
   if (!row) throw new Error(`No Hexen form for line special ${special}.`);
   const [, trigger, repeat, hexen, args] = row;
   return [
+    ...(args.includes("tag") ? [] : [["id", tag || undefined] satisfies Field]),
     ["special", hexen],
     ...args.map((arg, index): Field => {
       const value = arg === "tag" ? tag : (arg ?? 0);
