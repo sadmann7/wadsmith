@@ -33,6 +33,15 @@ Production builds point canonical links, the sitemap and social preview images a
 
 ## License
 
-GPL-2.0-or-later, the same as Woof. See `LICENSE`.
+This repository is MIT (see `LICENSE`), except these files, which are derived from GPL code and keep their source's license:
 
-Freedoom is BSD-licensed. Neither Woof nor Freedoom is committed here; `setup:engine` writes their licenses, and the notices for everything else linked into the engine, to `public/engine`. Anything that distributes Wadsmith or the compiled engine must offer the matching source: this repository, the pinned Woof commit and `engine/woof.patch`.
+| File | License | Derived from |
+| --- | --- | --- |
+| `src/lib/wad/vanilla-view.ts` | GPL-2.0-or-later | Doom's renderer by id Software |
+| `src/lib/map/doom-info.ts` | GPL-2.0-or-later | Woof's `info.c` |
+| `src/lib/map/hexen-actions.ts` | GPL-3.0-only | GZDoom's `xlat` tables |
+| `src/lib/map/hexen-actions.test.ts` | GPL-3.0-only | GZDoom's `xlat` tables |
+
+The license texts are in `LICENSES/`. The editor as built includes all of them but the test, so the app as distributed, including wadsmith.com, is under GPL-3.0.
+
+The compiled engine is Woof with `engine/woof.patch`, under GPL-2.0-or-later as before. Freedoom is BSD-licensed. Neither Woof nor Freedoom is committed here; `setup:engine` writes their licenses, and the notices for everything else linked into the engine, to `public/engine`. Anything that distributes Wadsmith or the compiled engine must offer the matching source: this repository, the pinned Woof commit and `engine/woof.patch`.

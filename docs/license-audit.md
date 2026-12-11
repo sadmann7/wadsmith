@@ -4,20 +4,24 @@ Can Wadsmith's own code move to MIT while Woof stays GPL-2.0? Only if none of it
 
 ## Result
 
-**Not yet.** Four files are derived from GPL code and block an MIT license for the repo as it stands:
+**Mixed.** Wadsmith's own code is MIT, except four GPL-derived files. Woof, `engine/woof.patch` and the compiled engine stay GPL-2.0-or-later.
 
-| File | Derived from | License of the source |
+The audit found four files derived from GPL code, and the maintainer chose a mixed license over rewriting them. The repository is MIT, and these four files keep their source's license, each with an SPDX header and a credit line:
+
+| File | License | Why |
 | --- | --- | --- |
-| `src/lib/wad/vanilla-view.ts` | Doom 1.9's renderer, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_things.c` | GPL-2.0-or-later (id Software's 1999 release, and Woof) |
-| `src/lib/map/hexen-actions.ts` | GZDoom's `wadsrc/static/xlat/base.txt` and `xlat/doom.txt` | GPL-3.0 (the GZDoom repository) |
-| `src/lib/map/hexen-actions.test.ts` | the same GZDoom tables, rebuilt in its `gzdoomForm` helper | GPL-3.0 |
-| `src/lib/map/doom-info.ts` | Woof's `src/info.c` | GPL-2.0-or-later |
+| `src/lib/wad/vanilla-view.ts` | GPL-2.0-or-later | In id Software's 1999 GPL release (`linuxdoom-1.10.src.tgz` in idgames' `doomsrc.zip`), the headers of `r_bsp.c`, `r_segs.c`, `r_plane.c` and `r_things.c` say "either version 2 of the License, or (at your option) any later version". The id-Software/DOOM GitHub repository still has the 1997 headers, so it isn't the source to cite |
+| `src/lib/map/doom-info.ts` | GPL-2.0-or-later | Woof's `info.c` says "version 2 of the License, or (at your option) any later version" |
+| `src/lib/map/hexen-actions.ts` | GPL-3.0-only | The `xlat` files have no header. GZDoom's `docs/licenses/README.TXT` says "All script code in gzdoom.pk3 is licensed under the GPL v3 unless noted otherwise", with no "or later". GZDoom's C++ files say version 3 or later, so this is the conservative reading |
+| `src/lib/map/hexen-actions.test.ts` | GPL-3.0-only | Rebuilds the same `xlat` rows |
 
-Every other file is our own code or follows public format specs. No dependency is GPL, and nobody outside sadmann7 has contributed. So nothing in this PR changes the license: the root `LICENSE`, `package.json`, the README and the `/source` page still say GPL-2.0-or-later. Whether to rewrite these four files, keep them under the GPL, or relicense anyway is a decision for the maintainer.
+The license texts are in `LICENSES/`, and `package.json` says `MIT AND GPL-2.0-or-later AND GPL-3.0-only`. The built editor includes all of them but the test. GPL-3.0-only code can only be combined with GPL-2.0-or-later code under version 3, so the app as distributed is under GPL-3.0. The compiled engine stays GPL-2.0-or-later. Clean-room rewrites of the four files are open as [#369](https://github.com/sadmann7/wadsmith/pull/369), [#371](https://github.com/sadmann7/wadsmith/pull/371) and [#372](https://github.com/sadmann7/wadsmith/pull/372), to be judged separately.
+
+The rest of this document is the audit as of `0e12715`, before the relicense.
 
 | Verdict | Files |
 | --- | --- |
-| Our own code | 51 |
+| Our own code | 52 |
 | Follows a public format spec only | 11 |
 | Derived from GPL code, blocks MIT | 4 |
 | Derived from GPL code, stays GPL with the engine | 1 (`engine/woof.patch`) |
@@ -146,10 +150,10 @@ The grep from the issue, `git grep -liE "doom ?builder|udb|gzdoom|zdbsp|glbsp|ze
 
 | File | Note |
 | --- | --- |
-| `LICENSE` | GPL-2.0 text, unchanged |
-| `README.md` | License section says GPL-2.0-or-later, unchanged |
-| `package.json` | `"license": "GPL-2.0-or-later"`, unchanged |
-| `src/app/source/page.tsx` | GPL source offer for the engine and for Wadsmith, unchanged |
+| `LICENSE` | GPL-2.0 text at the time; now MIT, with the GPL texts in `LICENSES/` |
+| `README.md` | License section said GPL-2.0-or-later; now MIT with four GPL files listed |
+| `package.json` | `"license": "GPL-2.0-or-later"` at the time; now `"MIT AND GPL-2.0-or-later AND GPL-3.0-only"` |
+| `src/app/source/page.tsx` | GPL source offer for the engine and for Wadsmith; now names the MIT source and the GPL-3.0 app, with the engine's offer kept |
 
 ### Derived from GPL code
 
@@ -192,6 +196,7 @@ The grep from the issue, `git grep -liE "doom ?builder|udb|gzdoom|zdbsp|glbsp|ze
 | `src/lib/preview/movers.ts` | Works out where doors, lifts and stairs stop from documented behavior; `0x199257` is one measured fact about the donut overrun, not code |
 | `src/lib/preview/render.ts` | WebGL preview of the map |
 | `src/lib/map/line-of-fire.ts` | Geometry of a hitscan lane |
+| `src/lib/wad/assets.ts` | Its light bands follow the engine's documented light-table formula in a few lines, not copied code |
 | `src/lib/map/reach.ts` | Graph search over rooms |
 | `src/lib/map/stuck.ts` | Bounding-box overlap checks |
 | `src/lib/map/standing.ts` | Nearest free spot by repeated pushes |

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Tables from GZDoom's xlat/base.txt and xlat/doom.txt.
+
 import { defined } from "@/lib/defined";
 
 import { type GeneralizedClass, generalizedClass, withField } from "./boom";

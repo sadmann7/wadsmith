@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Tables from Woof's info.c, copyright id Software and the Boom and Woof authors.
 // Doom's sprite names, states and things as Woof's info.c lists them,
 // for working out what a DEHACKED patch changes.
 
