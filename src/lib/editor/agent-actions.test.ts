@@ -353,7 +353,8 @@ describe("agent actions", () => {
 
   it("lists a missing exit and player start after every edit", () => {
     const { todos } = firstRooms();
-    const noExit = "No way to finish the level. Add a line with an exit action.";
+    const noExit =
+      "No way to finish the level. Add a line with an exit action.";
     expect(todos[0]).toEqual(["Place a player start.", noExit]);
     for (const todo of todos.slice(1)) expect(todo).toContain(noExit);
     const done = agentMap();
@@ -361,9 +362,11 @@ describe("agent actions", () => {
       runAgentAction(done, "updateRoom", [{ room: "Arena", light: 96 }]).todo,
     ).toEqual([]);
     expect(
-      (runAgentAction(firstRooms().map, "describeMap").result as {
-        todo: string[];
-      }).todo,
+      (
+        runAgentAction(firstRooms().map, "describeMap").result as {
+          todo: string[];
+        }
+      ).todo,
     ).toEqual([noExit]);
   });
 
@@ -379,10 +382,38 @@ describe("agent actions", () => {
       "Player start sticks into a wall. The player can't move from there in Doom. Move the start away from the wall.",
     ]);
     expect(
-      runAgentAction(cornered.map, "updateRoom", [
-        { room: "Arena", light: 96 },
-      ]).todo,
+      runAgentAction(cornered.map, "updateRoom", [{ room: "Arena", light: 96 }])
+        .todo,
     ).toEqual([]);
+    expect(
+      runAgentAction(cornered.map, "updateThing", {
+        thing: player.id,
+        x: 2,
+        y: 254,
+      }).todo,
+    ).toEqual(cornered.todo);
+  });
+
+  it("doesn't blame an edit for warnings that were only hidden before it", () => {
+    const island = runAgentAction(testMap, "addRoom", {
+      corners: [
+        { x: 2000, y: 0 },
+        { x: 2256, y: 0 },
+        { x: 2256, y: 256 },
+        { x: 2000, y: 256 },
+      ],
+      name: "Island",
+    });
+    expect(island.todo.join(" ")).toMatch(/Island/);
+    const { map } = build(island.map, [
+      ["removeSwitch", ["switch-1"]],
+      ["makeDoor", ["Arena door", "switch", false]],
+    ]);
+    const wired = runAgentAction(map, "addDoorSwitch", [
+      "Start room",
+      "Arena door",
+    ]);
+    expect(wired.todo.join(" ")).not.toMatch(/Island/);
   });
 
   it("lets a door wait for its switch and says what is left to do", () => {
@@ -397,7 +428,9 @@ describe("agent actions", () => {
       "Start room",
       "Arena door",
     ]);
-    expect(wired.todo).toEqual(["No way to finish the level. Add a line with an exit action."]);
+    expect(wired.todo).toEqual([
+      "No way to finish the level. Add a line with an exit action.",
+    ]);
     expect(wired.map.switches).toHaveLength(1);
     const placed = wired.map.switches[0];
     expect(wired.result).toEqual({

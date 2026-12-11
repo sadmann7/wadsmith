@@ -306,7 +306,7 @@ function validateStanding(
 
 // Where things stand is still checked on a map whose only errors leave its
 // rooms sound, such as one with no player start yet.
-function inspectStanding(map: GameMap, context: CheckContext) {
+export function inspectStanding(map: GameMap, context: CheckContext) {
   const found = inspectMap(map, context);
   if (found.layers.things || found.layers.rooms?.length !== 0) return found;
   const errors: MapIssue[] = [];
