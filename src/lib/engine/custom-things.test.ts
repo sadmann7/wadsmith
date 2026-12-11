@@ -19,8 +19,6 @@ import {
   waitForPlay,
 } from "./test-engine";
 
-const tables = readEngineDehackedTables();
-
 afterEach(stopGames);
 
 const gunner = (attack: string) => `Patch File for DeHackEd v3.0
@@ -91,9 +89,10 @@ describe.skipIf(!ready)("a custom thing in the engine", () => {
       await play(game, 3000, () => game.status().health < 100);
       expect(game.status().health < 100).toBe(fires);
       expect(
-        customThingWarnings(map, customThingsOf([mod], tables)).map(
-          (issue) => issue.id,
-        ),
+        customThingWarnings(
+          map,
+          customThingsOf([mod], readEngineDehackedTables()),
+        ).map((issue) => issue.id),
       ).toEqual(fires || complevel === "mbf21" ? [] : ["custom-mbf21:20001"]);
     },
     30_000,
@@ -114,7 +113,9 @@ describe.skipIf(!ready)("a custom thing in the engine", () => {
       const resources = order.map(
         (patch) => patch ?? modOf("MonsterBulletAttack"),
       );
-      expect(customThingsOf(resources, tables).get(20001)?.name).toBe(winner);
+      expect(
+        customThingsOf(resources, readEngineDehackedTables()).get(20001)?.name,
+      ).toBe(winner);
       const map = gunnerMap("mbf21");
       const wad = compileMap(map, "MAP01", {}, { iwad: freedoom(), resources });
       const game = await launch({
@@ -134,7 +135,9 @@ describe.skipIf(!ready)("a custom thing in the engine", () => {
       modOf("MonsterBulletAttack"),
       patchWad("Thing 151\nID # = 20002\n"),
     ];
-    expect([...customThingsOf(resources, tables).keys()]).toEqual([20002]);
+    expect([
+      ...customThingsOf(resources, readEngineDehackedTables()).keys(),
+    ]).toEqual([20002]);
     const map = addThing(
       gunnerMap("mbf21"),
       "custom",

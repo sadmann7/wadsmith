@@ -107,12 +107,16 @@ export async function restoreBundledIwad() {
 
 // Like the IWAD, a resource stays in this browser.
 export async function addResource(name: string, data: Uint8Array) {
+  const tables = await loadDehackedTables().catch(() => {
+    throw new WadFileError(
+      `${name} couldn't be checked for things. Check your connection and try again.`,
+    );
+  });
   let useful = false;
   try {
     useful =
       getIsWad(data) &&
-      (getHasTextures(data) ||
-        customThingsOf([data], await loadDehackedTables()).size > 0);
+      (getHasTextures(data) || customThingsOf([data], tables).size > 0);
   } catch {
     useful = false;
   }

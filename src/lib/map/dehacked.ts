@@ -196,7 +196,7 @@ export function parseDehacked(
   return numbered.flatMap(({ number, name, fields: thing }) => {
     const type = numberOf(thing.get("id #"));
     if (type === null || type <= 0 || type > typeLimit) return [];
-    const engine = engineThings.at(number - 1);
+    const engine = engineThings[number - 1];
     const [engineType, spawnState, radius, height, flags] = engine ?? [];
     const known =
       engineType === undefined ? undefined : thingInfo.get(engineType);

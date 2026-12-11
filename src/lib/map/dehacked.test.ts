@@ -104,6 +104,15 @@ describe("parseDehacked", () => {
     ).toMatchObject({ category: "enemy", radius: 16, height: 56, health: 100 });
   });
 
+  it("gives a thing numbered 0 nothing of the engine's", () => {
+    expect(parseDehacked("Thing 0\nID # = 30000\n")[0]).toMatchObject({
+      radius: 20,
+      height: 16,
+      health: 0,
+      sprite: null,
+    });
+  });
+
   it("reads a thing's hit points, or the ones its slot starts with", () => {
     const health = (text: string) => parseDehacked(text)[0]?.health;
     expect(health("Thing 12 (Imp)\nID # = 30000\nHit points = 90\n")).toBe(90);
