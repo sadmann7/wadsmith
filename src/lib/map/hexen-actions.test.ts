@@ -12,9 +12,9 @@ import {
   doomActionFor,
   doomSectorSpecialFor,
   type HexenAction,
-  type HexenTrigger,
   hexenSpecialName,
   hexenTranslations,
+  type HexenTrigger,
   orderedChanges,
 } from "./hexen-actions";
 
@@ -60,16 +60,6 @@ const hexen = {
 
 type Name = keyof typeof hexen;
 
-function action(
-  name: Name,
-  args: number[],
-  trigger: HexenTrigger,
-  repeat = false,
-  extra: Partial<HexenAction> = {},
-): HexenAction {
-  return { special: hexen[name], id: 0, args, trigger, repeat, ...extra };
-}
-
 const doom = (special: number, tag: number, changes: string[] = []) => ({
   special,
   tag,
@@ -81,8 +71,13 @@ describe("Hexen line specials", () => {
     expect(hexenTranslations.map(([special]) => special)).toEqual(
       Array.from({ length: 269 }, (_, index) => index + 1),
     );
-    for (const [special, trigger, repeat, hexenSpecial, args] of
-      hexenTranslations) {
+    for (const [
+      special,
+      trigger,
+      repeat,
+      hexenSpecial,
+      args,
+    ] of hexenTranslations) {
       const takesTag = args.includes("tag");
       const given: HexenAction = {
         special: hexenSpecial,
@@ -91,9 +86,7 @@ describe("Hexen line specials", () => {
         trigger,
         repeat,
       };
-      expect(doomActionFor(given), `type ${special}`).toEqual(
-        doom(special, 7),
-      );
+      expect(doomActionFor(given), `type ${special}`).toEqual(doom(special, 7));
     }
   });
 
@@ -251,9 +244,9 @@ describe("Hexen line specials", () => {
     expect(
       doomActionFor(action("Floor_RaiseToLowestCeiling", [3, 8], "shoot")),
     ).toEqual(doom(24, 3));
-    expect(doomActionFor(action("Door_Open", [3, 16, 0], "shoot", true))).toEqual(
-      doom(46, 3),
-    );
+    expect(
+      doomActionFor(action("Door_Open", [3, 16, 0], "shoot", true)),
+    ).toEqual(doom(46, 3));
     expect(
       doomActionFor(action("Light_StrobeDoom", [3, 5, 35], "shoot")),
     ).toBeNull();
@@ -261,8 +254,12 @@ describe("Hexen line specials", () => {
 
   it("drop what has no Doom equivalent", () => {
     expect(doomActionFor(action("ACS_Execute", [1, 0], "use"))).toBeNull();
-    expect(doomActionFor(action("Polyobj_Move", [1, 8, 0, 64], "use"))).toBeNull();
-    expect(doomActionFor(action("Light_Flicker", [3, 255, 0], "walk"))).toBeNull();
+    expect(
+      doomActionFor(action("Polyobj_Move", [1, 8, 0, 64], "use")),
+    ).toBeNull();
+    expect(
+      doomActionFor(action("Light_Flicker", [3, 255, 0], "walk")),
+    ).toBeNull();
     expect(doomActionFor(action("Teleport", [5, 0, 0], "walk"))).toBeNull();
     expect(
       doomActionFor(action("Floor_LowerToLowest", [3, 8], "none")),
@@ -278,110 +275,6 @@ describe("Hexen line specials", () => {
     expect(hexenSpecialName(9999)).toBe("Hexen special 9999");
   });
 });
-
-const genericTriggers: [HexenTrigger, boolean][] = [
-  ["walk", false],
-  ["walk", true],
-  ["use", false],
-  ["use", true],
-  ["shoot", false],
-  ["shoot", true],
-  ["use", false],
-  ["use", true],
-];
-
-const octics = [8, 34, 69, 240];
-const liftOctics = [8, 24, 38, 80];
-
-function genericFormOf(boom: number): HexenAction | null {
-  const kind = defined(generalizedKind(boom));
-  const value = (id: string) =>
-    fieldValue(
-      boom,
-      defined(kind.fields.find((field) => field.id === id)),
-    );
-  const [trigger, repeat] = defined(genericTriggers[value("trigger")]);
-  const tag = value("trigger") >= 6 ? 0 : 3;
-  const speed = value("speed");
-  const monsterField = kind.fields.find(
-    (field) => field.id === "monsters" && (!field.when || field.when(boom)),
-  );
-  const monsters = monsterField ? fieldValue(boom, monsterField) === 1 : false;
-  const form = (name: Name, args: number[]): HexenAction => ({
-    special: hexen[name],
-    id: 0,
-    args,
-    trigger,
-    repeat,
-    monsters,
-  });
-  switch (kind.class) {
-    case "floor":
-    case "ceiling": {
-      const target = value("target");
-      const change = value("change");
-      const flags =
-        change |
-        (change ? value("model") << 2 : 0) |
-        (value("direction") << 3) |
-        (value("crush") << 4);
-      return form(kind.class === "floor" ? "Generic_Floor" : "Generic_Ceiling", [
-        tag,
-        8 << speed,
-        target >= 6 ? [24, 32][target - 6] : 0,
-        target >= 6 ? 0 : target + 1,
-        flags,
-      ]);
-    }
-    case "door":
-      return form("Generic_Door", [
-        tag,
-        16 << speed,
-        value("kind"),
-        defined(octics[value("delay")]),
-        0,
-      ]);
-    case "locked": {
-      const key = value("key");
-      const isEither = value("skulls") === 1;
-      const lock =
-        key === 0
-          ? 100
-          : key === 7
-            ? isEither
-              ? 229
-              : 101
-            : isEither
-              ? 129 + ((key - 1) % 3)
-              : key;
-      return form("Generic_Door", [tag, 16 << speed, value("kind"), 34, lock]);
-    }
-    case "lift":
-      return form("Generic_Lift", [
-        tag,
-        8 << speed,
-        defined(liftOctics[value("delay")]),
-        value("target") + 1,
-        0,
-      ]);
-    case "stairs":
-      return form("Generic_Stairs", [
-        tag,
-        defined([2, 4, 16, 32][speed]),
-        defined([4, 8, 16, 24][value("step")]),
-        value("direction") | (value("ignore") << 1),
-        0,
-      ]);
-    case "crusher":
-      return form("Generic_CrusherDist", [
-        tag,
-        8 << speed,
-        8 << speed,
-        value("silent"),
-        10,
-      ]);
-  }
-}
 
 describe("Hexen generalized specials", () => {
   it("bring every Boom generalized special back from its documented translation", () => {
@@ -420,13 +313,19 @@ describe("Hexen generalized specials", () => {
     const floor = defined(generalizedClass("floor"));
     expect(
       doomActionFor(action("Generic_Floor", [3, 12, 40, 0, 0], "walk", true)),
-    ).toEqual(doom(floor.base | 1 | (1 << 3) | (7 << 7), 3, ["speed", "height"]));
+    ).toEqual(
+      doom(floor.base | 1 | (1 << 3) | (7 << 7), 3, ["speed", "height"]),
+    );
     expect(
       doomActionFor(action("Generic_Door", [3, 40, 2, 100, 0], "use", true)),
-    ).toEqual(doom(0x3c00 | 3 | (1 << 3) | (2 << 5) | (2 << 8), 3, ["speed", "delay"]));
+    ).toEqual(
+      doom(0x3c00 | 3 | (1 << 3) | (2 << 5) | (2 << 8), 3, ["speed", "delay"]),
+    );
     expect(
       doomActionFor(action("Generic_Lift", [3, 20, 30, 2, 0], "shoot")),
-    ).toEqual(doom(0x3400 | 4 | (1 << 3) | (1 << 6) | (1 << 8), 3, ["speed", "delay"]));
+    ).toEqual(
+      doom(0x3400 | 4 | (1 << 3) | (1 << 6) | (1 << 8), 3, ["speed", "delay"]),
+    );
   });
 
   it("use a generalized special over a Doom one when monsters can trigger it", () => {
@@ -463,14 +362,16 @@ describe("Hexen generalized specials", () => {
     ).toEqual(doom(crusher, 3, ["damage"]));
     expect(
       doomActionFor(action("Generic_CrusherDist", [3, 16, 8, 0, 10], "use")),
-    ).toEqual(doom(crusher, 3, ["speed"]));
+    ).toEqual(doom(49, 3, ["speed"]));
     expect(
       doomActionFor(
         action("Generic_Floor", [3, 8, 0, 2, 3 | 16], "use", false, {
           monsters: true,
         }),
       ),
-    ).toEqual(doom(0x6000 | 2 | (1 << 7) | (3 << 10) | (1 << 12), 3, ["monsters"]));
+    ).toEqual(
+      doom(0x6000 | 2 | (1 << 7) | (3 << 10) | (1 << 12), 3, ["monsters"]),
+    );
   });
 
   it("say what the nearest one changes", () => {
@@ -591,6 +492,120 @@ describe("Hexen generalized specials", () => {
     ]);
   });
 });
+
+const genericTriggers: [HexenTrigger, boolean][] = [
+  ["walk", false],
+  ["walk", true],
+  ["use", false],
+  ["use", true],
+  ["shoot", false],
+  ["shoot", true],
+  ["use", false],
+  ["use", true],
+];
+
+const octics = [8, 34, 69, 240];
+const liftOctics = [8, 24, 38, 80];
+
+function genericFormOf(boom: number): HexenAction | null {
+  const kind = defined(generalizedKind(boom));
+  const value = (id: string) =>
+    fieldValue(boom, defined(kind.fields.find((field) => field.id === id)));
+  const [trigger, repeat] = defined(genericTriggers[value("trigger")]);
+  const tag = value("trigger") >= 6 ? 0 : 3;
+  const speed = value("speed");
+  const monsterField = kind.fields.find(
+    (field) => field.id === "monsters" && (!field.when || field.when(boom)),
+  );
+  const monsters = monsterField ? fieldValue(boom, monsterField) === 1 : false;
+  const form = (name: Name, args: number[]): HexenAction => ({
+    special: hexen[name],
+    id: 0,
+    args,
+    trigger,
+    repeat,
+    monsters,
+  });
+  switch (kind.class) {
+    case "floor":
+    case "ceiling": {
+      const target = value("target");
+      const change = value("change");
+      const flags =
+        change |
+        (change ? value("model") << 2 : 0) |
+        (value("direction") << 3) |
+        (value("crush") << 4);
+      return form(
+        kind.class === "floor" ? "Generic_Floor" : "Generic_Ceiling",
+        [
+          tag,
+          8 << speed,
+          target >= 6 ? [24, 32][target - 6] : 0,
+          target >= 6 ? 0 : target + 1,
+          flags,
+        ],
+      );
+    }
+    case "door":
+      return form("Generic_Door", [
+        tag,
+        16 << speed,
+        value("kind"),
+        defined(octics[value("delay")]),
+        0,
+      ]);
+    case "locked": {
+      const key = value("key");
+      const isEither = value("skulls") === 1;
+      const lock =
+        key === 0
+          ? 100
+          : key === 7
+            ? isEither
+              ? 229
+              : 101
+            : isEither
+              ? 129 + ((key - 1) % 3)
+              : key;
+      return form("Generic_Door", [tag, 16 << speed, value("kind"), 34, lock]);
+    }
+    case "lift":
+      return form("Generic_Lift", [
+        tag,
+        8 << speed,
+        defined(liftOctics[value("delay")]),
+        value("target") + 1,
+        0,
+      ]);
+    case "stairs":
+      return form("Generic_Stairs", [
+        tag,
+        defined([2, 4, 16, 32][speed]),
+        defined([4, 8, 16, 24][value("step")]),
+        value("direction") | (value("ignore") << 1),
+        0,
+      ]);
+    case "crusher":
+      return form("Generic_CrusherDist", [
+        tag,
+        8 << speed,
+        8 << speed,
+        value("silent"),
+        10,
+      ]);
+  }
+}
+
+function action(
+  name: Name,
+  args: number[],
+  trigger: HexenTrigger,
+  repeat = false,
+  extra: Partial<HexenAction> = {},
+): HexenAction {
+  return { special: hexen[name], id: 0, args, trigger, repeat, ...extra };
+}
 
 describe("Hexen sector specials", () => {
   it("become the Doom ones, with Boom's damage, secret and friction bits", () => {

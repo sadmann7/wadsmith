@@ -85,10 +85,6 @@ const specialNumbers = new Map(
   ]),
 );
 
-function special(name: string) {
-  return defined(specialNumbers.get(name));
-}
-
 const doorSpeed = { slow: 16, fast: 64 };
 const doorWait = 150;
 const doorCloseWait = 240;
@@ -106,29 +102,6 @@ const blinkTics = { bright: 5, dark: 35 };
 const anyRed = 129;
 const anyBlue = 130;
 const anyYellow = 131;
-
-const boomOctics = new Map([
-  [8, 35],
-  [24, 105],
-  [34, 150],
-  [38, 165],
-  [69, 300],
-  [80, 350],
-  [240, 1050],
-]);
-
-function ticsOfOctics(octics: number) {
-  return boomOctics.get(octics) ?? Math.round((octics * 35) / 8);
-}
-
-function move(
-  kind: string,
-  target: number,
-  values: Record<string, number> = {},
-  light = 0,
-): Move {
-  return { kind, target, light, values };
-}
 
 const floorTargets = [
   "highest-floor",
@@ -157,94 +130,12 @@ interface PlaneMove {
   stops?: number;
 }
 
-function plane(
-  surface: "floor" | "ceiling",
-  target: string,
-  isUp: boolean,
-  tag: number,
-  { speed, height = 0, offset = 0, change = 0, model = 0, ...crush }: PlaneMove,
-) {
-  return move(`${surface}:${target}:${isUp ? "up" : "down"}`, tag, {
-    speed,
-    height: target === "by" ? height : 0,
-    offset,
-    change,
-    model: change ? model : 0,
-    damage: crush.damage ?? 0,
-    stops: crush.stops ?? 0,
-  });
-}
-
-function floorStops(mode: number) {
-  return mode === 1 || mode === 3 ? 1 : 0;
-}
-
-function ceilingStops(mode: number) {
-  return mode === 2 ? 1 : 0;
-}
-
-function genericPlane(surface: "floor" | "ceiling", targets: string[]): Read {
-  return ([tag, speed, height, target, flags]) => {
-    const change = flags & 3;
-    if (target === 0 && height === 0 && change && surface === "floor") {
-      return move("floor:transfer", tag, { change, model: (flags >> 2) & 1 });
-    }
-    const named = target === 0 ? "by" : targets[target - 1];
-    if (!named) return null;
-    return plane(surface, named, Boolean(flags & 8), tag, {
-      speed,
-      height,
-      change,
-      model: (flags >> 2) & 1,
-      damage: flags & 16 ? crushDamage : 0,
-    });
-  };
-}
-
 interface KeyLock {
   colour: string;
   kind: number;
 }
 
-const keyLocks = new Map<number, KeyLock>([
-  [0, { colour: "none", kind: 0 }],
-  [1, { colour: "red", kind: 1 }],
-  [2, { colour: "blue", kind: 1 }],
-  [3, { colour: "yellow", kind: 1 }],
-  [4, { colour: "red", kind: 2 }],
-  [5, { colour: "blue", kind: 2 }],
-  [6, { colour: "yellow", kind: 2 }],
-  [100, { colour: "any", kind: 0 }],
-  [101, { colour: "all", kind: 1 }],
-  [anyRed, { colour: "red", kind: 0 }],
-  [anyBlue, { colour: "blue", kind: 0 }],
-  [anyYellow, { colour: "yellow", kind: 0 }],
-  [132, { colour: "red", kind: 0 }],
-  [133, { colour: "blue", kind: 0 }],
-  [134, { colour: "yellow", kind: 0 }],
-  [229, { colour: "all", kind: 0 }],
-]);
-
 const doorKinds = ["raise", "open", "close-wait-open", "close"];
-
-function door(
-  kind: string,
-  tag: number,
-  speed: number,
-  delay: number,
-  lock: number,
-  light: number,
-) {
-  const key = keyLocks.get(lock);
-  if (!key) return null;
-  const waits = kind === "raise" || kind === "close-wait-open";
-  return move(
-    `door:${kind}:${key.colour}`,
-    tag,
-    { speed, ...(waits ? { delay } : {}), key: key.kind },
-    light,
-  );
-}
 
 const liftTargets = [
   "lowest-floor",
@@ -253,22 +144,6 @@ const liftTargets = [
   "perpetual",
 ];
 
-function lift(
-  target: string,
-  tag: number,
-  speed: number,
-  delay: number,
-  lip: number,
-  sound = 0,
-) {
-  return move(`lift:${target}`, tag, {
-    speed,
-    delay,
-    lip,
-    sound: sound ? 1 : 0,
-  });
-}
-
 interface StairMove {
   speed: number;
   step: number;
@@ -276,17 +151,6 @@ interface StairMove {
   reset: number;
   ignoresTextures?: boolean;
   crushes?: boolean;
-}
-
-function stairs(isUp: boolean, tag: number, stair: StairMove) {
-  return move(`stairs:${isUp ? "up" : "down"}`, tag, {
-    speed: stair.speed,
-    step: stair.step,
-    stepDelay: stair.stepDelay ?? 0,
-    reset: stair.reset,
-    ignoresTextures: stair.ignoresTextures ? 1 : 0,
-    crushes: stair.crushes ? 1 : 0,
-  });
 }
 
 interface CrusherMove {
@@ -299,64 +163,9 @@ interface CrusherMove {
   slows: boolean;
 }
 
-function crusher(tag: number, crush: CrusherMove) {
-  return move("crusher", tag, {
-    speed: crush.speed,
-    returnSpeed: crush.returnSpeed,
-    offset: crush.offset,
-    sound: crush.isSilent ? 1 : 0,
-    damage: crush.damage,
-    stops: crush.stops ? 1 : 0,
-    slows: crush.slows ? 1 : 0,
-  });
-}
-
-function modeCrusher(
-  tag: number,
-  speed: number,
-  returnSpeed: number,
-  offset: number,
-  isSilent: boolean,
-  damage: number,
-  mode: number,
-) {
-  return crusher(tag, {
-    speed,
-    returnSpeed,
-    offset,
-    isSilent,
-    damage,
-    stops: mode === 2,
-    slows: mode === 3 || (mode === 0 && speed === 8),
-  });
-}
-
-function genericCrusher(offset: number, isHexen: boolean): Read {
-  return ([tag, speed, returnSpeed, silent, damage]) =>
-    crusher(tag, {
-      speed,
-      returnSpeed,
-      offset,
-      isSilent: Boolean(silent),
-      damage,
-      stops: isHexen,
-      slows: !isHexen && speed <= 16,
-    });
-}
-
-function scrollParts(flags: number) {
-  return flags === 0 || flags > 7 ? 7 : flags;
-}
-
-function scroller(surface: string, tag: number, bits: number, type = "") {
-  if (!(bits & 4) || bits > 7 || (bits & 3) === 3) return null;
-  return move(`scroll:${surface}:${bits & 3}${type}`, tag);
-}
-
 const readers = new Map<number, Read>(
   Object.entries({
-    Door_Close: ([tag, speed, light]) =>
-      door("close", tag, speed, 0, 0, light),
+    Door_Close: ([tag, speed, light]) => door("close", tag, speed, 0, 0, light),
     Door_Open: ([tag, speed, light]) => door("open", tag, speed, 0, 0, light),
     Door_Raise: ([tag, speed, delay, light]) =>
       door("raise", tag, speed, delay, 0, light),
@@ -508,8 +317,7 @@ const readers = new Map<number, Read>(
     Elevator_MoveToFloor: ([tag, speed]) =>
       move("elevator:to-line", tag, { speed }),
     Floor_Donut: ([tag]) => move("donut", tag),
-    Light_ChangeToValue: ([tag, level]) =>
-      move("light:level", tag, { level }),
+    Light_ChangeToValue: ([tag, level]) => move("light:level", tag, { level }),
     Light_MinNeighbor: ([tag]) => move("light:darkest", tag),
     Light_MaxNeighbor: ([tag]) => move("light:brightest", tag),
     Light_StrobeDoom: ([tag, bright, dark]) =>
@@ -571,7 +379,182 @@ const readers = new Map<number, Read>(
   ]),
 );
 
-const thisLineKinds = new Set(["translucent"]);
+const keyLocks = new Map<number, KeyLock>([
+  [0, { colour: "none", kind: 0 }],
+  [1, { colour: "red", kind: 1 }],
+  [2, { colour: "blue", kind: 1 }],
+  [3, { colour: "yellow", kind: 1 }],
+  [4, { colour: "red", kind: 2 }],
+  [5, { colour: "blue", kind: 2 }],
+  [6, { colour: "yellow", kind: 2 }],
+  [100, { colour: "any", kind: 0 }],
+  [101, { colour: "all", kind: 1 }],
+  [anyRed, { colour: "red", kind: 0 }],
+  [anyBlue, { colour: "blue", kind: 0 }],
+  [anyYellow, { colour: "yellow", kind: 0 }],
+  [132, { colour: "red", kind: 0 }],
+  [133, { colour: "blue", kind: 0 }],
+  [134, { colour: "yellow", kind: 0 }],
+  [229, { colour: "all", kind: 0 }],
+]);
+
+function door(
+  kind: string,
+  tag: number,
+  speed: number,
+  delay: number,
+  lock: number,
+  light: number,
+) {
+  const key = keyLocks.get(lock);
+  if (!key) return null;
+  const waits = kind === "raise" || kind === "close-wait-open";
+  return move(
+    `door:${kind}:${key.colour}`,
+    tag,
+    { speed, ...(waits ? { delay } : {}), key: key.kind },
+    light,
+  );
+}
+
+const boomOctics = new Map([
+  [8, 35],
+  [24, 105],
+  [34, 150],
+  [38, 165],
+  [69, 300],
+  [80, 350],
+  [240, 1050],
+]);
+
+function ticsOfOctics(octics: number) {
+  return boomOctics.get(octics) ?? Math.round((octics * 35) / 8);
+}
+
+function floorStops(mode: number) {
+  return mode === 1 || mode === 3 ? 1 : 0;
+}
+
+function genericPlane(surface: "floor" | "ceiling", targets: string[]): Read {
+  return ([tag, speed, height, target, flags]) => {
+    const change = flags & 3;
+    if (target === 0 && height === 0 && change && surface === "floor") {
+      return move("floor:transfer", tag, { change, model: (flags >> 2) & 1 });
+    }
+    const named = target === 0 ? "by" : targets[target - 1];
+    if (!named) return null;
+    return plane(surface, named, Boolean(flags & 8), tag, {
+      speed,
+      height,
+      change,
+      model: (flags >> 2) & 1,
+      damage: flags & 16 ? crushDamage : 0,
+    });
+  };
+}
+
+function plane(
+  surface: "floor" | "ceiling",
+  target: string,
+  isUp: boolean,
+  tag: number,
+  { speed, height = 0, offset = 0, change = 0, model = 0, ...crush }: PlaneMove,
+) {
+  return move(`${surface}:${target}:${isUp ? "up" : "down"}`, tag, {
+    speed,
+    height: target === "by" ? height : 0,
+    offset,
+    change,
+    model: change ? model : 0,
+    damage: crush.damage ?? 0,
+    stops: crush.stops ?? 0,
+  });
+}
+
+function ceilingStops(mode: number) {
+  return mode === 2 ? 1 : 0;
+}
+
+function lift(
+  target: string,
+  tag: number,
+  speed: number,
+  delay: number,
+  lip: number,
+  sound = 0,
+) {
+  return move(`lift:${target}`, tag, {
+    speed,
+    delay,
+    lip,
+    sound: sound ? 1 : 0,
+  });
+}
+
+function stairs(isUp: boolean, tag: number, stair: StairMove) {
+  return move(`stairs:${isUp ? "up" : "down"}`, tag, {
+    speed: stair.speed,
+    step: stair.step,
+    stepDelay: stair.stepDelay ?? 0,
+    reset: stair.reset,
+    ignoresTextures: stair.ignoresTextures ? 1 : 0,
+    crushes: stair.crushes ? 1 : 0,
+  });
+}
+
+function modeCrusher(
+  tag: number,
+  speed: number,
+  returnSpeed: number,
+  offset: number,
+  isSilent: boolean,
+  damage: number,
+  mode: number,
+) {
+  return crusher(tag, {
+    speed,
+    returnSpeed,
+    offset,
+    isSilent,
+    damage,
+    stops: mode === 2,
+    slows: mode === 3 || (mode === 0 && speed === 8),
+  });
+}
+
+function crusher(tag: number, crush: CrusherMove) {
+  return move("crusher", tag, {
+    speed: crush.speed,
+    returnSpeed: crush.returnSpeed,
+    offset: crush.offset,
+    sound: crush.isSilent ? 1 : 0,
+    damage: crush.damage,
+    stops: crush.stops ? 1 : 0,
+    slows: crush.slows ? 1 : 0,
+  });
+}
+
+function genericCrusher(offset: number, isHexen: boolean): Read {
+  return ([tag, speed, returnSpeed, silent, damage]) =>
+    crusher(tag, {
+      speed,
+      returnSpeed,
+      offset,
+      isSilent: Boolean(silent),
+      damage,
+      stops: isHexen,
+      slows: !isHexen && speed <= 16,
+    });
+}
+
+function scrollParts(flags: number) {
+  return flags === 0 || flags > 7 ? 7 : flags;
+}
+
+function scroller(surface: string, tag: number, bits: number, type = "") {
+  if (!(bits & 4) || bits > 7 || (bits & 3) === 3) return null;
+  return move(`scroll:${surface}:${bits & 3}${type}`, tag);
+}
 
 const trig = {
   W1: ["walk", false],
@@ -589,75 +572,86 @@ const trig = {
 
 type TriggerCode = keyof typeof trig;
 
-function rows(
-  name: string,
-  args: Arg[],
-  doomTypes: [TriggerCode, number][],
-): Translation[] {
-  return doomTypes.map(([code, doom]) => {
-    const [trigger, repeat] = trig[code];
-    return [doom, trigger, repeat, special(name), args];
-  });
-}
-
-function manualArgs(args: Arg[]): Arg[] {
-  return args.map((arg, index) =>
-    index === 0 ? 0 : index === args.length - 1 ? "tag" : arg,
-  );
-}
-
 export const hexenTranslations: Translation[] = [
-  ...rows("Door_Raise", ["tag", doorSpeed.slow, doorWait, 0], [
-    ["SR", 63],
-    ["S1", 29],
-    ["WR", 90],
-    ["W1", 4],
-  ]),
+  ...rows(
+    "Door_Raise",
+    ["tag", doorSpeed.slow, doorWait, 0],
+    [
+      ["SR", 63],
+      ["S1", 29],
+      ["WR", 90],
+      ["W1", 4],
+    ],
+  ),
   ...rows("Door_Raise", manualArgs([0, doorSpeed.slow, doorWait, 0]), [
     ["PR", 1],
   ]),
-  ...rows("Door_Raise", ["tag", doorSpeed.fast, doorWait, 0], [
-    ["SR", 114],
-    ["S1", 111],
-    ["WR", 105],
-    ["W1", 108],
-  ]),
+  ...rows(
+    "Door_Raise",
+    ["tag", doorSpeed.fast, doorWait, 0],
+    [
+      ["SR", 114],
+      ["S1", 111],
+      ["WR", 105],
+      ["W1", 108],
+    ],
+  ),
   ...rows("Door_Raise", manualArgs([0, doorSpeed.fast, doorWait, 0]), [
     ["PR", 117],
   ]),
-  ...rows("Door_Open", ["tag", doorSpeed.slow, 0], [
-    ["SR", 61],
-    ["S1", 103],
-    ["WR", 86],
-    ["W1", 2],
-    ["GR", 46],
-  ]),
+  ...rows(
+    "Door_Open",
+    ["tag", doorSpeed.slow, 0],
+    [
+      ["SR", 61],
+      ["S1", 103],
+      ["WR", 86],
+      ["W1", 2],
+      ["GR", 46],
+    ],
+  ),
   ...rows("Door_Open", manualArgs([0, doorSpeed.slow, 0]), [["P1", 31]]),
-  ...rows("Door_Open", ["tag", doorSpeed.fast, 0], [
-    ["SR", 115],
-    ["S1", 112],
-    ["WR", 106],
-    ["W1", 109],
-  ]),
+  ...rows(
+    "Door_Open",
+    ["tag", doorSpeed.fast, 0],
+    [
+      ["SR", 115],
+      ["S1", 112],
+      ["WR", 106],
+      ["W1", 109],
+    ],
+  ),
   ...rows("Door_Open", manualArgs([0, doorSpeed.fast, 0]), [["P1", 118]]),
-  ...rows("Door_Close", ["tag", doorSpeed.slow, 0], [
-    ["SR", 42],
-    ["S1", 50],
-    ["WR", 75],
-    ["W1", 3],
-  ]),
-  ...rows("Door_Close", ["tag", doorSpeed.fast, 0], [
-    ["SR", 116],
-    ["S1", 113],
-    ["WR", 107],
-    ["W1", 110],
-  ]),
-  ...rows("Door_CloseWaitOpen", ["tag", doorSpeed.slow, doorCloseWait, 0], [
-    ["SR", 196],
-    ["S1", 175],
-    ["WR", 76],
-    ["W1", 16],
-  ]),
+  ...rows(
+    "Door_Close",
+    ["tag", doorSpeed.slow, 0],
+    [
+      ["SR", 42],
+      ["S1", 50],
+      ["WR", 75],
+      ["W1", 3],
+    ],
+  ),
+  ...rows(
+    "Door_Close",
+    ["tag", doorSpeed.fast, 0],
+    [
+      ["SR", 116],
+      ["S1", 113],
+      ["WR", 107],
+      ["W1", 110],
+    ],
+  ),
+  ...rows(
+    "Door_CloseWaitOpen",
+    ["tag", doorSpeed.slow, doorCloseWait, 0],
+    [
+      ["SR", 196],
+      ["S1", 175],
+      ["WR", 76],
+      ["W1", 16],
+    ],
+  ),
   ...[
     [anyBlue, 26, 32, 99, 133],
     [anyRed, 28, 33, 134, 135],
@@ -671,179 +665,295 @@ export const hexenTranslations: Translation[] = [
     ...rows("Door_LockedRaise", manualArgs([0, doorSpeed.slow, 0, lock, 0]), [
       ["P1", open],
     ]),
-    ...rows("Door_LockedRaise", ["tag", doorSpeed.fast, 0, lock, 0], [
-      ["SR", switchRepeat],
-      ["S1", switchOnce],
-    ]),
+    ...rows(
+      "Door_LockedRaise",
+      ["tag", doorSpeed.fast, 0, lock, 0],
+      [
+        ["SR", switchRepeat],
+        ["S1", switchOnce],
+      ],
+    ),
   ]),
-  ...rows("Floor_LowerToLowest", ["tag", floorSpeed.slow], [
-    ["SR", 60],
-    ["S1", 23],
-    ["WR", 82],
-    ["W1", 38],
-  ]),
-  ...rows("Generic_Floor", ["tag", floorSpeed.slow, 0, 2, 3 | 4], [
-    ["SR", 177],
-    ["S1", 159],
-    ["WR", 84],
-    ["W1", 37],
-  ]),
-  ...rows("Floor_RaiseToNearest", ["tag", floorSpeed.slow], [
-    ["SR", 69],
-    ["S1", 18],
-    ["WR", 128],
-    ["W1", 119],
-  ]),
-  ...rows("Floor_RaiseToNearest", ["tag", floorSpeed.fast], [
-    ["SR", 132],
-    ["S1", 131],
-    ["WR", 129],
-    ["W1", 130],
-  ]),
-  ...rows("Floor_LowerToNearest", ["tag", floorSpeed.slow], [
-    ["SR", 222],
-    ["S1", 221],
-    ["WR", 220],
-    ["W1", 219],
-  ]),
-  ...rows("Floor_RaiseToLowestCeiling", ["tag", floorSpeed.slow], [
-    ["SR", 64],
-    ["S1", 101],
-    ["WR", 91],
-    ["W1", 5],
-    ["G1", 24],
-  ]),
-  ...rows("Floor_RaiseAndCrushDoom", ["tag", floorSpeed.slow, crushDamage, 0], [
-    ["SR", 65],
-    ["S1", 55],
-    ["WR", 94],
-    ["W1", 56],
-  ]),
-  ...rows("Floor_LowerToHighest", ["tag", floorSpeed.slow, 128, null], [
-    ["SR", 45],
-    ["S1", 102],
-    ["WR", 83],
-    ["W1", 19],
-  ]),
-  ...rows("Floor_LowerToHighest", ["tag", floorSpeed.fast, 128 + 8, null], [
-    ["SR", 70],
-    ["S1", 71],
-    ["WR", 98],
-    ["W1", 36],
-  ]),
-  ...rows("Floor_RaiseByValue", ["tag", floorSpeed.slow, 24], [
-    ["SR", 180],
-    ["S1", 161],
-    ["WR", 92],
-    ["W1", 58],
-  ]),
-  ...rows("Floor_RaiseByValueTxTy", ["tag", floorSpeed.slow, 24], [
-    ["SR", 179],
-    ["S1", 160],
-    ["WR", 93],
-    ["W1", 59],
-  ]),
-  ...rows("Floor_RaiseByTexture", ["tag", floorSpeed.slow], [
-    ["SR", 176],
-    ["S1", 158],
-    ["WR", 96],
-    ["W1", 30],
-  ]),
-  ...rows("Floor_RaiseByValue", ["tag", floorSpeed.slow, 512], [
-    ["SR", 178],
-    ["S1", 140],
-    ["WR", 147],
-    ["W1", 142],
-  ]),
-  ...rows("Floor_TransferTrigger", ["tag"], [
-    ["SR", 190],
-    ["S1", 189],
-    ["WR", 154],
-    ["W1", 153],
-  ]),
-  ...rows("Floor_TransferNumeric", ["tag"], [
-    ["SR", 78],
-    ["S1", 241],
-    ["WR", 240],
-    ["W1", 239],
-  ]),
-  ...rows("Ceiling_LowerToFloor", ["tag", ceilingSpeed.fast], [
-    ["SR", 43],
-    ["S1", 41],
-    ["WR", 152],
-    ["W1", 145],
-  ]),
-  ...rows("Ceiling_RaiseToHighest", ["tag", ceilingSpeed.slow, 0], [
-    ["SR", 186],
-    ["S1", 166],
-    ["WR", 151],
-    ["W1", 40],
-  ]),
-  ...rows("Ceiling_LowerAndCrushDist", ["tag", ceilingSpeed.slow, 0, 8, 0], [
-    ["SR", 187],
-    ["S1", 167],
-    ["WR", 72],
-    ["W1", 44],
-  ]),
-  ...rows("Ceiling_LowerToLowest", ["tag", ceilingSpeed.slow], [
-    ["SR", 205],
-    ["S1", 203],
-    ["WR", 201],
-    ["W1", 199],
-  ]),
-  ...rows("Ceiling_LowerToHighestFloor", ["tag", ceilingSpeed.slow], [
-    ["SR", 206],
-    ["S1", 204],
-    ["WR", 202],
-    ["W1", 200],
-  ]),
-  ...rows("Plat_UpByValueStayTx", ["tag", raiseAndChangeSpeed, 24 / 8], [
-    ["SR", 66],
-    ["S1", 15],
-    ["WR", 148],
-    ["W1", 143],
-  ]),
-  ...rows("Plat_UpByValueStayTx", ["tag", raiseAndChangeSpeed, 32 / 8], [
-    ["SR", 67],
-    ["S1", 14],
-    ["WR", 149],
-    ["W1", 144],
-  ]),
-  ...rows("Plat_RaiseAndStayTx0", ["tag", raiseAndChangeSpeed, 0], [
-    ["SR", 68],
-    ["S1", 20],
-    ["WR", 95],
-    ["W1", 22],
-    ["G1", 47],
-  ]),
-  ...rows("Plat_PerpetualRaiseLip", ["tag", perpetualSpeed, liftWait, 0], [
-    ["SR", 181],
-    ["S1", 162],
-    ["WR", 87],
-    ["W1", 53],
-  ]),
-  ...rows("Plat_Stop", ["tag"], [
-    ["SR", 182],
-    ["S1", 163],
-    ["WR", 89],
-    ["W1", 54],
-  ]),
-  ...rows("Plat_DownWaitUpStayLip", ["tag", liftSpeed.slow, liftWait, 0, 0], [
-    ["SR", 62],
-    ["S1", 21],
-    ["WR", 88],
-    ["W1", 10],
-  ]),
-  ...rows("Plat_DownWaitUpStayLip", ["tag", liftSpeed.fast, liftWait, 0, 0], [
-    ["SR", 123],
-    ["S1", 122],
-    ["WR", 120],
-    ["W1", 121],
-  ]),
-  ...rows("Plat_ToggleCeiling", ["tag"], [
-    ["SR", 211],
-    ["WR", 212],
-  ]),
+  ...rows(
+    "Floor_LowerToLowest",
+    ["tag", floorSpeed.slow],
+    [
+      ["SR", 60],
+      ["S1", 23],
+      ["WR", 82],
+      ["W1", 38],
+    ],
+  ),
+  ...rows(
+    "Generic_Floor",
+    ["tag", floorSpeed.slow, 0, 2, 3 | 4],
+    [
+      ["SR", 177],
+      ["S1", 159],
+      ["WR", 84],
+      ["W1", 37],
+    ],
+  ),
+  ...rows(
+    "Floor_RaiseToNearest",
+    ["tag", floorSpeed.slow],
+    [
+      ["SR", 69],
+      ["S1", 18],
+      ["WR", 128],
+      ["W1", 119],
+    ],
+  ),
+  ...rows(
+    "Floor_RaiseToNearest",
+    ["tag", floorSpeed.fast],
+    [
+      ["SR", 132],
+      ["S1", 131],
+      ["WR", 129],
+      ["W1", 130],
+    ],
+  ),
+  ...rows(
+    "Floor_LowerToNearest",
+    ["tag", floorSpeed.slow],
+    [
+      ["SR", 222],
+      ["S1", 221],
+      ["WR", 220],
+      ["W1", 219],
+    ],
+  ),
+  ...rows(
+    "Floor_RaiseToLowestCeiling",
+    ["tag", floorSpeed.slow],
+    [
+      ["SR", 64],
+      ["S1", 101],
+      ["WR", 91],
+      ["W1", 5],
+      ["G1", 24],
+    ],
+  ),
+  ...rows(
+    "Floor_RaiseAndCrushDoom",
+    ["tag", floorSpeed.slow, crushDamage, 0],
+    [
+      ["SR", 65],
+      ["S1", 55],
+      ["WR", 94],
+      ["W1", 56],
+    ],
+  ),
+  ...rows(
+    "Floor_LowerToHighest",
+    ["tag", floorSpeed.slow, 128, null],
+    [
+      ["SR", 45],
+      ["S1", 102],
+      ["WR", 83],
+      ["W1", 19],
+    ],
+  ),
+  ...rows(
+    "Floor_LowerToHighest",
+    ["tag", floorSpeed.fast, 128 + 8, null],
+    [
+      ["SR", 70],
+      ["S1", 71],
+      ["WR", 98],
+      ["W1", 36],
+    ],
+  ),
+  ...rows(
+    "Floor_RaiseByValue",
+    ["tag", floorSpeed.slow, 24],
+    [
+      ["SR", 180],
+      ["S1", 161],
+      ["WR", 92],
+      ["W1", 58],
+    ],
+  ),
+  ...rows(
+    "Floor_RaiseByValueTxTy",
+    ["tag", floorSpeed.slow, 24],
+    [
+      ["SR", 179],
+      ["S1", 160],
+      ["WR", 93],
+      ["W1", 59],
+    ],
+  ),
+  ...rows(
+    "Floor_RaiseByTexture",
+    ["tag", floorSpeed.slow],
+    [
+      ["SR", 176],
+      ["S1", 158],
+      ["WR", 96],
+      ["W1", 30],
+    ],
+  ),
+  ...rows(
+    "Floor_RaiseByValue",
+    ["tag", floorSpeed.slow, 512],
+    [
+      ["SR", 178],
+      ["S1", 140],
+      ["WR", 147],
+      ["W1", 142],
+    ],
+  ),
+  ...rows(
+    "Floor_TransferTrigger",
+    ["tag"],
+    [
+      ["SR", 190],
+      ["S1", 189],
+      ["WR", 154],
+      ["W1", 153],
+    ],
+  ),
+  ...rows(
+    "Floor_TransferNumeric",
+    ["tag"],
+    [
+      ["SR", 78],
+      ["S1", 241],
+      ["WR", 240],
+      ["W1", 239],
+    ],
+  ),
+  ...rows(
+    "Ceiling_LowerToFloor",
+    ["tag", ceilingSpeed.fast],
+    [
+      ["SR", 43],
+      ["S1", 41],
+      ["WR", 152],
+      ["W1", 145],
+    ],
+  ),
+  ...rows(
+    "Ceiling_RaiseToHighest",
+    ["tag", ceilingSpeed.slow, 0],
+    [
+      ["SR", 186],
+      ["S1", 166],
+      ["WR", 151],
+      ["W1", 40],
+    ],
+  ),
+  ...rows(
+    "Ceiling_LowerAndCrushDist",
+    ["tag", ceilingSpeed.slow, 0, 8, 0],
+    [
+      ["SR", 187],
+      ["S1", 167],
+      ["WR", 72],
+      ["W1", 44],
+    ],
+  ),
+  ...rows(
+    "Ceiling_LowerToLowest",
+    ["tag", ceilingSpeed.slow],
+    [
+      ["SR", 205],
+      ["S1", 203],
+      ["WR", 201],
+      ["W1", 199],
+    ],
+  ),
+  ...rows(
+    "Ceiling_LowerToHighestFloor",
+    ["tag", ceilingSpeed.slow],
+    [
+      ["SR", 206],
+      ["S1", 204],
+      ["WR", 202],
+      ["W1", 200],
+    ],
+  ),
+  ...rows(
+    "Plat_UpByValueStayTx",
+    ["tag", raiseAndChangeSpeed, 24 / 8],
+    [
+      ["SR", 66],
+      ["S1", 15],
+      ["WR", 148],
+      ["W1", 143],
+    ],
+  ),
+  ...rows(
+    "Plat_UpByValueStayTx",
+    ["tag", raiseAndChangeSpeed, 32 / 8],
+    [
+      ["SR", 67],
+      ["S1", 14],
+      ["WR", 149],
+      ["W1", 144],
+    ],
+  ),
+  ...rows(
+    "Plat_RaiseAndStayTx0",
+    ["tag", raiseAndChangeSpeed, 0],
+    [
+      ["SR", 68],
+      ["S1", 20],
+      ["WR", 95],
+      ["W1", 22],
+      ["G1", 47],
+    ],
+  ),
+  ...rows(
+    "Plat_PerpetualRaiseLip",
+    ["tag", perpetualSpeed, liftWait, 0],
+    [
+      ["SR", 181],
+      ["S1", 162],
+      ["WR", 87],
+      ["W1", 53],
+    ],
+  ),
+  ...rows(
+    "Plat_Stop",
+    ["tag"],
+    [
+      ["SR", 182],
+      ["S1", 163],
+      ["WR", 89],
+      ["W1", 54],
+    ],
+  ),
+  ...rows(
+    "Plat_DownWaitUpStayLip",
+    ["tag", liftSpeed.slow, liftWait, 0, 0],
+    [
+      ["SR", 62],
+      ["S1", 21],
+      ["WR", 88],
+      ["W1", 10],
+    ],
+  ),
+  ...rows(
+    "Plat_DownWaitUpStayLip",
+    ["tag", liftSpeed.fast, liftWait, 0, 0],
+    [
+      ["SR", 123],
+      ["S1", 122],
+      ["WR", 120],
+      ["W1", 121],
+    ],
+  ),
+  ...rows(
+    "Plat_ToggleCeiling",
+    ["tag"],
+    [
+      ["SR", 211],
+      ["WR", 212],
+    ],
+  ),
   ...rows(
     "Ceiling_CrushAndRaiseDist",
     ["tag", 8, ceilingSpeed.slow, crushDamage, 0],
@@ -874,120 +984,200 @@ export const hexenTranslations: Translation[] = [
       ["W1", 141],
     ],
   ),
-  ...rows("Ceiling_CrushStop", ["tag", 0], [
-    ["SR", 188],
-    ["S1", 168],
-    ["WR", 74],
-    ["W1", 57],
-  ]),
-  ...rows("Stairs_BuildUpDoom", ["tag", stairSpeed.slow, 8, 0, 0], [
-    ["SR", 258],
-    ["S1", 7],
-    ["WR", 256],
-    ["W1", 8],
-  ]),
-  ...rows("Stairs_BuildUpDoom", ["tag", stairSpeed.fast, 16, 0, 0], [
-    ["SR", 259],
-    ["WR", 257],
-  ]),
-  ...rows("Stairs_BuildUpDoomCrush", ["tag", stairSpeed.fast, 16, 0, 0], [
-    ["S1", 127],
-    ["W1", 100],
-  ]),
-  ...rows("Elevator_RaiseToNearest", ["tag", floorSpeed.fast], [
-    ["SR", 230],
-    ["S1", 229],
-    ["WR", 228],
-    ["W1", 227],
-  ]),
-  ...rows("Elevator_LowerToNearest", ["tag", floorSpeed.fast], [
-    ["SR", 234],
-    ["S1", 233],
-    ["WR", 232],
-    ["W1", 231],
-  ]),
-  ...rows("Elevator_MoveToFloor", ["tag", floorSpeed.fast], [
-    ["SR", 238],
-    ["S1", 237],
-    ["WR", 236],
-    ["W1", 235],
-  ]),
-  ...rows("Light_ChangeToValue", ["tag", 35], [
-    ["SR", 139],
-    ["S1", 170],
-    ["WR", 79],
-    ["W1", 35],
-  ]),
-  ...rows("Light_ChangeToValue", ["tag", 255], [
-    ["SR", 138],
-    ["S1", 171],
-    ["WR", 81],
-    ["W1", 13],
-  ]),
-  ...rows("Light_MaxNeighbor", ["tag"], [
-    ["SR", 192],
-    ["S1", 169],
-    ["WR", 80],
-    ["W1", 12],
-  ]),
-  ...rows("Light_MinNeighbor", ["tag"], [
-    ["SR", 194],
-    ["S1", 173],
-    ["WR", 157],
-    ["W1", 104],
-  ]),
-  ...rows("Light_StrobeDoom", ["tag", blinkTics.bright, blinkTics.dark], [
-    ["SR", 193],
-    ["S1", 172],
-    ["WR", 156],
-    ["W1", 17],
-  ]),
-  ...rows("Exit_Normal", [0], [
-    ["S1", 11],
-    ["W1", 52],
-    ["G1", 197],
-  ]),
-  ...rows("Exit_Secret", [0], [
-    ["S1", 51],
-    ["W1", 124],
-    ["G1", 198],
-  ]),
-  ...rows("Teleport", [0, "tag", 0], [
-    ["SR", 195],
-    ["S1", 174],
-    ["WR", 97],
-    ["W1", 39],
-    ["MR", 126],
-    ["M1", 125],
-  ]),
-  ...rows("Teleport_NoFog", [0, 1, "tag", 0], [
-    ["MR", 269],
-    ["M1", 268],
-  ]),
-  ...rows("Teleport_NoFog", [0, 2, "tag", 0], [
-    ["SR", 210],
-    ["S1", 209],
-    ["WR", 208],
-    ["W1", 207],
-  ]),
-  ...rows("Teleport_Line", [null, "tag", 0], [
-    ["WR", 244],
-    ["W1", 243],
-    ["MR", 267],
-    ["M1", 266],
-  ]),
-  ...rows("Teleport_Line", [null, "tag", 1], [
-    ["WR", 263],
-    ["W1", 262],
-    ["MR", 265],
-    ["M1", 264],
-  ]),
-  ...rows("Floor_Donut", ["tag", null, null], [
-    ["SR", 191],
-    ["S1", 9],
-    ["WR", 155],
-    ["W1", 146],
-  ]),
+  ...rows(
+    "Ceiling_CrushStop",
+    ["tag", 0],
+    [
+      ["SR", 188],
+      ["S1", 168],
+      ["WR", 74],
+      ["W1", 57],
+    ],
+  ),
+  ...rows(
+    "Stairs_BuildUpDoom",
+    ["tag", stairSpeed.slow, 8, 0, 0],
+    [
+      ["SR", 258],
+      ["S1", 7],
+      ["WR", 256],
+      ["W1", 8],
+    ],
+  ),
+  ...rows(
+    "Stairs_BuildUpDoom",
+    ["tag", stairSpeed.fast, 16, 0, 0],
+    [
+      ["SR", 259],
+      ["WR", 257],
+    ],
+  ),
+  ...rows(
+    "Stairs_BuildUpDoomCrush",
+    ["tag", stairSpeed.fast, 16, 0, 0],
+    [
+      ["S1", 127],
+      ["W1", 100],
+    ],
+  ),
+  ...rows(
+    "Elevator_RaiseToNearest",
+    ["tag", floorSpeed.fast],
+    [
+      ["SR", 230],
+      ["S1", 229],
+      ["WR", 228],
+      ["W1", 227],
+    ],
+  ),
+  ...rows(
+    "Elevator_LowerToNearest",
+    ["tag", floorSpeed.fast],
+    [
+      ["SR", 234],
+      ["S1", 233],
+      ["WR", 232],
+      ["W1", 231],
+    ],
+  ),
+  ...rows(
+    "Elevator_MoveToFloor",
+    ["tag", floorSpeed.fast],
+    [
+      ["SR", 238],
+      ["S1", 237],
+      ["WR", 236],
+      ["W1", 235],
+    ],
+  ),
+  ...rows(
+    "Light_ChangeToValue",
+    ["tag", 35],
+    [
+      ["SR", 139],
+      ["S1", 170],
+      ["WR", 79],
+      ["W1", 35],
+    ],
+  ),
+  ...rows(
+    "Light_ChangeToValue",
+    ["tag", 255],
+    [
+      ["SR", 138],
+      ["S1", 171],
+      ["WR", 81],
+      ["W1", 13],
+    ],
+  ),
+  ...rows(
+    "Light_MaxNeighbor",
+    ["tag"],
+    [
+      ["SR", 192],
+      ["S1", 169],
+      ["WR", 80],
+      ["W1", 12],
+    ],
+  ),
+  ...rows(
+    "Light_MinNeighbor",
+    ["tag"],
+    [
+      ["SR", 194],
+      ["S1", 173],
+      ["WR", 157],
+      ["W1", 104],
+    ],
+  ),
+  ...rows(
+    "Light_StrobeDoom",
+    ["tag", blinkTics.bright, blinkTics.dark],
+    [
+      ["SR", 193],
+      ["S1", 172],
+      ["WR", 156],
+      ["W1", 17],
+    ],
+  ),
+  ...rows(
+    "Exit_Normal",
+    [0],
+    [
+      ["S1", 11],
+      ["W1", 52],
+      ["G1", 197],
+    ],
+  ),
+  ...rows(
+    "Exit_Secret",
+    [0],
+    [
+      ["S1", 51],
+      ["W1", 124],
+      ["G1", 198],
+    ],
+  ),
+  ...rows(
+    "Teleport",
+    [0, "tag", 0],
+    [
+      ["SR", 195],
+      ["S1", 174],
+      ["WR", 97],
+      ["W1", 39],
+      ["MR", 126],
+      ["M1", 125],
+    ],
+  ),
+  ...rows(
+    "Teleport_NoFog",
+    [0, 1, "tag", 0],
+    [
+      ["MR", 269],
+      ["M1", 268],
+    ],
+  ),
+  ...rows(
+    "Teleport_NoFog",
+    [0, 2, "tag", 0],
+    [
+      ["SR", 210],
+      ["S1", 209],
+      ["WR", 208],
+      ["W1", 207],
+    ],
+  ),
+  ...rows(
+    "Teleport_Line",
+    [null, "tag", 0],
+    [
+      ["WR", 244],
+      ["W1", 243],
+      ["MR", 267],
+      ["M1", 266],
+    ],
+  ),
+  ...rows(
+    "Teleport_Line",
+    [null, "tag", 1],
+    [
+      ["WR", 263],
+      ["W1", 262],
+      ["MR", 265],
+      ["M1", 264],
+    ],
+  ),
+  ...rows(
+    "Floor_Donut",
+    ["tag", null, null],
+    [
+      ["SR", 191],
+      ["S1", 9],
+      ["WR", 155],
+      ["W1", 146],
+    ],
+  ),
   ...rows("Scroll_Texture_Left", [scrollSpeed, 0], [["--", 48]]),
   ...rows("Scroll_Texture_Right", [scrollSpeed, 0], [["--", 85]]),
   ...rows("Scroll_Texture_Offsets", [0], [["--", 255]]),
@@ -996,13 +1186,13 @@ export const hexenTranslations: Translation[] = [
     [1, 245, 246, 247, 248, 249],
     [2, 214, 215, 216, 217, 218],
   ].flatMap(([mode, ceiling, floor, carry, both, wall]) => [
-    ...rows("Scroll_Ceiling", ["tag", 4 | mode, null, null, null], [
-      ["--", ceiling],
-    ]),
+    ...rows(
+      "Scroll_Ceiling",
+      ["tag", 4 | mode, null, null, null],
+      [["--", ceiling]],
+    ),
     ...[floor, carry, both].flatMap((doom, type) =>
-      rows("Scroll_Floor", ["tag", 4 | mode, type, null, null], [
-        ["--", doom],
-      ]),
+      rows("Scroll_Floor", ["tag", 4 | mode, type, null, null], [["--", doom]]),
     ),
     ...rows("Scroll_Texture_Model", ["tag", mode], [["--", wall]]),
   ]),
@@ -1015,6 +1205,23 @@ export const hexenTranslations: Translation[] = [
   ...rows("Sector_SetCurrent", ["tag", null, null, 1], [["--", 225]]),
   ...rows("PointPush_SetForce", ["tag", 0, null, 1], [["--", 226]]),
 ].toSorted(([a], [b]) => a - b);
+
+function rows(
+  name: string,
+  args: Arg[],
+  doomTypes: [TriggerCode, number][],
+): Translation[] {
+  return doomTypes.map(([code, doom]) => {
+    const [trigger, repeat] = trig[code];
+    return [doom, trigger, repeat, special(name), args];
+  });
+}
+
+function manualArgs(args: Arg[]): Arg[] {
+  return args.map((arg, index) =>
+    index === 0 ? 0 : index === args.length - 1 ? "tag" : arg,
+  );
+}
 
 const monsterTypes = new Set([
   1, 4, 46, 10, 88, 39, 97, 125, 126, 207, 208, 243, 244, 262, 263, 264, 265,
@@ -1130,12 +1337,36 @@ export function orderedChanges(changes: Iterable<ActionChange>) {
   return actionChanges.filter((change) => set.has(change));
 }
 
+function move(
+  kind: string,
+  target: number,
+  values: Record<string, number> = {},
+  light = 0,
+): Move {
+  return { kind, target, light, values };
+}
+
 function isCheaper(cost: number[], than: number[]) {
   for (const [index, value] of cost.entries()) {
     if (value !== than[index]) return value < than[index];
   }
   return false;
 }
+
+const measuredFields = new Set([
+  "speed",
+  "returnSpeed",
+  "delay",
+  "height",
+  "offset",
+  "lip",
+  "step",
+  "stepDelay",
+  "damage",
+  "level",
+  "bright",
+  "dark",
+]);
 
 function matchOf(
   given: HexenAction,
@@ -1172,7 +1403,9 @@ function matchOf(
     const other = candidate.move.values[field];
     if (other === undefined || other === value) continue;
     changes.push(changeOf(field, value, other));
-    distance += Math.abs(value - other) / Math.max(value, other, 1);
+    if (measuredFields.has(field)) {
+      distance += Math.abs(value - other) / Math.max(value, other, 1);
+    }
   }
   return {
     candidate,
@@ -1182,11 +1415,13 @@ function matchOf(
       triggerCost,
       repeatCost,
       new Set(changes).size,
-      candidate.isGeneralized ? 1 : 0,
       distance,
+      candidate.isGeneralized ? 1 : 0,
     ],
   };
 }
+
+const thisLineKinds = new Set(["translucent"]);
 
 function tagOf(given: HexenAction, move: Move, candidate: Candidate) {
   switch (candidate.role) {
@@ -1251,33 +1486,6 @@ const stairSpeeds = [2, 4, 16, 32];
 const stairSteps = [4, 8, 16, 24];
 const crusherSpeeds = [8, 16, 32, 64];
 const boomHeights = [24, 32];
-const keyColours = ["red", "blue", "yellow"];
-
-function lockedField(colour: string, kind: number) {
-  if (colour === "any") return { key: 0, skulls: 1 };
-  if (colour === "all") return { key: 7, skulls: kind === 0 ? 1 : 0 };
-  const card = keyColours.indexOf(colour) + 1;
-  return kind === 2
-    ? { key: card + 3, skulls: 0 }
-    : { key: card, skulls: kind === 0 ? 1 : 0 };
-}
-
-function lockOfLocked(key: number, isEither: boolean) {
-  if (key === 0) return 100;
-  if (key === 7) return isEither ? 229 : 101;
-  return isEither ? anyRed + ((key - 1) % 3) : key;
-}
-
-function nearest(options: number[], value: number) {
-  let best = 0;
-  for (const [index, option] of options.entries()) {
-    const distance = Math.abs(option - value) / Math.max(option, value, 1);
-    const bestDistance =
-      Math.abs(options[best] - value) / Math.max(options[best], value, 1);
-    if (distance < bestDistance) best = index;
-  }
-  return best;
-}
 
 type BoomValues = Record<string, number>;
 
@@ -1405,6 +1613,28 @@ function boomValues(move: Move): Generalized | null {
   }
 }
 
+function nearest(options: number[], value: number) {
+  let best = 0;
+  for (const [index, option] of options.entries()) {
+    const distance = Math.abs(option - value) / Math.max(option, value, 1);
+    const bestDistance =
+      Math.abs(options[best] - value) / Math.max(options[best], value, 1);
+    if (distance < bestDistance) best = index;
+  }
+  return best;
+}
+
+const keyColours = ["red", "blue", "yellow"];
+
+function lockedField(colour: string, kind: number) {
+  if (colour === "any") return { key: 0, skulls: 1 };
+  if (colour === "all") return { key: 7, skulls: kind === 0 ? 1 : 0 };
+  const card = keyColours.indexOf(colour) + 1;
+  return kind === 2
+    ? { key: card + 3, skulls: 0 }
+    : { key: card, skulls: kind === 0 ? 1 : 0 };
+}
+
 function decodeGeneralized(boom: number, given: Move): Candidate | null {
   const kind = defined(generalizedKind(boom));
   const value = (id: string) => {
@@ -1508,6 +1738,12 @@ function decodedMove(
   }
 }
 
+function lockOfLocked(key: number, isEither: boolean) {
+  if (key === 0) return 100;
+  if (key === 7) return isEither ? 229 : 101;
+  return isEither ? anyRed + ((key - 1) % 3) : key;
+}
+
 const doomSectorTypes = new Map([
   [0, 0],
   [65, 1],
@@ -1533,4 +1769,8 @@ export function doomSectorSpecialFor(special: number) {
   if (type === undefined || special & ~(0xff | hexenSectorFlags)) return null;
   const boom = type | ((special & hexenSectorFlags) >> 3);
   return encodeSectorSpecial(decodeSectorSpecial(boom));
+}
+
+function special(name: string) {
+  return defined(specialNumbers.get(name));
 }
