@@ -131,7 +131,7 @@ interface PlaneMove {
 }
 
 interface KeyLock {
-  colour: string;
+  color: string;
   kind: number;
 }
 
@@ -380,22 +380,22 @@ const readers = new Map<number, Read>(
 );
 
 const keyLocks = new Map<number, KeyLock>([
-  [0, { colour: "none", kind: 0 }],
-  [1, { colour: "red", kind: 1 }],
-  [2, { colour: "blue", kind: 1 }],
-  [3, { colour: "yellow", kind: 1 }],
-  [4, { colour: "red", kind: 2 }],
-  [5, { colour: "blue", kind: 2 }],
-  [6, { colour: "yellow", kind: 2 }],
-  [100, { colour: "any", kind: 0 }],
-  [101, { colour: "all", kind: 1 }],
-  [anyRed, { colour: "red", kind: 0 }],
-  [anyBlue, { colour: "blue", kind: 0 }],
-  [anyYellow, { colour: "yellow", kind: 0 }],
-  [132, { colour: "red", kind: 0 }],
-  [133, { colour: "blue", kind: 0 }],
-  [134, { colour: "yellow", kind: 0 }],
-  [229, { colour: "all", kind: 0 }],
+  [0, { color: "none", kind: 0 }],
+  [1, { color: "red", kind: 1 }],
+  [2, { color: "blue", kind: 1 }],
+  [3, { color: "yellow", kind: 1 }],
+  [4, { color: "red", kind: 2 }],
+  [5, { color: "blue", kind: 2 }],
+  [6, { color: "yellow", kind: 2 }],
+  [100, { color: "any", kind: 0 }],
+  [101, { color: "all", kind: 1 }],
+  [anyRed, { color: "red", kind: 0 }],
+  [anyBlue, { color: "blue", kind: 0 }],
+  [anyYellow, { color: "yellow", kind: 0 }],
+  [132, { color: "red", kind: 0 }],
+  [133, { color: "blue", kind: 0 }],
+  [134, { color: "yellow", kind: 0 }],
+  [229, { color: "all", kind: 0 }],
 ]);
 
 function door(
@@ -410,7 +410,7 @@ function door(
   if (!key) return null;
   const waits = kind === "raise" || kind === "close-wait-open";
   return move(
-    `door:${kind}:${key.colour}`,
+    `door:${kind}:${key.color}`,
     tag,
     { speed, ...(waits ? { delay } : {}), key: key.kind },
     light,
@@ -1624,12 +1624,12 @@ function nearest(options: number[], value: number) {
   return best;
 }
 
-const keyColours = ["red", "blue", "yellow"];
+const keyColors = ["red", "blue", "yellow"];
 
-function lockedField(colour: string, kind: number) {
-  if (colour === "any") return { key: 0, skulls: 1 };
-  if (colour === "all") return { key: 7, skulls: kind === 0 ? 1 : 0 };
-  const card = keyColours.indexOf(colour) + 1;
+function lockedField(color: string, kind: number) {
+  if (color === "any") return { key: 0, skulls: 1 };
+  if (color === "all") return { key: 7, skulls: kind === 0 ? 1 : 0 };
+  const card = keyColors.indexOf(color) + 1;
   return kind === 2
     ? { key: card + 3, skulls: 0 }
     : { key: card, skulls: kind === 0 ? 1 : 0 };

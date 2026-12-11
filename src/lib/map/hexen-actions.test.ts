@@ -160,7 +160,7 @@ describe("Hexen line specials", () => {
     );
   });
 
-  it("match locked doors by key colour, skull or card", () => {
+  it("match locked doors by key color, skull or card", () => {
     const locked = (lock: number, tag = 0, speed = 16, delay = 150) =>
       doomActionFor(
         action("Door_LockedRaise", [tag, speed, delay, lock, 0], "use", true),

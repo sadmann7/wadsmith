@@ -36,7 +36,7 @@ Both wikis turn away scripted readers, so the pages were read from their Interne
 | ZDoom crush modes | 0 the game's mode, slowing at speed 8; 1 Doom without slowdown; 2 Hexen, stops on contact; 3 Doom with slowdown | ZDoom wiki, Crushing mode |
 | Doom lift speed, normal and blazing | 32 and 64 | Doom wiki, Lift (4 and 8 units per tic); ZDoom wiki, Generic_Lift |
 | Doom lift wait | 105 tics, 24 octics | Doom wiki, Lift (3 seconds); ZDoom wiki, Plat_DownWaitUpStay and Generic_Lift |
-| Doom lift stops at | the lowest neighbouring floor, no lip | Doom wiki, Linedef type (platform targets) and Lift. Plat_DownWaitUpStay leaves 8 units showing (ZDoom wiki), so Plat_DownWaitUpStayLip with lip 0 is Doom's lift |
+| Doom lift stops at | the lowest neighboring floor, no lip | Doom wiki, Linedef type (platform targets) and Lift. Plat_DownWaitUpStay leaves 8 units showing (ZDoom wiki), so Plat_DownWaitUpStayLip with lip 0 is Doom's lift |
 | Perpetual lift speed | 8 (1 unit per tic) | Doom wiki, Lift |
 | Raise-and-change platform speed | 4 (0.5 units per tic) | Doom wiki, Lift |
 | Doom stair speed, slow and fast | 2 and 16 | boomref, Section 6 and 13: generalized stairs move at .25/.5/2/4 units per tic and only generalized stairs have normal and turbo, so Doom's slow and fast are .25 and 2 |
@@ -46,7 +46,7 @@ Both wikis turn away scripted readers, so the pages were read from their Interne
 | Boom generalized waits | doors 35/150/300/1050 tics; lifts 35/105/165/350; locked doors 150 | boomref, Section 13 notes |
 | Octics for Boom's waits | 8, 34, 69, 240 for doors; 8, 24, ~38, 80 for lifts | ZDoom wiki, Generic_Door and Generic_Lift |
 | Generic special arguments | target, flags, kind, lock and type numbering | ZDoom wiki, Generic_Floor, Generic_Ceiling, Generic_Door, Generic_Lift, Generic_Stairs, Generic_Crusher |
-| Lock numbers | 1 to 6 the single keys, 100 any, 101 all six, 129 to 134 either key of a colour, 229 one of each colour | ZDoom wiki, Key types and Generic_Door |
+| Lock numbers | 1 to 6 the single keys, 100 any, 101 all six, 129 to 134 either key of a color, 229 one of each color | ZDoom wiki, Key types and Generic_Door |
 | Lock order in Boom's locked doors | 1 red card, 2 blue card, 3 yellow card, then the skulls in the same order | ZDoom wiki, Key types (keys 1 to 6), and the field order `boom.ts` already uses. boomref's field summary in Section 13 lists yellow before blue; this module follows `boom.ts` so that it agrees with the rest of the editor |
 
 Doom's donut speeds and Boom's default TRANMAP opacity aren't given in these documents, so the donut speeds and the TranslucentLine amount aren't compared.
@@ -68,7 +68,7 @@ Trigger codes follow the Doom wiki: W walk, S switch, G gun, P push (manual, the
 | SR 42, S1 50, WR 75, W1 3 | Door_Close (tag, 16, 0) | same | ZDoom wiki, Door_Close |
 | SR 116, S1 113, WR 107, W1 110 | Door_Close (tag, 64, 0) | same | same |
 | SR 196, S1 175, WR 76, W1 16 | Door_CloseWaitOpen (tag, 16, 240, 0) | same | ZDoom wiki, Door_CloseWaitOpen (octics) |
-| PR 26, 28, 27 | Door_LockedRaise (0, 16, 150, 130 / 129 / 131, tag) | Doom wiki and boomref locked door tables; Doom's doors take either key of the colour | ZDoom wiki, Door_LockedRaise and Key types |
+| PR 26, 28, 27 | Door_LockedRaise (0, 16, 150, 130 / 129 / 131, tag) | Doom wiki and boomref locked door tables; Doom's doors take either key of the color | ZDoom wiki, Door_LockedRaise and Key types |
 | P1 32, 33, 34 | Door_LockedRaise (0, 16, 0, 130 / 129 / 131, tag) | same | same (delay 0 stays open) |
 | SR 99, 134, 136; S1 133, 135, 137 | Door_LockedRaise (tag, 64, 0, 130 / 129 / 131, 0) | same | same |
 | SR 60, S1 23, WR 82, W1 38 | Floor_LowerToLowest (tag, 8) | Doom wiki and boomref floor tables | ZDoom wiki, Floor_LowerToLowest |
