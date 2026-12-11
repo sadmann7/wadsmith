@@ -926,7 +926,7 @@ describe("map editor drags during a co-op edit", () => {
     expect(changes).toBe(0);
   });
 
-  it("stop a room drag someone else deletes, and leave its neighbour alone", () => {
+  it("stop a room drag someone else deletes, and leave its neighbor alone", () => {
     const hall = addRoom(empty, box(0, 0, 256, 256), {}, 1).map;
     const side = addRoom(hall, box(256, 0, 512, 256), {}, 1);
     const changes: GameMap[] = [];
@@ -958,7 +958,7 @@ describe("map editor drags during a co-op edit", () => {
     expect(changes).toEqual([]);
   });
 
-  it("stop the drag of a deleted room whose corners its neighbours keep", () => {
+  it("stop the drag of a deleted room whose corners its neighbors keep", () => {
     const left = addRoom(empty, box(0, 0, 256, 256), {}, 1).map;
     const middle = addRoom(left, box(256, 0, 512, 256), {}, 1);
     const map = addRoom(middle.map, box(512, 0, 768, 256), {}, 1).map;
@@ -1514,7 +1514,7 @@ describe("map editor drawing", () => {
     expect(defined(result).sectors).toHaveLength(testMap.sectors.length + 1);
   });
 
-  it("leave a drag of the draw tool to its own pointer, and drop it when cancelled", () => {
+  it("leave a drag of the draw tool to its own pointer, and drop it when canceled", () => {
     let result = null as GameMap | null;
     const instance = mapEditor({
       id,

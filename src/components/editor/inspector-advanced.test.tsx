@@ -14,6 +14,7 @@ import {
   LineInspector,
   LinesInspector,
   SectorInspector,
+  SwitchInspector,
   ThingInspector,
 } from "./inspector";
 import { MapFocusContext } from "./map-focus";
@@ -240,6 +241,84 @@ it("keeps Closes again on when a door opens with a switch", async () => {
       },
     },
   ]);
+});
+
+it("shows the written tag in a wired door's Advanced section and lets switches pick Once or Every time", () => {
+  const wiredDoor = testMap.sectors.find((sector) => sector.id === "sector-4");
+  if (!wiredDoor) throw new Error("No wired door");
+  const doorChanges: unknown[] = [];
+  render(
+    <SectorInspector
+      map={withLevel("vanilla")}
+      sector={wiredDoor}
+      assets={assets}
+      onChange={(patch) => doorChanges.push(patch)}
+    />,
+  );
+  const advanced = advancedSection();
+  expect(advanced.textContent).toContain("Special, tag 1");
+  expect(advanced.textContent).toContain("Written as tag 1 on build");
+  expect(
+    document.querySelector<HTMLInputElement>('[aria-label="Tag"]')?.placeholder,
+  ).toBe("1");
+  const keepButton = [
+    ...advanced.querySelectorAll<HTMLButtonElement>("button"),
+  ].find((item) => item.textContent === "Keep tag 1");
+  if (!keepButton) throw new Error("No Keep tag 1 button");
+  React.act(() => keepButton.click());
+  expect(doorChanges).toEqual([{ tag: 1 }]);
+
+  React.act(() => root?.unmount());
+  const changes: unknown[] = [];
+  render(
+    <MapFocusContext value={() => {}}>
+      <SwitchInspector
+        map={withLevel("vanilla")}
+        item={testMap.switches[0]}
+        doors={[wiredDoor]}
+        assets={assets}
+        light={160}
+        onChange={(patch) => changes.push(patch)}
+      />
+    </MapFocusContext>,
+  );
+  expect(document.body.textContent).toContain("Special 61 · Tag 1");
+  const onceButton = [
+    ...document.querySelectorAll<HTMLButtonElement>("button"),
+  ].find((item) => item.textContent === "Once");
+  if (!onceButton) throw new Error("No Once button");
+  React.act(() => onceButton.click());
+  expect(changes).toEqual([{ once: true }]);
+
+  React.act(() => root?.unmount());
+  render(
+    <MapFocusContext value={() => {}}>
+      <SwitchInspector
+        map={withLevel("vanilla")}
+        item={{ ...testMap.switches[0], once: true }}
+        doors={[wiredDoor]}
+        assets={assets}
+        light={160}
+        onChange={() => {}}
+      />
+    </MapFocusContext>,
+  );
+  expect(document.body.textContent).toContain("Special 103 · Tag 1");
+
+  React.act(() => root?.unmount());
+  render(
+    <MapFocusContext value={() => {}}>
+      <SwitchInspector
+        map={withLevel("vanilla")}
+        item={{ ...testMap.switches[0], door: null }}
+        doors={[wiredDoor]}
+        assets={assets}
+        light={160}
+        onChange={() => {}}
+      />
+    </MapFocusContext>,
+  );
+  expect(document.body.textContent).not.toContain("Every time");
 });
 
 it("hides Boom and MBF thing flags on a vanilla map", () => {

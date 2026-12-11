@@ -117,7 +117,7 @@ export const editorShortcuts = {
   },
   pane: {
     keys: "m",
-    description: "Maximise the pane under the pointer, or split again",
+    description: "Maximize the pane under the pointer, or split again",
   },
   look: {
     keys: "c",

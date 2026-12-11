@@ -84,6 +84,7 @@ import {
 } from "@/lib/map/catalog";
 import { atLeast } from "@/lib/map/complevel";
 import {
+  compiledSectorTags,
   defaultDoor,
   defaultLift,
   type DoorOpener,
@@ -111,6 +112,7 @@ import {
   lineSpecial,
   lineUsesTag,
   newLineAction,
+  switchSpecial,
   triggerLabel,
   triggerOptions,
   triggersFor,
@@ -178,6 +180,8 @@ export function SectorInspector({
   const level = map.complevel ?? "vanilla";
   const special = sectorSpecialOf(sector);
   const boom = atLeast(level, "boom") || special > vanillaSectorTypes;
+  const writtenTag = compiledSectorTags(map).get(sector.id) ?? 0;
+  const autoTag = !sector.tag && writtenTag > 0 ? writtenTag : 0;
   const flats = {
     kind: "flat" as const,
     use: flatUse(map),
@@ -244,7 +248,7 @@ export function SectorInspector({
           }
         />
       </InspectorSection>
-      <InspectorSection title="Behaviour">
+      <InspectorSection title="Behavior">
         <LightSetting
           value={sector.light}
           onChange={(light) => onChange({ light })}
@@ -321,7 +325,9 @@ export function SectorInspector({
           />
         ) : null}
       </InspectorSection>
-      <AdvancedSection detail="Special, tag">
+      <AdvancedSection
+        detail={writtenTag ? `Special, tag ${writtenTag}` : "Special, tag"}
+      >
         {boom ? (
           <BoomSectorAdvanced
             special={special}
@@ -341,8 +347,9 @@ export function SectorInspector({
           />
         )}
         <TagSetting
-          value={sector.tag ?? 0}
+          value={autoTag ? null : (sector.tag ?? 0)}
           free={freeTag(map)}
+          auto={autoTag || undefined}
           onChange={(tag) => onChange({ tag: tag || undefined })}
         />
       </AdvancedSection>
@@ -475,7 +482,7 @@ export function RoomsInspector({
           onChange={paint((wallTexture) => ({ wallTexture }))}
         />
       </InspectorSection>
-      <InspectorSection title="Behaviour">
+      <InspectorSection title="Behavior">
         <NumberSetting
           label="Light level"
           value={light}
@@ -1377,6 +1384,7 @@ function shownLineFlags(level: Complevel, isSet: (flag: LineFlag) => boolean) {
 const noCustomThings: CustomThings = new Map();
 
 interface SwitchInspectorProps {
+  map: GameMap;
   item: MapSwitch;
   doors: Sector[];
   assets: SceneAssets;
@@ -1385,12 +1393,18 @@ interface SwitchInspectorProps {
 }
 
 export function SwitchInspector({
+  map,
   item,
   doors,
   assets,
   light,
   onChange,
 }: SwitchInspectorProps) {
+  const target = item.door
+    ? doors.find((door) => door.id === item.door)
+    : undefined;
+  const special = target ? switchSpecial(target, item) : null;
+  const writtenTag = target ? (compiledSectorTags(map).get(target.id) ?? 0) : 0;
   return (
     <div className="flex flex-col gap-2.5">
       <ChoiceField
@@ -1402,6 +1416,29 @@ export function SwitchInspector({
         ]}
         onChange={(door) => onChange({ door: door === "none" ? null : door })}
       />
+      {special !== null ? (
+        <>
+          <FieldItem>
+            <Label>Works</Label>
+            <SegmentedControl
+              aria-label="Works"
+              className="self-start"
+              value={item.once ? "once" : "repeat"}
+              onValueChange={(next) =>
+                onChange({ once: next === "once" || undefined })
+              }
+            >
+              <SegmentedControlItem value="once">Once</SegmentedControlItem>
+              <SegmentedControlItem value="repeat">
+                Every time
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </FieldItem>
+          <p className="font-mono text-xs text-muted-foreground">
+            Special {special} · Tag {writtenTag}
+          </p>
+        </>
+      ) : null}
       <TextureField
         label="Switch texture"
         value={item.texture}
@@ -1791,27 +1828,39 @@ interface TagSettingProps {
   // Null leaves the field empty, where the items don't agree.
   value: number | null;
   free: number;
+  auto?: number;
   onChange: (tag: number) => void;
 }
 
-function TagSetting({ value, free, onChange }: TagSettingProps) {
+function TagSetting({ value, free, auto, onChange }: TagSettingProps) {
   return (
     <FieldItem>
       <div className="flex items-baseline justify-between gap-2">
         <Label>Tag</Label>
-        <Button
-          variant="text"
-          className="text-xs"
-          title={`Use tag ${free}, which nothing uses yet`}
-          onClick={() => onChange(free)}
-        >
-          Free tag
-        </Button>
+        {auto ? (
+          <Button
+            variant="text"
+            className="text-xs"
+            title={`Keep tag ${auto} on this room so other lines can share it`}
+            onClick={() => onChange(auto)}
+          >
+            Keep tag {auto}
+          </Button>
+        ) : (
+          <Button
+            variant="text"
+            className="text-xs"
+            title={`Use tag ${free}, which nothing uses yet`}
+            onClick={() => onChange(free)}
+          >
+            Free tag
+          </Button>
+        )}
       </div>
       <NumberField
         label="Tag"
         value={value}
-        placeholder={value === null ? mixed : undefined}
+        placeholder={auto ? String(auto) : value === null ? mixed : undefined}
         step={1}
         min={0}
         max={tagLimit}
@@ -1825,6 +1874,11 @@ function TagSetting({ value, free, onChange }: TagSettingProps) {
           if (value !== null || typed) onChange(Math.round(next));
         }}
       />
+      {auto ? (
+        <p className="text-xs text-muted-foreground">
+          Written as tag {auto} on build; may change if another tag uses {auto}.
+        </p>
+      ) : null}
     </FieldItem>
   );
 }

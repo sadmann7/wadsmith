@@ -82,13 +82,13 @@ describe("the map's WebMCP tools", () => {
     ).rejects.toThrow(/didn't allow removeRoom/);
   });
 
-  it("does nothing once the call is cancelled", async () => {
+  it("does nothing once the call is canceled", async () => {
     const { tools, act } = setUp(() => Promise.resolve({ ok: true }));
     const controller = new AbortController();
     controller.abort();
     await expect(
       tools.get("addRoom")?.execute({}, { signal: controller.signal }),
-    ).rejects.toThrow("addRoom was cancelled.");
+    ).rejects.toThrow("addRoom was canceled.");
     expect(act).not.toHaveBeenCalled();
   });
 });

@@ -55,7 +55,7 @@ describe("map files", () => {
     expect(parseMapFile(serializeMap(map))).toEqual(map);
   });
 
-  it("keeps line settings and sector behaviour", () => {
+  it("keeps line settings and sector behavior", () => {
     const wall = "v3|v4";
     const map = updateSector(
       updateLineSide(

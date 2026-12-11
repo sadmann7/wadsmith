@@ -64,7 +64,7 @@ describe("starter map", () => {
     }
   });
 
-  it("marks the locked door's frame in its key's colour", () => {
+  it("marks the locked door's frame in its key's color", () => {
     const sides = defined(
       compileLumps(starterMap).find((lump) => lump.name === "SIDEDEFS"),
     ).data;

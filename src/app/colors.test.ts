@@ -104,7 +104,7 @@ describe("color tokens", () => {
   });
 });
 
-// shadcn/ui's ui-sdk-nova style, neutral base colour, from https://ui.shadcn.com/r/colors/neutral.json.
+// shadcn/ui's ui-sdk-nova style, neutral base color, from https://ui.shadcn.com/r/colors/neutral.json.
 const shadcnLines = {
   border: "light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%))",
   input: "light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%))",

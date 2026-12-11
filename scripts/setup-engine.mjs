@@ -357,7 +357,7 @@ writeLicenses();
 function writeLicenses() {
   const unknown = unlicensedArchives(readFileSync(linkMap, "utf8"));
   if (unknown.length > 0) {
-    throw new Error(`No licence is known for: ${unknown.join(", ")}`);
+    throw new Error(`No license is known for: ${unknown.join(", ")}`);
   }
   const directory = join(staging, "licenses");
   mkdirSync(directory);
@@ -395,7 +395,7 @@ function writeLicenses() {
   writeFileSync(
     join(directory, "README.txt"),
     [
-      "Licences and notices for the code linked into woof.wasm and woof.js.",
+      "Licenses and notices for the code linked into woof.wasm and woof.js.",
       "Woof itself is under WOOF-LICENSE.txt, one level up.",
       "",
       ...[...copies, ...notices].map(
@@ -426,7 +426,7 @@ function emscriptenLicense(emscripten) {
   const file = [emscripten, dirname(emscripten)]
     .map((directory) => join(directory, "LICENSE"))
     .find((candidate) => existsSync(candidate));
-  if (!file) throw new Error("Emscripten's licence is missing.");
+  if (!file) throw new Error("Emscripten's license is missing.");
   return file;
 }
 

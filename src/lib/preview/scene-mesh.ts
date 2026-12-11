@@ -426,7 +426,7 @@ export function flatPieces(
   const pieces: FlatPiece[] = [];
   const owners = new Map<string, Sector | null>();
   // A trapezoid between the same two walls carries on into the next slab,
-  // so it is only closed once those walls stop being neighbours or an
+  // so it is only closed once those walls stop being neighbors or an
   // upright wall stands between them.
   const open = new Map<string, { below: Segment; above: Segment; x: number }>();
   const close = (key: string, x: number) => {

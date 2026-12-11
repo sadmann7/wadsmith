@@ -369,7 +369,7 @@ const savedLayout = createLocalStorage("wadsmith:layout");
 const lookCopyMs = 250;
 // Below this width, two panes can't hold the map controls and a usable 3D view.
 const narrowQuery = "(max-width: 1100px)";
-// Below this width, the grid and zoom pill runs into the centred mode bar.
+// Below this width, the grid and zoom pill runs into the centered mode bar.
 const wideMapWidth = 620;
 
 interface GridSetting {
@@ -2863,10 +2863,14 @@ export function EditorScreen({
     onDraftMapChange: () => {},
     onContextTarget: () => {},
   });
+  const wallClickRef = React.useRef<{ wall: string; point: Point } | null>(
+    null,
+  );
   React.useLayoutEffect(() => {
     canvasActions.current = {
-      onWallSelect: (wallSector, wall, walls) => {
+      onWallSelect: (wallSector, wall, walls, point) => {
         pickedOnMap.current = true;
+        wallClickRef.current = point ? { wall, point } : null;
         selectSurface(
           surfaceKey({
             kind: "wall",
@@ -2910,8 +2914,8 @@ export function EditorScreen({
   const handleCanvasWallSelect = React.useCallback<
     NonNullable<React.ComponentProps<typeof MapCanvas>["onWallSelect"]>
   >(
-    (wallSector, wall, walls) =>
-      canvasActions.current.onWallSelect(wallSector, wall, walls),
+    (wallSector, wall, walls, point) =>
+      canvasActions.current.onWallSelect(wallSector, wall, walls, point),
     [],
   );
   const handleCanvasViewChange = React.useCallback<
@@ -3969,16 +3973,24 @@ export function EditorScreen({
                       onAddSwitch={
                         freeWall
                           ? () => {
+                              const clicked =
+                                wallClickRef.current?.wall === line.wall
+                                  ? wallClickRef.current.point
+                                  : null;
                               const a = map.vertices[freeWall.from];
                               const b = map.vertices[freeWall.to];
                               const added = addSwitch(
                                 map,
                                 freeWall,
-                                { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+                                clicked ?? {
+                                  x: (a.x + b.x) / 2,
+                                  y: (a.y + b.y) / 2,
+                                },
                                 null,
                                 grid,
                               );
                               if (!commit(added.map)) return;
+                              wallClickRef.current = null;
                               setSurface(null);
                               setSelection([`${switchKeyPrefix}${added.id}`]);
                             }
@@ -4159,6 +4171,7 @@ export function EditorScreen({
                       {selectedSwitch ? (
                         <SwitchInspector
                           key={selectedSwitch.id}
+                          map={map}
                           item={selectedSwitch}
                           doors={doors}
                           assets={assets}

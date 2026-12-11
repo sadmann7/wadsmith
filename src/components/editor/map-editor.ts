@@ -153,7 +153,12 @@ interface MapEditorOptions {
   editMode?: EditMode;
   // A wall picked as the one the inspector shows, with every wall now
   // selected alongside it.
-  onWallSelect?: (sector: string, wall: string, selection: string[]) => void;
+  onWallSelect?: (
+    sector: string,
+    wall: string,
+    selection: string[],
+    point?: Point,
+  ) => void;
   onViewChange?: (status: MapViewStatus) => void;
   // What a drag from the pointer would move, or null when it would box in.
   onGrabChange?: (grab: MapGrab | null) => void;
@@ -642,7 +647,7 @@ export const mapEditor = definePrimitive({
       lastPositions = positions;
       lastMap = map;
       // Someone editing with you can delete what you're dragging. A deleted
-      // room can leave every corner behind when its neighbours share them.
+      // room can leave every corner behind when its neighbors share them.
       if (moving && isEdited && carriedRooms.length > 0) {
         const lost = lostRooms(map, carriedRooms);
         if (lost) {
@@ -694,7 +699,7 @@ export const mapEditor = definePrimitive({
           return;
         }
       }
-      // The drop commits right after the draft clears; a cancelled drag
+      // The drop commits right after the draft clears; a canceled drag
       // commits nothing, so the keys are let go once that moment has passed.
       if (!moving && lastDraft) {
         dropping = lastDraft.keys;
@@ -1670,6 +1675,7 @@ export const mapEditor = definePrimitive({
     const pickWalls = (
       walls: string[],
       primary: { wall: string; sector: string } | null,
+      point?: Point,
     ) => {
       const { map, highlightedWall, activeSector } = store.get();
       const keys = walls.map((wall) => `${wallKeyPrefix}${wall}`);
@@ -1686,7 +1692,14 @@ export const mapEditor = definePrimitive({
           : (before ??
             (last && owner ? { wall: last, sector: owner.id } : null));
       if (shown) {
-        context.options().onWallSelect?.(shown.sector, shown.wall, keys);
+        context
+          .options()
+          .onWallSelect?.(
+            shown.sector,
+            shown.wall,
+            keys,
+            shown === primary ? point : undefined,
+          );
       }
     };
 
@@ -2350,7 +2363,7 @@ export const mapEditor = definePrimitive({
           if (editMode === "lines") {
             const walls = selectedWalls();
             if (!walls.includes(wall.wall) || walls.length === 1) {
-              pickWalls([wall.wall], wall);
+              pickWalls([wall.wall], wall, at);
             }
           }
           carried = wallDrag(wall.wall);
@@ -2370,7 +2383,7 @@ export const mapEditor = definePrimitive({
           carried = keys;
           carriedRooms = rooms;
           move.pointerdown(event, carried[0], surface);
-          // The move turns away a press that is already cancelled, so the
+          // The move turns away a press that is already canceled, so the
           // page's text selection is held off only after it has begun.
           event.preventDefault();
           return;
@@ -2498,14 +2511,14 @@ export const mapEditor = definePrimitive({
                 ? [...walls, highlightedWall]
                 : walls;
             if (!event.shiftKey) {
-              pickWalls([wall.wall], wall);
+              pickWalls([wall.wall], wall, at);
               return;
             }
             const next = current.includes(wall.wall)
               ? current.filter((item) => item !== wall.wall)
               : [...current, wall.wall];
             if (next.length === 0) select([]);
-            else pickWalls(next, next.includes(wall.wall) ? wall : null);
+            else pickWalls(next, next.includes(wall.wall) ? wall : null, at);
           } else {
             select(
               [],

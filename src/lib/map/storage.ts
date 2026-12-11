@@ -479,6 +479,9 @@ function parseSwitch(
   ) {
     fail(`${label} points at something missing.`);
   }
+  if (item.once !== undefined && typeof item.once !== "boolean") {
+    fail(`${label}'s once setting is not valid.`);
+  }
   return {
     id: switchId,
     sector,
@@ -486,6 +489,7 @@ function parseSwitch(
     to,
     door,
     texture: texture(item.texture, null, label),
+    ...(item.once ? { once: true } : {}),
   };
 }
 
