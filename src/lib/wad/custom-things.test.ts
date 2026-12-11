@@ -7,6 +7,7 @@ import {
   agentStepSummary,
   runAgentAction,
 } from "@/lib/editor/agent-actions";
+import { readEngineDehackedTables } from "@/lib/engine/dehacked-tables-file";
 import { mapBalance } from "@/lib/map/balance";
 import { checkMap } from "@/lib/map/checks";
 import { addThing, changeThings, duplicateThings } from "@/lib/map/edit";
@@ -27,6 +28,8 @@ import {
 } from "./custom-things";
 import { readLumps } from "./inspect";
 import { packWad } from "./pack";
+
+const tables = readEngineDehackedTables();
 
 const encoder = new TextEncoder();
 const patch = encoder.encode(
@@ -56,7 +59,7 @@ const twoThings = packWad([
 
 describe("custom things", () => {
   it("reads the things an added WAD's patch numbers", () => {
-    const things = customThingsOf([textures, mod]);
+    const things = customThingsOf([textures, mod], tables);
     expect([...things.keys()]).toEqual([20001]);
     expect(things.get(20001)?.name).toBe("Plasma Zombie");
     expect(thingLabel({ kind: "custom", type: 20001 }, things)).toBe(
@@ -66,7 +69,7 @@ describe("custom things", () => {
   });
 
   it("judges a custom thing by what its patch makes it", () => {
-    const things = customThingsOf([mod]);
+    const things = customThingsOf([mod], tables);
     expect(thingCategory({ kind: "custom", type: 20001 }, things)).toBe(
       "enemy",
     );
@@ -75,7 +78,7 @@ describe("custom things", () => {
   });
 
   it("wakes, counts and balances custom monsters like stock ones", () => {
-    const custom = customThingsOf([mod]);
+    const custom = customThingsOf([mod], tables);
     const map: GameMap = {
       ...testMap,
       things: testMap.things.map((thing) =>
@@ -104,16 +107,19 @@ describe("custom things", () => {
   });
 
   it("balances a custom monster by its hit points", () => {
-    const tough = customThingsOf([
-      packWad([
-        {
-          name: "DEHACKED",
-          data: encoder.encode(
-            "Thing 151 (Brute)\nID # = 20001\nBits = COUNTKILL\nHit points = 4000\n",
-          ),
-        },
-      ]),
-    ]);
+    const tough = customThingsOf(
+      [
+        packWad([
+          {
+            name: "DEHACKED",
+            data: encoder.encode(
+              "Thing 151 (Brute)\nID # = 20001\nBits = COUNTKILL\nHit points = 4000\n",
+            ),
+          },
+        ]),
+      ],
+      tables,
+    );
     const crowd: GameMap = {
       ...testMap,
       things: [
@@ -159,7 +165,7 @@ describe("custom things", () => {
     const ids = (custom?: ReturnType<typeof customThingsOf>) =>
       checkMap(arena, { custom }).map((issue) => issue.id);
     expect(ids()).not.toContain("no-exit");
-    expect(ids(customThingsOf([mod]))).toContain("no-exit");
+    expect(ids(customThingsOf([mod], tables))).toContain("no-exit");
   });
 
   it("carries a mod's patch, sprites and sounds", () => {
@@ -221,7 +227,7 @@ describe("custom things", () => {
 
   it("warns about numbers no added patch defines", () => {
     const map = withZombie();
-    expect(customThingWarnings(map, customThingsOf([mod]))).toEqual([]);
+    expect(customThingWarnings(map, customThingsOf([mod], tables))).toEqual([]);
     expect(
       customThingWarnings(map, new Map()).map((issue) => issue.id),
     ).toEqual(["custom-unknown:20001"]);
@@ -238,7 +244,7 @@ describe("custom things", () => {
         ),
       },
     ]);
-    const custom = customThingsOf([mbf21]);
+    const custom = customThingsOf([mbf21], tables);
     const twice = addThing(
       withZombie(),
       "custom",
@@ -256,12 +262,14 @@ describe("custom things", () => {
     expect(
       customThingWarnings({ ...twice, complevel: "mbf21" }, custom),
     ).toEqual([]);
-    expect(customThingWarnings(twice, customThingsOf([mod]))).toEqual([]);
+    expect(customThingWarnings(twice, customThingsOf([mod], tables))).toEqual(
+      [],
+    );
   });
 });
 
 describe("custom things by number", () => {
-  const custom = customThingsOf([twoThings]);
+  const custom = customThingsOf([twoThings], tables);
   const map = [
     { type: 20001, x: 96 },
     { type: 20002, x: 160 },

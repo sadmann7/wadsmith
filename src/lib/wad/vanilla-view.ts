@@ -4,7 +4,7 @@
 // Angles follow Doom's R_PointToAngle, but distances and scales are floats,
 // and a sprite is as wide as its thing, so a count can be a step off near a
 // limit.
-import { vanillaThings } from "@/lib/map/doom-info";
+import { thingInfo } from "@/lib/map/thing-info";
 
 import type { Lump } from "./compile";
 
@@ -37,7 +37,7 @@ const notSingle = 0x10;
 // boss brain's spots are kept out of their sector's thing list.
 const unseenThings = new Set([1, 2, 3, 4, 11, 14, 87, 89]);
 const thingRadius = new Map(
-  vanillaThings.map(([type, , radius]) => [type, radius]),
+  [...thingInfo].map(([type, { radius }]) => [type, radius]),
 );
 
 // The corners of a box that bound its view, by where the view stands.

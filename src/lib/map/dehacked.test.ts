@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { parseDehacked } from "./dehacked";
+import { readEngineDehackedTables } from "@/lib/engine/dehacked-tables-file";
+
+import { parseDehacked as parseWith } from "./dehacked";
+
+// Expected values come from the documents in docs/sources/dehacked.md.
+const tables = readEngineDehackedTables();
+const parseDehacked = (...patches: string[]) => parseWith(tables, ...patches);
 
 const patch = `Patch File for DeHackEd v3.0
 # A comment line.
@@ -28,10 +34,11 @@ ID # = 1
 Thing 152
 ID # = 20002
 Bits = 1
-Initial frame = 175
+Initial frame = 174
 
 [SPRITES]
-SP01 = ZOMB
+146 = ZOMB
+POSS = GUYS
 `;
 
 describe("parseDehacked", () => {
@@ -54,7 +61,7 @@ describe("parseDehacked", () => {
         height: 16,
         category: "item",
         health: 0,
-        sprite: "POSSA",
+        sprite: "GUYSA",
         isMbf21: false,
       },
     ]);
@@ -75,6 +82,37 @@ describe("parseDehacked", () => {
     ]);
   });
 
+  it("starts the player on frame 149, PLAY A", () => {
+    expect(parseDehacked("Thing 1 (Player)\nID # = 30000\n")).toMatchObject([
+      { type: 30000, radius: 16, height: 56, sprite: "PLAYA" },
+    ]);
+  });
+
+  it("numbers frames as DeHackEd does", () => {
+    const spriteAt = (frame: number) =>
+      parseDehacked(`Thing 151\nID # = 30000\nInitial frame = ${frame}\n`)[0]
+        ?.sprite;
+    expect(spriteAt(149)).toBe("PLAYA");
+    expect(spriteAt(157)).toBe("PLAYG");
+    expect(spriteAt(174)).toBe("POSSA");
+    expect(spriteAt(175)).toBe("POSSB");
+  });
+
+  it("knows a renumbered monster as an enemy", () => {
+    expect(
+      parseDehacked("Thing 19 (Lost Soul)\nID # = 30000\n")[0],
+    ).toMatchObject({ category: "enemy", radius: 16, height: 56, health: 100 });
+  });
+
+  it("gives a thing numbered 0 nothing of the engine's", () => {
+    expect(parseDehacked("Thing 0\nID # = 30000\n")[0]).toMatchObject({
+      radius: 20,
+      height: 16,
+      health: 0,
+      sprite: null,
+    });
+  });
+
   it("reads a thing's hit points, or the ones its slot starts with", () => {
     const health = (text: string) => parseDehacked(text)[0]?.health;
     expect(health("Thing 12 (Imp)\nID # = 30000\nHit points = 90\n")).toBe(90);
@@ -85,12 +123,12 @@ describe("parseDehacked", () => {
 
   it("adds a thing's fields up across blocks, and leaves out what can't be saved", () => {
     const things = parseDehacked(
-      "Thing 151 (Split)\nID # = 20001\n\nThing 151\nInitial frame = 1100\n\nFrame 1100\nSprite number = 145\n\nThing 152\nID # = 20002\n\nThing 153\nID # = 40000\n",
+      "Thing 151 (Split)\nID # = 20001\n\nThing 151\nInitial frame = 1100\n\nFrame 1100\nSprite number = 145\n\nThing 152\nID # = 20002\n\nThing 153\nID # = 40000\n\n[SPRITES]\n145 = SPLT\n",
     );
     expect(
       things.map(({ type, name, sprite }) => ({ type, name, sprite })),
     ).toEqual([
-      { type: 20001, name: "Split", sprite: "SP00A" },
+      { type: 20001, name: "Split", sprite: "SPLTA" },
       { type: 20002, name: "Thing 152", sprite: null },
     ]);
   });

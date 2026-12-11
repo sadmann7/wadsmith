@@ -1,10 +1,11 @@
 import type { CheckedIssue } from "@/lib/map/checks";
+import type { DehackedTables } from "@/lib/map/dehacked-tables";
 import type { GameMap, Thing, ThingCategory } from "@/lib/map/types";
 
 import { thingCatalog } from "@/lib/map/catalog";
 import { atLeast } from "@/lib/map/complevel";
 import { type CustomThing, parseDehacked } from "@/lib/map/dehacked";
-import { vanillaThings } from "@/lib/map/doom-info";
+import { thingInfo } from "@/lib/map/thing-info";
 
 import type { Lump } from "./compile";
 
@@ -17,9 +18,14 @@ const soundLump = /^D[SP][A-Z0-9_]+$/;
 
 // The things the DEHACKED lumps of the added WADs number. A built map carries
 // the lumps in the same order, and the engine applies them one after another.
-export function customThingsOf(resources: readonly Uint8Array[]): CustomThings {
+export function customThingsOf(
+  resources: readonly Uint8Array[],
+  tables: DehackedTables,
+): CustomThings {
   const patches = resources.flatMap(patchesOf);
-  return new Map(parseDehacked(...patches).map((thing) => [thing.type, thing]));
+  return new Map(
+    parseDehacked(tables, ...patches).map((thing) => [thing.type, thing]),
+  );
 }
 
 // The sprites the added WADs carry between their sprite markers, which the
@@ -108,9 +114,7 @@ export function thingCategory(
 
 // The numbers the engine knows without a patch, like Boom's pushers and
 // MBF's dog, which the editor has no name for.
-const engineTypes = new Set(
-  vanillaThings.map(([type]) => type).filter((type) => type > 0),
-);
+const engineTypes = new Set(thingInfo.keys());
 
 // A custom thing no added patch numbers is skipped by the game, and one that
 // runs MBF21 actions does nothing with them below MBF21, so the map check

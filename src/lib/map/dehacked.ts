@@ -1,9 +1,6 @@
-import {
-  spriteNames,
-  stateFrames,
-  vanillaHealth,
-  vanillaThings,
-} from "./doom-info";
+import type { DehackedTables } from "./dehacked-tables";
+
+import { thingInfo } from "./thing-info";
 
 export type CustomCategory = "enemy" | "item" | "decor";
 
@@ -82,7 +79,11 @@ const stateFields = [
 // The things DEHACKED or BEX patches give editor numbers of their own, with
 // what a map editor needs to show them. Patches apply in order, as the engine
 // loads them, and anything else in them is left alone.
-export function parseDehacked(...patches: string[]): CustomThing[] {
+export function parseDehacked(
+  tables: DehackedTables,
+  ...patches: string[]
+): CustomThing[] {
+  const { sprites, states, things: engineThings } = tables;
   const things = new Map<number, ThingPatch>();
   const frames = new Map<number, Map<string, string>>();
   const renamed = new Map<number, string>();
@@ -90,8 +91,8 @@ export function parseDehacked(...patches: string[]): CustomThing[] {
   // names it.
   const slots = new Map<number, number>();
   const mention = (number: number) => {
-    if (number > vanillaThings.length && !slots.has(number)) {
-      slots.set(number, vanillaThings.length + slots.size);
+    if (number > engineThings.length && !slots.has(number)) {
+      slots.set(number, engineThings.length + slots.size);
     }
   };
   for (const patch of patches) {
@@ -140,7 +141,7 @@ export function parseDehacked(...patches: string[]): CustomThing[] {
       if (section === "SPRITES") {
         const index = /^\d+$/.test(key)
           ? Number(key)
-          : spriteNames.indexOf(key.toUpperCase());
+          : sprites.indexOf(key.toUpperCase());
         if (index >= 0) renamed.set(index, pair[2].trim().toUpperCase());
       } else if (section === "CODEPTR") {
         const frame = /^frame\s+(\d+)$/.exec(key);
@@ -177,15 +178,11 @@ export function parseDehacked(...patches: string[]): CustomThing[] {
 
   const spriteOf = (state: number) => {
     const frame = frames.get(state);
-    const vanilla = stateFrames[state];
-    const sprite =
-      numberOf(frame?.get("sprite number")) ??
-      (vanilla === undefined ? null : Math.floor(vanilla / 64));
-    const sub =
-      numberOf(frame?.get("sprite subnumber")) ??
-      (vanilla === undefined ? 0 : vanilla % 64);
+    const [engineSprite, engineFrame] = states[state] ?? [null, 0];
+    const sprite = numberOf(frame?.get("sprite number")) ?? engineSprite;
+    const sub = numberOf(frame?.get("sprite subnumber")) ?? engineFrame;
     if (sprite === null) return null;
-    const name = renamed.get(sprite) ?? spriteNames[sprite];
+    const name = renamed.get(sprite) ?? sprites[sprite];
     if (!name || name === "TNT1") return null;
     return `${name}${String.fromCharCode(65 + (sub & ~fullBright))}`;
   };
@@ -199,26 +196,31 @@ export function parseDehacked(...patches: string[]): CustomThing[] {
   return numbered.flatMap(({ number, name, fields: thing }) => {
     const type = numberOf(thing.get("id #"));
     if (type === null || type <= 0 || type > typeLimit) return [];
-    const vanilla = vanillaThings[number - 1];
+    const engine = engineThings[number - 1];
+    const [engineType, spawnState, radius, height, flags] = engine ?? [];
+    const known =
+      engineType === undefined ? undefined : thingInfo.get(engineType);
     const bits = thing.get("bits");
     const category =
-      bits === undefined ? vanillaCategory(vanilla?.[4]) : categoryOf(bits);
-    const state = numberOf(thing.get("initial frame")) ?? vanilla?.[1] ?? null;
+      bits === undefined
+        ? (known?.category ?? categoryOfFlags(flags ?? 0))
+        : categoryOf(bits);
+    const state = numberOf(thing.get("initial frame")) ?? spawnState ?? null;
     return [
       {
         type,
         name: name ?? `Thing ${number}`,
-        radius: fixedOf(thing.get("width")) ?? vanilla?.[2] ?? 20,
-        height: fixedOf(thing.get("height")) ?? vanilla?.[3] ?? 16,
+        radius: fixedOf(thing.get("width")) ?? radius ?? 20,
+        height: fixedOf(thing.get("height")) ?? height ?? 16,
         category,
-        // Most of info.c's other things start at 1000, and a slot a patch adds
-        // past them at 0.
+        // A thing no source gives hit points starts at 1000, and a slot a patch
+        // adds past the engine's things at 0.
         health:
           numberOf(thing.get("hit points")) ??
-          (vanilla ? (vanillaHealth[vanilla[0]] ?? 1000) : 0),
+          (engine ? (known?.health ?? 1000) : 0),
         sprite: state === null ? null : spriteOf(state),
         isMbf21:
-          number > vanillaThings.length
+          number > engineThings.length
             ? getReachesMbf21Frame(thing)
             : hasMbf21Frames,
       },
@@ -265,21 +267,17 @@ function fixedOf(value: string | undefined) {
   return number >= fracUnit ? Math.round(number / fracUnit) : number;
 }
 
-const countKill = 0x400000;
-const special = 0x1;
-
 function categoryOf(bits: string): CustomCategory {
-  const number = /^-?\d+$/.test(bits.trim()) ? Number(bits) : null;
-  if (number !== null) {
-    if (number & countKill) return "enemy";
-    return number & special ? "item" : "decor";
-  }
+  if (/^-?\d+$/.test(bits.trim())) return categoryOfFlags(Number(bits));
   const names = new Set(bits.toUpperCase().split(/[\s+|,]+/));
   if (names.has("COUNTKILL")) return "enemy";
   return names.has("SPECIAL") ? "item" : "decor";
 }
 
-function vanillaCategory(kind: "e" | "i" | "d" | undefined): CustomCategory {
-  if (kind === "e") return "enemy";
-  return kind === "i" ? "item" : "decor";
+const countKill = 0x400000;
+const special = 0x1;
+
+function categoryOfFlags(flags: number): CustomCategory {
+  if (flags & countKill) return "enemy";
+  return flags & special ? "item" : "decor";
 }

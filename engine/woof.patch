@@ -1941,6 +1941,48 @@ index 0000000..a1f7791
 +{
 +    return NW_SV_LaggingPlayers();
 +}
+diff --git a/src/wadsmith_tables.c b/src/wadsmith_tables.c
+new file mode 100644
+index 0000000..2ed0f6b
+--- /dev/null
++++ b/src/wadsmith_tables.c
+@@ -0,0 +1,36 @@
++// Prints the engine's own sprite, state and thing tables as JSON, in the order
++// DeHackEd numbers them, so Wadsmith can read DEHACKED patches the way the
++// engine applies them. Built and run once by setup-engine.mjs, apart from the
++// game, and never linked into woof.wasm.
++
++#include <stdio.h>
++
++#include "info.h"
++#include "m_fixed.h"
++
++int main(void)
++{
++    printf("{\"sprites\":[");
++    for (int i = 0; i < NUMSPRITES && original_sprnames[i]; i++)
++    {
++        printf("%s\"%s\"", i ? "," : "", original_sprnames[i]);
++    }
++
++    printf("],\"states\":[");
++    for (int i = 0; i < NUMSTATES; i++)
++    {
++        printf("%s[%d,%d]", i ? "," : "", (int)original_states[i].sprite,
++               original_states[i].frame);
++    }
++
++    printf("],\"things\":[");
++    for (int i = 0; i < NUMMOBJTYPES; i++)
++    {
++        const mobjinfo_t *info = &original_mobjinfo[i];
++        printf("%s[%d,%d,%d,%d,%u]", i ? "," : "", info->doomednum,
++               info->spawnstate, info->radius >> FRACBITS,
++               info->height >> FRACBITS, (unsigned int)info->flags);
++    }
++    printf("]}\n");
++    return 0;
++}
 diff --git a/src/wadsmith_unused.c b/src/wadsmith_unused.c
 new file mode 100644
 index 0000000..5854787

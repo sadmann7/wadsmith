@@ -50,6 +50,8 @@ const { readWadAssets } = await import("@/lib/wad/assets");
 const { defaultGame } = await import("@/lib/engine/game");
 const { packWad } = await import("@/lib/wad/pack");
 const { readLumps } = await import("@/lib/wad/inspect");
+const { readEngineDehackedTables } =
+  await import("@/lib/engine/dehacked-tables-file");
 
 const option = (name) => {
   const at = process.argv.indexOf(name);
@@ -95,6 +97,7 @@ const context = iwad
   : {};
 const textures =
   iwad && mods.length > 0 ? { iwad, resources: mods } : undefined;
+const dehacked = textures ? readEngineDehackedTables() : undefined;
 if (autosave && editLink) fail("Use --map or --live, not both.");
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
@@ -191,6 +194,7 @@ const server = createMcpServer({
   autosave,
   context,
   textures,
+  dehacked,
   store: live?.store,
   map:
     autosave && existsSync(resolve(autosave))

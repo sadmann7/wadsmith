@@ -5,6 +5,11 @@ import {
   readStoredFile,
   writeStoredFile,
 } from "@/lib/episodes/episode-store";
+import {
+  type DehackedTables,
+  dehackedTablesFile,
+  readDehackedTables,
+} from "@/lib/map/dehacked-tables";
 import { customThingsOf } from "@/lib/wad/custom-things";
 import { getIsWad, readLumps, WadFileError } from "@/lib/wad/inspect";
 import { getHasTextures } from "@/lib/wad/resources";
@@ -102,13 +107,14 @@ export async function restoreBundledIwad() {
 
 // Like the IWAD, a resource stays in this browser.
 export async function addResource(name: string, data: Uint8Array) {
-  let useful = false;
-  try {
-    useful =
-      getIsWad(data) &&
-      (getHasTextures(data) || customThingsOf([data]).size > 0);
-  } catch {
-    useful = false;
+  let useful = getPasses(() => getIsWad(data) && getHasTextures(data));
+  if (!useful && getPasses(() => getIsWad(data))) {
+    const tables = await loadDehackedTables().catch(() => {
+      throw new WadFileError(
+        `${name} couldn't be checked for things. Check your connection and try again.`,
+      );
+    });
+    useful = getPasses(() => customThingsOf([data], tables).size > 0);
   }
   if (!useful) {
     throw new WadFileError(
@@ -125,6 +131,32 @@ export async function addResource(name: string, data: Uint8Array) {
 export async function removeResource(id: string) {
   await writeStoredFile(`${resourcePrefix}${id}`, null);
   announce();
+}
+
+let loading: Promise<DehackedTables> | null = null;
+let loaded: DehackedTables | null = null;
+
+export function loadedDehackedTables() {
+  return loaded;
+}
+
+export function loadDehackedTables() {
+  loading ??= fetch(
+    `${engineBase}${dehackedTablesFile}?v=${process.env.NEXT_PUBLIC_ENGINE_VERSION}`,
+  )
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then((value) => {
+      loaded = readDehackedTables(value);
+      return loaded;
+    })
+    .catch((error: unknown) => {
+      loading = null;
+      throw error;
+    });
+  return loading;
 }
 
 export function texturesOf(iwad: Iwad): TextureSource {
@@ -186,4 +218,12 @@ async function readIwad(): Promise<Iwad> {
 function announce() {
   iwad = null;
   changes.dispatchEvent(new Event("change"));
+}
+
+function getPasses(test: () => boolean) {
+  try {
+    return test();
+  } catch {
+    return false;
+  }
 }

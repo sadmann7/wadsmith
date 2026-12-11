@@ -1,3 +1,4 @@
+import type { DehackedTables } from "@/lib/map/dehacked-tables";
 import type { GameMap } from "@/lib/map/types";
 import type { TextureSource } from "@/lib/wad/resources";
 
@@ -41,6 +42,8 @@ export interface McpServerOptions {
   // The game's IWAD and the mods whose numbered things the map can place. A
   // built WAD carries the patches, sprites and sounds of the ones it uses.
   textures?: TextureSource;
+  // Needed when the textures have resources, to read their patches.
+  dehacked?: DehackedTables;
   // A file the map is written to after every edit, and read again before
   // each call when another server changed it.
   autosave?: string;
@@ -149,10 +152,11 @@ export function createMcpServer({
   store: given,
   context: checks = {},
   textures,
+  dehacked,
 }: McpServerOptions) {
   const context: CheckContext = {
     ...checks,
-    custom: checks.custom ?? customThingsOf(textures?.resources ?? []),
+    custom: checks.custom ?? customThingsIn(textures, dehacked),
   };
   const store =
     given ??
@@ -396,4 +400,16 @@ function textOf(value: unknown) {
 
 function getIsRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function customThingsIn(
+  textures: TextureSource | undefined,
+  dehacked: DehackedTables | undefined,
+) {
+  const resources = textures?.resources ?? [];
+  if (resources.length === 0) return new Map();
+  if (!dehacked) {
+    throw new Error("Reading the resources' things needs the DeHackEd tables.");
+  }
+  return customThingsOf(resources, dehacked);
 }

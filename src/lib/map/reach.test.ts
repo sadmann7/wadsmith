@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { defined } from "@/lib/defined";
+import { readEngineDehackedTables } from "@/lib/engine/dehacked-tables-file";
 import { type CustomThings, customThingsOf } from "@/lib/wad/custom-things";
 import { packWad } from "@/lib/wad/pack";
 
@@ -12,6 +13,8 @@ import { buildMap, rect, type RoomSpec } from "./featured/build-map";
 import { wallOwners } from "./geometry";
 import { starterMap } from "./starter-map";
 import { inspectMap } from "./validate";
+
+const tables = readEngineDehackedTables();
 
 const look = {
   light: 160,
@@ -282,7 +285,7 @@ describe("reachable rooms", () => {
         ),
       },
     ]);
-    const custom = customThingsOf([mod]);
+    const custom = customThingsOf([mod], tables);
     const base = twoRooms(25);
     const map: GameMap = {
       ...base,
