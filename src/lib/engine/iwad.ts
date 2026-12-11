@@ -107,18 +107,14 @@ export async function restoreBundledIwad() {
 
 // Like the IWAD, a resource stays in this browser.
 export async function addResource(name: string, data: Uint8Array) {
-  const tables = await loadDehackedTables().catch(() => {
-    throw new WadFileError(
-      `${name} couldn't be checked for things. Check your connection and try again.`,
-    );
-  });
-  let useful = false;
-  try {
-    useful =
-      getIsWad(data) &&
-      (getHasTextures(data) || customThingsOf([data], tables).size > 0);
-  } catch {
-    useful = false;
+  let useful = getPasses(() => getIsWad(data) && getHasTextures(data));
+  if (!useful && getPasses(() => getIsWad(data))) {
+    const tables = await loadDehackedTables().catch(() => {
+      throw new WadFileError(
+        `${name} couldn't be checked for things. Check your connection and try again.`,
+      );
+    });
+    useful = getPasses(() => customThingsOf([data], tables).size > 0);
   }
   if (!useful) {
     throw new WadFileError(
@@ -222,4 +218,12 @@ async function readIwad(): Promise<Iwad> {
 function announce() {
   iwad = null;
   changes.dispatchEvent(new Event("change"));
+}
+
+function getPasses(test: () => boolean) {
+  try {
+    return test();
+  } catch {
+    return false;
+  }
 }
