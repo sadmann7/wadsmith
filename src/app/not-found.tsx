@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 
-import Link from "next/link";
-
 import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Page not found" };
@@ -17,7 +15,8 @@ export default function NotFound() {
         <p className="m-0 text-muted-foreground">
           The link may be old, or the address has a typo.
         </p>
-        <Link
+        {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- The home page loads its styles with the document. */}
+        <a
           href="/"
           className={buttonVariants({
             variant: "primary",
@@ -25,7 +24,7 @@ export default function NotFound() {
           })}
         >
           Go to Wadsmith
-        </Link>
+        </a>
       </div>
     </main>
   );

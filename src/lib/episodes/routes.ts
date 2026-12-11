@@ -4,6 +4,8 @@ export type Route =
   | { kind: "episode"; id: string; play?: boolean }
   | { kind: "map"; id: string; slot: string; play?: boolean };
 
+export const homePath = "/episodes";
+
 const slotPattern = /^MAP(0[1-9]|[12][0-9]|3[0-6])$/;
 const shortIdPattern = /^[0-9a-z]{8}$/;
 
@@ -41,6 +43,13 @@ export function findEpisode<T extends { id: string }>(
   );
 }
 
+// The service worker answers "/" with the editor's shell when offline, so it
+// still counts as the episode list.
+export function isHomePath(pathname: string) {
+  const path = pathname.replace(/\/+$/, "");
+  return path === "" || path === homePath;
+}
+
 export function parseRoute(pathname: string): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const play = parts.at(-1) === "play";
@@ -74,5 +83,5 @@ export function pathOf(route: Route) {
   if (route.kind === "map") {
     return `/episodes/${episodeSlug(route.id)}/${route.slot.toLowerCase()}${play}`;
   }
-  return "/";
+  return homePath;
 }

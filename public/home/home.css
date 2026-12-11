@@ -1,0 +1,358 @@
+/* The home page's palette, type and the few rules its pictures need. The
+   layout, buttons and motion come from the kit in public/assets. */
+
+html:root {
+  --p-bg: #e9edf3;
+  --p-surface: #d7dbe1;
+  --p-ink: #0a0d14;
+  --p-muted: #464951;
+  --p-accent: #14609f;
+  --p-accent-ink: #ffffff;
+  --p-action: #0a0d14;
+  --p-action-ink: #e9edf3;
+  --p-inv-bg: #0a0d14;
+  --p-inv-surface: #131824;
+  --p-inv-ink: #e9edf3;
+  --p-inv-muted: #9ea6b4;
+  --p-inv-accent: #5ab9fc;
+  --p-inv-accent-ink: #0a0d14;
+  --p-inv-action: #5ab9fc;
+  --p-inv-action-ink: #0a0d14;
+  --font-display: var(--font-home-sans), system-ui, sans-serif;
+  --font-text: var(--font-home-sans), system-ui, sans-serif;
+  --font-mono: var(--font-home-mono), ui-monospace, Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.028em;
+  --display-tracking-xl: -0.036em;
+  --display-stretch: 96%;
+  --ly-scale: 1.04;
+  --home-window: #14151b;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:root:not([data-color-scheme="light"]) {
+    --p-bg: #0a0d14;
+    --p-surface: #131824;
+    --p-ink: #e9edf3;
+    --p-muted: #9ea6b4;
+    --p-accent: #5ab9fc;
+    --p-accent-ink: #0a0d14;
+    --p-action: #5ab9fc;
+    --p-action-ink: #0a0d14;
+    --p-inv-bg: #e9edf3;
+    --p-inv-surface: #d7dbe1;
+    --p-inv-ink: #0a0d14;
+    --p-inv-muted: #464951;
+    --p-inv-accent: #0a0d14;
+    --p-inv-accent-ink: #e9edf3;
+    --p-inv-action: #0a0d14;
+    --p-inv-action-ink: #e9edf3;
+  }
+}
+
+html:root[data-color-scheme="dark"] {
+  --p-bg: #0a0d14;
+  --p-surface: #131824;
+  --p-ink: #e9edf3;
+  --p-muted: #9ea6b4;
+  --p-accent: #5ab9fc;
+  --p-accent-ink: #0a0d14;
+  --p-action: #5ab9fc;
+  --p-action-ink: #0a0d14;
+  --p-inv-bg: #e9edf3;
+  --p-inv-surface: #d7dbe1;
+  --p-inv-ink: #0a0d14;
+  --p-inv-muted: #464951;
+  --p-inv-accent: #0a0d14;
+  --p-inv-accent-ink: #e9edf3;
+  --p-inv-action: #0a0d14;
+  --p-inv-action-ink: #e9edf3;
+}
+
+.nav__logo svg,
+.footer__mark svg {
+  flex: none;
+  width: auto;
+  height: 0.9em;
+  margin-right: 0.3em;
+}
+
+.home-head {
+  margin-bottom: var(--s-7);
+}
+
+/* The editor's own window, always in its dark theme. */
+.home-window {
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: var(--r-lg);
+  background: var(--home-window);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.2),
+    0 24px 48px -16px rgb(0 0 0 / 0.5);
+}
+
+.home-window__bar {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--s-3);
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  color: #9aa0ad;
+  font: 400 13px/1 var(--font-mono);
+}
+
+.home-window__dots {
+  display: flex;
+  gap: 6px;
+}
+
+.home-window__dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.home-window__address {
+  flex: 1;
+  margin-right: 39px;
+  text-align: center;
+}
+
+.home-window video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 11 / 5;
+  object-fit: cover;
+}
+
+.home-shot {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--home-window);
+}
+
+.home-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
+
+.home-shot::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 64px;
+  background: linear-gradient(transparent, var(--home-window));
+  content: "";
+  pointer-events: none;
+}
+
+#play {
+  --mo-gap: 18px;
+}
+
+/* The digits sit in boxes taller than the face's ascent and descent, so a
+   waiting digit never shows at the edge of its column. */
+.home-stats .t-stat.mo-cr {
+  font-size: clamp(32.5px, 1.25vw + 27.5px, 45px);
+}
+
+.home-stats .mo-cr__strip span {
+  height: 1.25em;
+  font-size: 0.8em;
+  line-height: 1.25;
+}
+
+@media (min-width: 1024px) {
+  main > :is(#play, #questions) > .wrap.grid {
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+    height: 100%;
+  }
+
+  .home-split-text {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .home-split-text .link {
+    margin-top: auto;
+    align-self: flex-start;
+  }
+
+  .home-film {
+    align-self: start;
+  }
+}
+
+.home-film {
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: #000;
+}
+
+.home-film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 6 / 5;
+  object-fit: cover;
+}
+
+#tools .panel {
+  --p-h: min(336px, 100svh - 510px);
+  background: var(--home-window);
+}
+
+.home-statement {
+  max-width: 16ch;
+}
+
+.home-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-8) var(--gutter);
+}
+
+.home-maps {
+  grid-auto-rows: 1fr;
+}
+
+.home-map {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Lightning CSS resolves the editor's light-dark() map colors at :root, so
+   the plans on the lit panels name their dark values. */
+.home-map .panel {
+  --p-h: 104px;
+  --color-map-sector: #1f222c;
+  --color-map-sector-raised: #2a2d3a;
+  --color-map-sector-door: #4a3d22;
+  --color-map-sector-lift: #1f3350;
+  --color-map-sector-lava: #5a2618;
+  --color-map-sector-acid: #2c4420;
+  --color-map-sector-exit: #1c4030;
+  --color-map-sector-secret: #45203a;
+  --color-map-portal: #1f222c;
+  flex: 1 1 var(--p-h);
+  height: auto;
+  min-height: var(--p-h);
+}
+
+.home-map__plan {
+  width: 100%;
+  height: 100%;
+  padding: var(--s-4);
+}
+
+.home-map__meta {
+  margin-top: auto;
+  font-family: var(--font-mono);
+}
+
+@media (max-width: 639px) {
+  #tools .panel {
+    --p-h: 232px;
+  }
+
+  #tools .group .panel {
+    --p-h: 120px;
+  }
+
+  .home-map .panel {
+    --p-h: 64px;
+  }
+
+  .home-footer-page {
+    display: none;
+  }
+
+  .home-maps.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-maps.grid > .card.span-3 {
+    grid-column: span 1;
+  }
+
+  .home-maps.grid > .card.span-6 {
+    grid-column: 1 / -1;
+  }
+
+  #numbers,
+  #maps {
+    --hm: 2;
+  }
+
+  .home-film video {
+    aspect-ratio: 7 / 8;
+  }
+
+  #questions .t-lead,
+  #questions .faq__item:last-child {
+    display: none;
+  }
+
+  .home-window video {
+    aspect-ratio: 1;
+    object-position: 8% 50%;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  #maps {
+    --h: 2;
+  }
+
+  #tools .grid > .card.span-6 {
+    grid-column: 1 / -1;
+  }
+
+  main > :is(#play, #questions) > .wrap.grid {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #questions .faq {
+    margin-top: auto;
+  }
+
+  .home-film {
+    width: min(100%, 500px);
+    margin-top: auto;
+  }
+
+  .home-film video {
+    aspect-ratio: 5 / 4;
+  }
+
+  #tools .panel {
+    --p-h: calc(50svh - 325px);
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) and (orientation: portrait) {
+  .home-window video {
+    aspect-ratio: 1;
+    object-position: 8% 50%;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) and (min-height: 1100px) {
+  .home-film video {
+    aspect-ratio: 1;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 820px) {
+  #questions .faq > .faq__item {
+    padding-block: var(--s-4);
+  }
+}

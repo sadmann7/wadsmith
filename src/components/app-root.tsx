@@ -3,6 +3,7 @@ import { usePathname } from "next/navigation";
 import { EpisodeScreen } from "@/components/episodes/episode-screen";
 import { parseRoomCode } from "@/lib/engine/room";
 import { playTarget } from "@/lib/episodes/published";
+import { homePath } from "@/lib/episodes/routes";
 
 import { DeviceNotice } from "./device-notice";
 import { lazyPart, PartUnavailable } from "./lazy-part";
@@ -18,7 +19,7 @@ const PublishedPlayer = lazyPart(
 );
 
 function goHome() {
-  history.pushState(null, "", "/");
+  history.pushState(null, "", homePath);
 }
 
 export function AppRoot() {

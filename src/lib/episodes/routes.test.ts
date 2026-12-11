@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   episodeSlug,
   findEpisode,
+  isHomePath,
   parseRoute,
   pathOf,
   type Route,
@@ -10,7 +11,7 @@ import {
 
 describe("routes", () => {
   it.each<[string, Route]>([
-    ["/", { kind: "home" }],
+    ["/episodes", { kind: "home" }],
     ["/maps", { kind: "featured" }],
     ["/episodes/k3j9xq2m", { kind: "episode", id: "k3j9xq2m" }],
     [
@@ -33,6 +34,13 @@ describe("routes", () => {
   ])("round-trips %s", (path, route) => {
     expect(parseRoute(path)).toEqual(route);
     expect(pathOf(route)).toBe(path);
+  });
+
+  it("keeps / as the episode list for the offline shell", () => {
+    expect(parseRoute("/")).toEqual({ kind: "home" });
+    expect(isHomePath("/")).toBe(true);
+    expect(isHomePath("/episodes/")).toBe(true);
+    expect(isHomePath("/maps")).toBe(false);
   });
 
   it("reads a lowercase slot and a trailing slash", () => {

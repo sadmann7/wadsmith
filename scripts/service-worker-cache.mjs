@@ -35,12 +35,11 @@ export function fetchOptions(key) {
 }
 
 // Routes without their own cached shell share the bare EditorLoader tree from
-// /maps; / includes SiteStrip, which only renders on / and causes a hydration
-// mismatch on other paths.
+// /maps. The landing page at / isn't cached, so offline it opens the editor.
 export function shellFor(pathname, shells) {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (shells.includes(path)) return path;
-  return shells.includes("/maps") ? "/maps" : "/";
+  return shells.includes("/maps") ? "/maps" : "/episodes";
 }
 
 export function recordActivation(history, version, now) {

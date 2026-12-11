@@ -100,6 +100,7 @@ import {
 import { publish, publishBase } from "@/lib/episodes/published";
 import {
   findEpisode,
+  isHomePath,
   parseRoute,
   pathOf,
   type Route,
@@ -715,7 +716,7 @@ export function EpisodeScreen() {
             : parsed;
         const wanted = found?.id ?? ready.episodeId;
         selectEpisode(wanted);
-        if (location.pathname === "/") setHomeId(wanted);
+        if (isHomePath(location.pathname)) setHomeId(wanted);
         await refresh(opened, wanted);
         if (stale()) return;
         if (shared) {
@@ -747,7 +748,7 @@ export function EpisodeScreen() {
           setMessage(
             "That invite link isn't valid. Ask the host for a new one.",
           );
-        } else if (route.kind === "home" && location.pathname !== "/") {
+        } else if (route.kind === "home" && !isHomePath(location.pathname)) {
           setMessage("That address doesn't match a page in Wadsmith.");
         } else if (route.kind === "map") {
           const entry = (await opened.listMaps(route.id)).find(

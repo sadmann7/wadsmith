@@ -20,15 +20,21 @@ export function SiteStrip({ path, title, description, links }: SiteStripProps) {
       </h1>
       <p className="m-0 min-w-0 flex-1 truncate">{description}</p>
       <nav aria-label="Site" className="flex shrink-0 items-center gap-3">
-        {links.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
-          >
-            {link.label}
-          </Link>
-        ))}
+        {links.map((link) => {
+          const className =
+            "text-muted-foreground underline underline-offset-4 hover:text-foreground";
+          // The home page has its own stylesheets and scripts, so it's opened
+          // as a new document.
+          return link.href === "/" ? (
+            <a key={link.href} href={link.href} className={className}>
+              {link.label}
+            </a>
+          ) : (
+            <Link key={link.href} href={link.href} className={className}>
+              {link.label}
+            </Link>
+          );
+        })}
       </nav>
     </footer>
   );

@@ -30,6 +30,7 @@ import {
   type RoomInfo,
   type RoomPlayer,
 } from "@/lib/engine/room";
+import { homePath } from "@/lib/episodes/routes";
 
 import {
   CardHeading,
@@ -283,12 +284,13 @@ function GuestShell({ children }: GuestShellProps) {
   return (
     <div className="grid min-h-dvh grid-rows-[auto_1fr_auto] bg-background text-foreground">
       <header className="flex h-[48px] items-center px-5">
-        <Link
+        {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- The home page loads its styles with the document. */}
+        <a
           href="/"
           className="text-[17px] font-bold tracking-[0.12em] text-primary no-underline"
         >
           WADSMITH
-        </Link>
+        </a>
       </header>
       <main className="grid place-items-center p-4">
         <div className="grid w-[min(420px,100%)] gap-4">{children}</div>
@@ -584,5 +586,5 @@ function Ended({ reason, info, hostGame }: EndedProps) {
 }
 
 function backHome() {
-  location.assign("/");
+  location.assign(homePath);
 }

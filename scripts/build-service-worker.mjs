@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { basename, join, parse, relative, resolve, sep } from "node:path";
 
 import { engineFiles, engineVersion } from "./engine-version.mjs";
 
@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, "..");
 const next = join(root, ".next");
 const engine = join(root, "public", "engine");
 
-const pages = ["/", "/maps", "/source"];
+const pages = ["/episodes", "/maps", "/source"];
 const icons = ["/icon.svg", "/icon.png", "/apple-icon.png"];
 const freedoom = existsSync(engine)
   ? readdirSync(engine).find((name) => /^freedoom-[\d.]+\.wad\.gz$/.test(name))
@@ -19,12 +19,21 @@ if (!freedoom || engineQuery.endsWith("unbuilt")) {
 }
 
 const version = readFileSync(join(next, "BUILD_ID"), "utf8").trim();
+// The home page is never served offline, so its pictures stay out of the cache.
+const homeMedia = readdirSync(join(root, "src", "assets", "home")).map(
+  (name) => parse(name).name,
+);
 const files = [
   ...pages,
   ...icons,
   ...listFiles(join(next, "static"))
     .map((path) => relative(join(next, "static"), path).split(sep).join("/"))
-    .filter((path) => !path.endsWith(".map") && !/opengraph-image/.test(path))
+    .filter(
+      (path) =>
+        !path.endsWith(".map") &&
+        !/opengraph-image/.test(path) &&
+        !homeMedia.some((name) => basename(path).startsWith(`${name}.`)),
+    )
     .map((path) => `/_next/static/${path}`),
   ...engineFiles.map((name) => `/engine/${name}${engineQuery}`),
   `/engine/${freedoom}`,
