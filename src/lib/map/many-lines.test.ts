@@ -198,8 +198,8 @@ describe("room numbers and tags", () => {
     expect(shiftRooms(testMap, ["sector-4"], "ceiling", 8)).toBe(testMap);
   });
 
-  it("finds the lowest tag nothing uses", () => {
-    expect(freeTag(testMap)).toBe(1);
+  it("finds the lowest tag nothing uses, skipping a wired door's own tag", () => {
+    expect(freeTag(testMap)).toBe(2);
     const used = updateLine(
       updateSector(testMap, "sector-1", { tag: 1 }),
       "v1|v15",
@@ -207,7 +207,7 @@ describe("room numbers and tags", () => {
         action: { kind: "floor-lower", trigger: "walk", repeat: false, tag: 2 },
       },
     );
-    expect(freeTag(used)).toBe(3);
+    expect(freeTag(used)).toBe(4);
   });
 });
 
