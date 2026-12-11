@@ -132,6 +132,21 @@ describe("agent actions", () => {
     expect(() =>
       runAgentAction(testMap, "setRoomHeights", ["Start room", 64, 0]),
     ).toThrow(/ceiling must be above/);
+    expect(
+      runAgentAction(testMap, "setRoomHeights", {
+        room: "Start room",
+        ceiling: 200,
+      }).map.sectors.find((sector) => sector.name === "Start room"),
+    ).toMatchObject({ floor: 0, ceiling: 200 });
+    expect(() =>
+      runAgentAction(testMap, "setRoomHeights", {
+        room: "Start room",
+        ceiling: 5000,
+      }),
+    ).toThrow('"ceiling" must be from -2048 to 2048.');
+    expect(() =>
+      runAgentAction(testMap, "setRoomHeights", { room: "Start room" }),
+    ).toThrow('setRoomHeights needs "floor", "ceiling" or both.');
     // A door needs a room on each side.
     const lonely = build(blank, [
       [

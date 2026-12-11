@@ -696,13 +696,13 @@ export const agentActions: AgentAction[] = [
   },
   {
     name: "setRoomHeights",
-    description: "Sets a room's floor and ceiling heights.",
-    params: [
-      room(),
-      { ...roomLooks[1], optional: false },
-      { ...roomLooks[2], optional: false },
-    ],
+    description:
+      "Sets a room's floor height, ceiling height or both. A height left out stays as it is.",
+    params: [room(), optional(roomLooks[1]), optional(roomLooks[2])],
     run: (map, args) => {
+      if (args.floor === undefined && args.ceiling === undefined) {
+        throw new Error('setRoomHeights needs "floor", "ceiling" or both.');
+      }
       const sector = findRoom(map, args.room);
       return { map: updateSector(map, sector.id, heightsOf(args, sector)) };
     },
