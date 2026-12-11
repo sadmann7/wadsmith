@@ -1,6 +1,6 @@
 "use client";
 
-import { applyPatch, type MapPatch } from "@rooms/map-patch";
+import { applyPatch, diffMaps, type MapPatch } from "@rooms/map-patch";
 import {
   announce,
   ariaKeyshortcuts,
@@ -895,7 +895,13 @@ export function EditorScreen({
     syncUndoable();
   };
 
-  const commit = (next: GameMap, group?: string) => {
+  const commit = (edited: GameMap, group?: string) => {
+    // An edit is made from the map as last drawn. When another landed since,
+    // in the same press or from someone else, this one goes on top of it.
+    const next =
+      mapRef.current === map
+        ? edited
+        : applyPatch(mapRef.current, diffMaps(map, edited));
     const refused = unsavedEdit(mapRef.current, next);
     if (refused) {
       refusedNotice.current = refused;
