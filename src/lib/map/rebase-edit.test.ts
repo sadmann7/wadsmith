@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { GameMap } from "./types";
+import type { GameMap, LineSettings } from "./types";
 
 import { updateSector } from "./edit";
 import { rebaseEdit } from "./rebase-edit";
@@ -112,3 +112,63 @@ it("takes a room's outline whole from the edit that changed it", () => {
   expect(merged.vertices).toEqual(outline);
   expect(merged.ceiling).toBe(200);
 });
+
+it("keeps a wall offset typed to nothing when the other offset is stepped", () => {
+  const base = walled({ sides: { r1: { offsetX: 32 } } });
+  const first = walled(undefined);
+  const second = walled({ sides: { r1: { offsetX: 32, offsetY: 1 } } });
+  expect(rebaseEdit(base, second, first).lines).toEqual({
+    w: { sides: { r1: { offsetY: 1 } } },
+  });
+});
+
+it("keeps a typed wall offset when the other is stepped to nothing", () => {
+  const base = walled({ blocksAll: true, sides: { r1: { offsetX: 1 } } });
+  const first = walled({
+    blocksAll: true,
+    sides: { r1: { offsetX: 1, offsetY: 5 } },
+  });
+  const second = walled({ blocksAll: true });
+  expect(rebaseEdit(base, second, first).lines).toEqual({
+    w: { blocksAll: true, sides: { r1: { offsetY: 5 } } },
+  });
+});
+
+it("drops wall settings that both edits leave empty", () => {
+  const base = walled({ sides: { r1: { offsetX: 1, offsetY: 5 } } });
+  const first = walled({ sides: { r1: { offsetY: 5 } } });
+  const second = walled({ sides: { r1: { offsetX: 1 } } });
+  expect(rebaseEdit(base, second, first)).not.toHaveProperty("lines");
+});
+
+it("takes the edit alone when joining would name a missing corner", () => {
+  const [corner] = room.vertices;
+  const others = Object.fromEntries(
+    Object.entries(testMap.vertices).filter(([id]) => id !== corner),
+  );
+  const first: GameMap = {
+    ...testMap,
+    vertices: others,
+    sectors: testMap.sectors.map((sector) =>
+      sector === room
+        ? { ...room, vertices: room.vertices.filter((id) => id !== corner) }
+        : sector,
+    ),
+  };
+  const second: GameMap = {
+    ...testMap,
+    sectors: testMap.sectors.map((sector) =>
+      sector === room
+        ? { ...room, vertices: room.vertices.toReversed() }
+        : sector,
+    ),
+  };
+  expect(rebaseEdit(testMap, second, first)).toBe(second);
+});
+
+function walled(settings: LineSettings | undefined): GameMap {
+  const map = { ...testMap };
+  if (settings) map.lines = { w: settings };
+  else delete map.lines;
+  return map;
+}

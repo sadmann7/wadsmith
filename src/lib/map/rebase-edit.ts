@@ -1,9 +1,25 @@
+import { missingCorners } from "@rooms/map-patch";
+
+import type { GameMap } from "./types";
+
 // The latest map with what an edit changed on the map it was made from, one
 // field at a time and as deep as the records go, so two edits made from the
 // same map both hold unless they set the same field. Lists of things with
 // ids keep the latest order, and any other list goes as the edit left it.
-export function rebaseEdit<T>(base: T, edited: T, latest: T): T {
-  return carry(base, edited, latest) as T;
+export function rebaseEdit(
+  base: GameMap,
+  edited: GameMap,
+  latest: GameMap,
+): GameMap {
+  if (latest === base) return edited;
+  if (edited === base) return latest;
+  const next = { ...(carry(base, edited, latest) as GameMap) };
+  const lines = carrySettings(base.lines, edited.lines, latest.lines);
+  if (lines) next.lines = lines as GameMap["lines"];
+  else delete next.lines;
+  // An outline goes whole, so it can name a corner the other edit removed.
+  // The edit alone is kept then, as it was before edits were joined.
+  return missingCorners(next).size > 0 ? edited : next;
 }
 
 type Fields = Record<string, unknown>;
@@ -41,6 +57,34 @@ function carry(base: unknown, edited: unknown, latest: unknown): unknown {
     ];
   }
   return getIsSame(base, edited) ? latest : edited;
+}
+
+// Wall settings are kept only while they say something: a side, a wall or
+// the whole record goes once it is empty. So a record missing on one side
+// counts as empty, and what ends up empty is dropped again.
+function carrySettings(
+  base: unknown,
+  edited: unknown,
+  latest: unknown,
+): unknown {
+  if (edited === base) return latest;
+  if (latest === base) return edited;
+  const all = [base, edited, latest];
+  if (
+    !all.some(getIsFields) ||
+    !all.every((value) => value === undefined || getIsFields(value))
+  ) {
+    return getIsSame(base, edited) ? latest : edited;
+  }
+  const [from, wanted, held] = all.map((value) =>
+    getIsFields(value) ? value : {},
+  );
+  const next: Fields = {};
+  for (const key of new Set(all.flatMap((value) => Object.keys(value ?? {})))) {
+    const value = carrySettings(from[key], wanted[key], held[key]);
+    if (value !== undefined) next[key] = value;
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 function getIsFields(value: unknown): value is Fields {
