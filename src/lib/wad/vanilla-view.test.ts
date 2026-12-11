@@ -56,6 +56,20 @@ describe("vanilla view counter", () => {
     expect(counts.openings).toBe(320);
   });
 
+  it("draws a line between sky ceilings of different heights", () => {
+    const divider = wall(100, 300, 100, -300, 0, 1);
+    const level = split(
+      { ceilingFlat: "F_SKY1", ceiling: 128 },
+      { ceilingFlat: "F_SKY1", ceiling: 200 },
+      divider,
+    );
+    expect(countView(level, 0, 0, 0, east)).toMatchObject({
+      visplanes: 2,
+      drawsegs: 2,
+      openings: 0,
+    });
+  });
+
   it("splits a plane when a wall marks columns it already used", () => {
     const level = room(
       [{}, { floor: 16 }],

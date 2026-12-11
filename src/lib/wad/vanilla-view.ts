@@ -214,8 +214,7 @@ export function countView(
   let floorPlane: Plane | null = null;
   let ceilingPlane: Plane | null = null;
 
-  const findPlane = (height: number, flat: string, light: number) => {
-    const key = planeKey(height, flat, light);
+  const findPlane = (key: string) => {
     const known = planes.find((plane) => plane.key === key);
     if (known) return known;
     const plane = {
@@ -349,22 +348,17 @@ export function countView(
     const back = seg.back === null ? null : level.sectors[seg.back];
     const closed =
       !back || back.ceiling <= front.floor || back.floor >= front.ceiling;
-    const frontCeiling = planeKey(
-      front.ceiling,
-      front.ceilingFlat,
-      front.light,
-    );
-    const frontFloor = planeKey(front.floor, front.floorFlat, front.light);
+    const frontKeys = planeKeys(front);
+    const backKeys = back && planeKeys(back);
     let markCeiling =
-      !back ||
-      closed ||
-      frontCeiling !== planeKey(back.ceiling, back.ceilingFlat, back.light);
-    let markFloor =
-      !back ||
-      closed ||
-      frontFloor !== planeKey(back.floor, back.floorFlat, back.light);
+      !backKeys || closed || frontKeys.ceiling !== backKeys.ceiling;
+    let markFloor = !backKeys || closed || frontKeys.floor !== backKeys.floor;
     const masked = seg.masked;
-    if (!markCeiling && !markFloor && !masked) return;
+    const sameHeights =
+      back !== null &&
+      back.ceiling === front.ceiling &&
+      back.floor === front.floor;
+    if (sameHeights && !markCeiling && !markFloor && !masked) return;
     if (front.floor >= eyeZ) markFloor = false;
     if (front.ceiling <= eyeZ && front.ceilingFlat !== skyFlat) {
       markCeiling = false;
@@ -478,13 +472,11 @@ export function countView(
     const subsector = level.subsectors[index];
     if (!subsector || subsector.count === 0) return;
     const sector = level.sectors[level.segs[subsector.first].front];
-    floorPlane =
-      sector.floor < eyeZ
-        ? findPlane(sector.floor, sector.floorFlat, sector.light)
-        : null;
+    const keys = planeKeys(sector);
+    floorPlane = sector.floor < eyeZ ? findPlane(keys.floor) : null;
     ceilingPlane =
       sector.ceiling > eyeZ || sector.ceilingFlat === skyFlat
-        ? findPlane(sector.ceiling, sector.ceilingFlat, sector.light)
+        ? findPlane(keys.ceiling)
         : null;
     addSprites(sector);
     for (let seg = 0; seg < subsector.count; seg += 1) {
@@ -525,6 +517,23 @@ function sectorAt(level: Level, x: number, y: number) {
   const subsector = level.subsectors[child & ~subsectorChild];
   const seg = subsector && level.segs[subsector.first];
   return seg ? level.sectors[seg.front] : undefined;
+}
+
+const knownKeys = new WeakMap<
+  LevelSector,
+  { floor: string; ceiling: string }
+>();
+
+function planeKeys(sector: LevelSector) {
+  let keys = knownKeys.get(sector);
+  if (!keys) {
+    keys = {
+      floor: planeKey(sector.floor, sector.floorFlat, sector.light),
+      ceiling: planeKey(sector.ceiling, sector.ceilingFlat, sector.light),
+    };
+    knownKeys.set(sector, keys);
+  }
+  return keys;
 }
 
 function planeKey(height: number, flat: string, light: number) {
