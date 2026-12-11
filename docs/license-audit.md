@@ -10,18 +10,18 @@ The audit found four files derived from GPL code, and the maintainer chose a mix
 
 | File | License | Why |
 | --- | --- | --- |
-| `src/lib/wad/vanilla-view.ts` | GPL-2.0-or-later | id Software's 1999 GPL release ships the GPL-2.0 text, and its notices name no version. Section 9 of that license then allows any version, and Chocolate Doom and Woof carry the same code as version 2 or later |
+| `src/lib/wad/vanilla-view.ts` | GPL-2.0-or-later | In id Software's 1999 GPL release (`linuxdoom-1.10.src.tgz` in idgames' `doomsrc.zip`), the headers of `r_bsp.c`, `r_segs.c`, `r_plane.c` and `r_things.c` say "either version 2 of the License, or (at your option) any later version". The id-Software/DOOM GitHub repository still has the 1997 headers, so it isn't the source to cite |
 | `src/lib/map/doom-info.ts` | GPL-2.0-or-later | Woof's `info.c` says "version 2 of the License, or (at your option) any later version" |
-| `src/lib/map/hexen-actions.ts` | GPL-3.0-only | The `xlat` files have no header. GZDoom's `docs/licenses/README.TXT` says "All script code in gzdoom.pk3 is licensed under the GPL v3 unless noted otherwise", with no "or later" |
+| `src/lib/map/hexen-actions.ts` | GPL-3.0-only | The `xlat` files have no header. GZDoom's `docs/licenses/README.TXT` says "All script code in gzdoom.pk3 is licensed under the GPL v3 unless noted otherwise", with no "or later". GZDoom's C++ files say version 3 or later, so this is the conservative reading |
 | `src/lib/map/hexen-actions.test.ts` | GPL-3.0-only | Rebuilds the same `xlat` rows |
 
-The license texts are in `LICENSES/`, and `package.json` says `MIT AND GPL-2.0-or-later AND GPL-3.0-only`. The built editor includes all four files. GPL-3.0-only code can only be combined with GPL-2.0-or-later code under version 3, so the app as distributed is under GPL-3.0. The compiled engine stays GPL-2.0-or-later. Clean-room rewrites of the four files are open as #369, #371 and #372, to be judged separately.
+The license texts are in `LICENSES/`, and `package.json` says `MIT AND GPL-2.0-or-later AND GPL-3.0-only`. The built editor includes all of them but the test. GPL-3.0-only code can only be combined with GPL-2.0-or-later code under version 3, so the app as distributed is under GPL-3.0. The compiled engine stays GPL-2.0-or-later. Clean-room rewrites of the four files are open as [#369](https://github.com/sadmann7/wadsmith/pull/369), [#371](https://github.com/sadmann7/wadsmith/pull/371) and [#372](https://github.com/sadmann7/wadsmith/pull/372), to be judged separately.
 
 The rest of this document is the audit as of `0e12715`, before the relicense.
 
 | Verdict | Files |
 | --- | --- |
-| Our own code | 51 |
+| Our own code | 52 |
 | Follows a public format spec only | 11 |
 | Derived from GPL code, blocks MIT | 4 |
 | Derived from GPL code, stays GPL with the engine | 1 (`engine/woof.patch`) |
@@ -196,6 +196,7 @@ The grep from the issue, `git grep -liE "doom ?builder|udb|gzdoom|zdbsp|glbsp|ze
 | `src/lib/preview/movers.ts` | Works out where doors, lifts and stairs stop from documented behavior; `0x199257` is one measured fact about the donut overrun, not code |
 | `src/lib/preview/render.ts` | WebGL preview of the map |
 | `src/lib/map/line-of-fire.ts` | Geometry of a hitscan lane |
+| `src/lib/wad/assets.ts` | Its light bands follow the engine's documented light-table formula in a few lines, not copied code |
 | `src/lib/map/reach.ts` | Graph search over rooms |
 | `src/lib/map/stuck.ts` | Bounding-box overlap checks |
 | `src/lib/map/standing.ts` | Nearest free spot by repeated pushes |

@@ -42,6 +42,6 @@ This repository is MIT (see `LICENSE`), except these files, which are derived fr
 | `src/lib/map/hexen-actions.ts` | GPL-3.0-only | GZDoom's `xlat` tables |
 | `src/lib/map/hexen-actions.test.ts` | GPL-3.0-only | GZDoom's `xlat` tables |
 
-The license texts are in `LICENSES/`. The editor as built includes these files, so the app as distributed, including wadsmith.com, is under GPL-3.0.
+The license texts are in `LICENSES/`. The editor as built includes all of them but the test, so the app as distributed, including wadsmith.com, is under GPL-3.0.
 
 The compiled engine is Woof with `engine/woof.patch`, under GPL-2.0-or-later as before. Freedoom is BSD-licensed. Neither Woof nor Freedoom is committed here; `setup:engine` writes their licenses, and the notices for everything else linked into the engine, to `public/engine`. Anything that distributes Wadsmith or the compiled engine must offer the matching source: this repository, the pinned Woof commit and `engine/woof.patch`.
