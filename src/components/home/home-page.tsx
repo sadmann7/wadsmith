@@ -449,9 +449,8 @@ export function HomePage() {
             </div>
             <div className="footer__legal">
               <span>
-                Wadsmith&apos;s code is MIT licensed, and the editor as served
-                here is under the GPL. It plays maps in Woof with game data from
-                Freedoom.
+                The code is MIT licensed, and the editor served here is under
+                the GPL. It runs Woof with Freedoom&apos;s game data.
               </span>
             </div>
           </div>
