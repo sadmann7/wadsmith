@@ -638,8 +638,12 @@ function validateNeighbors(map: GameMap, issues: MapIssue[]) {
     map.sectors.map((sector) => boxOf(sectorPolygon(map, sector))),
   );
   const overlapping = new Set<string>();
+  const names = new Map<string, number>();
+  for (const { name } of map.sectors) {
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
   const roomName = (sector: Sector) =>
-    map.sectors.filter(({ name }) => name === sector.name).length > 1
+    (names.get(sector.name) ?? 0) > 1
       ? `${sector.name} (${sector.id})`
       : sector.name;
   for (const [index, sector] of map.sectors.entries()) {
