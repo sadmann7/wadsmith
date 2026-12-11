@@ -1,449 +1,648 @@
 import { describe, expect, it } from "vitest";
 
+import { defined } from "@/lib/defined";
+
+import {
+  fieldValue,
+  generalizedClass,
+  generalizedKind,
+  generalizedTrigger,
+} from "./boom";
 import {
   doomActionFor,
   doomSectorSpecialFor,
   type HexenAction,
+  hexenSpecialName,
   hexenTranslations,
   type HexenTrigger,
+  orderedChanges,
 } from "./hexen-actions";
 
-const action = (
-  special: number,
-  args: number[],
-  trigger: HexenTrigger,
-  repeat = false,
-  id = 0,
-): HexenAction => ({
+const hexen = {
+  Door_Close: 10,
+  Door_Open: 11,
+  Door_Raise: 12,
+  Door_LockedRaise: 13,
+  Floor_LowerToLowest: 21,
+  Floor_RaiseToNearest: 25,
+  Floor_RaiseAndCrushDoom: 99,
+  Ceiling_CrushAndRaiseA: 196,
+  Plat_PerpetualRaiseLip: 207,
+  Plat_DownWaitUpStay: 62,
+  Polyobj_Move: 4,
+  Teleport: 70,
+  Teleport_NoFog: 71,
+  ACS_Execute: 80,
+  Scroll_Texture_Left: 100,
+  Light_Flicker: 115,
+  Ceiling_CrushAndRaiseSilentDist: 104,
+  Ceiling_CrushAndRaiseDist: 168,
+  Generic_Crusher2: 169,
+  Generic_Floor: 200,
+  Generic_Ceiling: 201,
+  Generic_Door: 202,
+  Generic_Lift: 203,
+  Generic_Stairs: 204,
+  Generic_Crusher: 205,
+  Plat_DownWaitUpStayLip: 206,
+  Transfer_Heights: 209,
+  Teleport_Line: 215,
+  Sector_SetFriction: 219,
+  Scroll_Floor: 223,
+  Scroll_Ceiling: 224,
+  Scroll_Texture_Offsets: 225,
+  Plat_ToggleCeiling: 231,
+  Light_StrobeDoom: 232,
+  Floor_RaiseToLowestCeiling: 238,
+  Exit_Normal: 243,
+  Exit_Secret: 244,
+  Generic_CrusherDist: 284,
+};
+
+type Name = keyof typeof hexen;
+
+const doom = (special: number, tag: number, changes: string[] = []) => ({
   special,
-  id,
-  args: [...args, 0, 0, 0, 0, 0].slice(0, 5),
-  trigger,
-  repeat,
+  tag,
+  changes,
 });
 
 describe("Hexen line specials", () => {
   it("bring every Doom special back as itself, with its tag", () => {
-    for (const [doom, trigger, repeat, special, args] of hexenTranslations) {
-      const given = action(
-        special,
-        args.map((arg) => (arg === "tag" ? 7 : (arg ?? 0))),
+    expect(hexenTranslations.map(([special]) => special)).toEqual(
+      Array.from({ length: 269 }, (_, index) => index + 1),
+    );
+    for (const [
+      special,
+      trigger,
+      repeat,
+      hexenSpecial,
+      args,
+    ] of hexenTranslations) {
+      const takesTag = args.includes("tag");
+      const given: HexenAction = {
+        special: hexenSpecial,
+        id: takesTag ? 0 : 7,
+        args: args.map((arg) => (arg === "tag" ? 7 : (arg ?? 0))),
         trigger,
         repeat,
-        7,
-      );
-      expect(doomActionFor(given), `special ${doom}`).toEqual({
-        special: doom,
-        tag: args.includes("tag") ? 7 : 0,
-        changes: [],
-      });
+      };
+      expect(doomActionFor(given), `type ${special}`).toEqual(doom(special, 7));
     }
+  });
+
+  it("read Doom's documented speeds, waits and keys", () => {
+    expect(
+      doomActionFor(action("Door_Raise", [3, 16, 150, 0], "use", true)),
+    ).toEqual(doom(63, 3));
+    expect(
+      doomActionFor(action("Door_Raise", [3, 64, 150, 0], "walk")),
+    ).toEqual(doom(108, 3));
+    expect(
+      doomActionFor(
+        action("Plat_DownWaitUpStayLip", [3, 64, 105, 0, 0], "use", true),
+      ),
+    ).toEqual(doom(123, 3));
+    expect(
+      doomActionFor(action("Plat_PerpetualRaiseLip", [3, 8, 105, 0], "walk")),
+    ).toEqual(doom(53, 3));
+    expect(
+      doomActionFor(action("Light_StrobeDoom", [3, 5, 35], "walk", true)),
+    ).toEqual(doom(156, 3));
+    expect(
+      doomActionFor(
+        action("Scroll_Texture_Left", [64, 0], "none", false, { id: 2 }),
+      ),
+    ).toEqual(doom(48, 2));
   });
 
   it("open a door by its own sector when it names no tag", () => {
-    expect(doomActionFor(action(12, [0, 16, 150], "use", true))).toEqual({
-      special: 1,
-      tag: 0,
-      changes: [],
-    });
-    expect(doomActionFor(action(11, [0, 64], "use"))).toMatchObject({
-      special: 118,
-    });
-    expect(doomActionFor(action(12, [0, 16, 150], "walk"))).toBeNull();
+    expect(
+      doomActionFor(action("Door_Raise", [0, 16, 150, 0], "use", true)),
+    ).toEqual(doom(1, 0));
+    expect(
+      doomActionFor(action("Door_Raise", [0, 16, 150, 5], "use", true)),
+    ).toEqual(doom(1, 5));
+    expect(doomActionFor(action("Door_Open", [0, 64, 0], "use"))).toEqual(
+      doom(118, 0),
+    );
+    expect(
+      doomActionFor(action("Door_Raise", [5, 16, 150, 6], "use", true)),
+    ).toEqual(doom(63, 5, ["light"]));
+    expect(
+      doomActionFor(action("Door_Raise", [0, 16, 150, 0], "walk")),
+    ).toBeNull();
   });
 
   it("pick the nearest speed and delay and say so", () => {
-    expect(doomActionFor(action(12, [3, 48, 150], "use"))).toEqual({
-      special: 111,
-      tag: 3,
-      changes: ["speed"],
-    });
-    expect(doomActionFor(action(12, [3, 16, 105], "walk", true))).toEqual({
-      special: 90,
-      tag: 3,
-      changes: ["delay"],
-    });
-    expect(doomActionFor(action(21, [3, 24], "walk"))).toMatchObject({
-      special: 38,
-      changes: ["speed"],
-    });
+    expect(
+      doomActionFor(action("Door_Raise", [3, 48, 150, 0], "use", true)),
+    ).toEqual(doom(114, 3, ["speed"]));
+    expect(
+      doomActionFor(action("Door_Raise", [3, 30, 100, 0], "use", true)),
+    ).toEqual(doom(63, 3, ["speed", "delay"]));
+    expect(
+      doomActionFor(action("Floor_LowerToLowest", [3, 20], "use", true)),
+    ).toEqual(doom(60, 3, ["speed"]));
+    expect(
+      doomActionFor(action("Floor_RaiseToNearest", [3, 24], "use", true)),
+    ).toEqual(doom(132, 3, ["speed"]));
   });
 
   it("keep a switch once or repeatable, choosing the other only when Doom has no such one", () => {
-    expect(doomActionFor(action(243, [], "use"))).toMatchObject({
-      special: 11,
-      changes: [],
-    });
-    expect(doomActionFor(action(243, [], "use", true))).toMatchObject({
-      special: 11,
-      changes: ["repeat"],
-    });
+    expect(
+      doomActionFor(action("Floor_LowerToLowest", [3, 32], "use")),
+    ).toEqual(doom(23, 3, ["speed"]));
+    expect(doomActionFor(action("Plat_ToggleCeiling", [3], "use"))).toEqual(
+      doom(211, 3, ["repeat"]),
+    );
+    expect(doomActionFor(action("Exit_Normal", [0], "shoot", true))).toEqual(
+      doom(197, 0, ["repeat"]),
+    );
   });
 
   it("match locked doors by key color, skull or card", () => {
-    expect(doomActionFor(action(13, [0, 16, 150, 129], "use", true))).toEqual({
-      special: 28,
-      tag: 0,
-      changes: [],
-    });
-    expect(doomActionFor(action(13, [0, 16, 150, 3], "use", true))).toEqual({
-      special: 27,
-      tag: 0,
-      changes: ["key"],
-    });
-    expect(doomActionFor(action(13, [4, 64, 0, 2], "use"))).toMatchObject({
-      special: 133,
-      tag: 4,
-    });
-    expect(doomActionFor(action(13, [0, 16, 150, 100], "use"))).toBeNull();
+    const locked = (lock: number, tag = 0, speed = 16, delay = 150) =>
+      doomActionFor(
+        action("Door_LockedRaise", [tag, speed, delay, lock, 0], "use", true),
+      );
+    expect(locked(130)).toEqual(doom(26, 0));
+    expect(locked(133)).toEqual(doom(26, 0));
+    expect(locked(129)).toEqual(doom(28, 0));
+    expect(locked(131)).toEqual(doom(27, 0));
+    expect(locked(2)).toEqual(doom(26, 0, ["key"]));
+    expect(locked(4)).toEqual(doom(28, 0, ["key"]));
+    expect(locked(131, 5, 64, 0)).toEqual(doom(136, 5));
+    expect(locked(100)).toBeNull();
+    expect(locked(7)).toBeNull();
   });
 
   it("read the plain lift and crusher specials as their Doom ones", () => {
-    expect(doomActionFor(action(62, [5, 32, 105], "walk", true))).toEqual({
-      special: 88,
-      tag: 5,
-      changes: ["height"],
-    });
-    expect(doomActionFor(action(62, [5, 64, 105], "use"))).toMatchObject({
-      special: 122,
-    });
-    expect(doomActionFor(action(42, [5, 8, 10], "walk"))).toEqual({
-      special: 25,
-      tag: 5,
-      changes: ["speed"],
-    });
+    expect(
+      doomActionFor(
+        action("Plat_DownWaitUpStayLip", [3, 32, 105, 0, 0], "use", true),
+      ),
+    ).toEqual(doom(62, 3));
+    expect(
+      doomActionFor(action("Plat_DownWaitUpStay", [3, 32, 105], "use", true)),
+    ).toEqual(doom(62, 3, ["where it stops"]));
+    expect(
+      doomActionFor(
+        action("Ceiling_CrushAndRaiseDist", [3, 8, 8, 10, 0], "walk"),
+      ),
+    ).toEqual(doom(25, 3));
+    expect(
+      doomActionFor(
+        action("Ceiling_CrushAndRaiseDist", [3, 8, 16, 10, 0], "walk", true),
+      ),
+    ).toEqual(doom(77, 3));
+    expect(
+      doomActionFor(
+        action("Ceiling_CrushAndRaiseSilentDist", [3, 8, 8, 10, 0], "walk"),
+      ),
+    ).toEqual(doom(141, 3));
+    expect(
+      doomActionFor(action("Ceiling_CrushAndRaiseA", [3, 8, 8, 10], "walk")),
+    ).toEqual(doom(25, 3, ["where it stops"]));
+    expect(
+      doomActionFor(
+        action("Ceiling_CrushAndRaiseDist", [3, 8, 8, 25, 0], "walk"),
+      ),
+    ).toEqual(doom(25, 3, ["damage"]));
   });
 
   it("send teleports, exits and shot lines through their own triggers", () => {
-    expect(doomActionFor(action(70, [0, 9], "walk", true))).toEqual({
-      special: 97,
-      tag: 9,
-      changes: [],
-    });
-    expect(doomActionFor(action(70, [0, 9], "monster-walk"))).toMatchObject({
-      special: 125,
-    });
-    expect(doomActionFor(action(244, [], "walk"))).toMatchObject({
-      special: 124,
-    });
-    expect(doomActionFor(action(243, [], "shoot"))).toMatchObject({
-      special: 197,
-    });
-    expect(doomActionFor(action(215, [0, 8], "walk", false, 8))).toEqual({
-      special: 243,
-      tag: 8,
-      changes: [],
-    });
+    expect(doomActionFor(action("Teleport", [0, 4, 0], "walk"))).toEqual(
+      doom(39, 4),
+    );
+    expect(
+      doomActionFor(action("Teleport", [0, 4, 0], "monster-walk")),
+    ).toEqual(doom(125, 4));
+    expect(
+      doomActionFor(action("Teleport", [0, 4, 0], "monster-walk", true)),
+    ).toEqual(doom(126, 4));
+    expect(doomActionFor(action("Teleport", [0, 4, 1], "walk"))).toEqual(
+      doom(39, 4, ["fog"]),
+    );
+    expect(
+      doomActionFor(action("Teleport_NoFog", [0, 1, 4, 0], "monster-walk")),
+    ).toEqual(doom(268, 4));
+    expect(
+      doomActionFor(action("Teleport_NoFog", [0, 2, 4, 0], "walk")),
+    ).toEqual(doom(207, 4));
+    expect(
+      doomActionFor(action("Teleport_NoFog", [0, 3, 4, 0], "walk")),
+    ).toEqual(doom(207, 4, ["Boom bug"]));
+    expect(
+      doomActionFor(action("Teleport_Line", [0, 4, 1], "walk", true)),
+    ).toEqual(doom(263, 4));
+    expect(doomActionFor(action("Exit_Secret", [0], "shoot"))).toEqual(
+      doom(198, 0),
+    );
+    expect(
+      doomActionFor(action("Exit_Normal", [2], "use", false, { id: 9 })),
+    ).toEqual(doom(11, 9, ["start spot"]));
+    expect(
+      doomActionFor(action("Floor_RaiseToLowestCeiling", [3, 8], "shoot")),
+    ).toEqual(doom(24, 3));
+    expect(
+      doomActionFor(action("Door_Open", [3, 16, 0], "shoot", true)),
+    ).toEqual(doom(46, 3));
+    expect(
+      doomActionFor(action("Light_StrobeDoom", [3, 5, 35], "shoot")),
+    ).toBeNull();
   });
 
   it("drop what has no Doom equivalent", () => {
-    for (const given of [
-      action(80, [1], "use"),
-      action(12, [3, 16, 150], "none"),
-      action(70, [4, 0], "walk"),
-      action(23, [3, 8, 64], "walk"),
-      action(112, [3, 128], "walk"),
-      action(100, [64], "walk"),
-      action(215, [1, 2], "walk", true, 1),
-      action(215, [0, 0], "walk"),
-    ]) {
-      expect(doomActionFor(given), JSON.stringify(given)).toBeNull();
-    }
+    expect(doomActionFor(action("ACS_Execute", [1, 0], "use"))).toBeNull();
+    expect(
+      doomActionFor(action("Polyobj_Move", [1, 8, 0, 64], "use")),
+    ).toBeNull();
+    expect(
+      doomActionFor(action("Light_Flicker", [3, 255, 0], "walk")),
+    ).toBeNull();
+    expect(doomActionFor(action("Teleport", [5, 0, 0], "walk"))).toBeNull();
+    expect(
+      doomActionFor(action("Floor_LowerToLowest", [3, 8], "none")),
+    ).toBeNull();
+    expect(
+      doomActionFor(action("Sector_SetFriction", [3, 50], "none")),
+    ).toBeNull();
+    expect(
+      doomActionFor(action("Scroll_Floor", [3, 0, 0, 130, 128], "none")),
+    ).toBeNull();
+    expect(hexenSpecialName(hexen.ACS_Execute)).toBe("ACS scripts");
+    expect(hexenSpecialName(hexen.Door_Raise)).toBe("Door_Raise");
+    expect(hexenSpecialName(9999)).toBe("Hexen special 9999");
   });
 });
 
 describe("Hexen generalized specials", () => {
-  it("bring every Boom generalized special back from GZDoom's translation", () => {
+  it("bring every Boom generalized special back from its documented translation", () => {
+    let asDoom = 0;
     for (let boom = 0x2f80; boom < 0x8000; boom += 1) {
-      const given = gzdoomForm(boom);
-      const expected = boom === 0x4040 ? 40 : boom;
-      expect(doomActionFor(given), boom.toString(16)).toEqual({
-        special: expected,
-        tag: given.args[0],
-        changes: [],
-      });
+      const given = defined(genericFormOf(boom));
+      const result = doomActionFor(given);
+      expect(result?.changes, `special ${boom}`).toEqual([]);
+      const special = defined(result).special;
+      if (special === boom) continue;
+      if (special > 269) {
+        expect(generalizedKind(special)?.class).toBe(
+          generalizedKind(boom)?.class,
+        );
+        expect(doomActionFor(defined(genericFormOf(special)))).toEqual(result);
+        continue;
+      }
+      asDoom += 1;
+      const [, trigger, repeat] = defined(
+        hexenTranslations.find(([each]) => each === special),
+      );
+      const { trigger: boomTrigger, repeat: boomRepeat } =
+        generalizedTrigger(boom);
+      expect([trigger === "walk", repeat]).toEqual([
+        boomTrigger === "walk",
+        boomRepeat,
+      ]);
     }
+    expect(asDoom).toBeGreaterThan(0);
+    expect(
+      doomActionFor(defined(genericFormOf(0x3c00 | 3 | (1 << 8)))),
+    ).toEqual(doom(63, 3));
   });
 
   it("pick the nearest speed, height and wait and say so", () => {
-    expect(doomActionFor(action(200, [3, 20, 0, 2], "use"))).toEqual({
-      special: 0x6000 | 2 | (1 << 3) | (1 << 7),
-      tag: 3,
-      changes: ["speed"],
-    });
-    expect(doomActionFor(action(200, [3, 8, 128, 0, 8], "use"))).toEqual({
-      special: 0x6000 | 2 | (1 << 6) | (7 << 7),
-      tag: 3,
-      changes: ["height"],
-    });
-    expect(doomActionFor(action(202, [3, 16, 1, 0, 1], "use"))).toEqual({
-      special: 0x3800 | 2 | (1 << 5) | (1 << 6),
-      tag: 3,
-      changes: [],
-    });
-    expect(doomActionFor(action(202, [3, 16, 0, 8, 1], "use"))).toMatchObject({
-      special: 0x3800 | 2 | (1 << 6),
-      changes: ["delay"],
-    });
-    expect(doomActionFor(action(204, [3, 4, 8, 0, 1], "use"))).toMatchObject({
-      changes: ["stairs reset"],
-    });
+    const floor = defined(generalizedClass("floor"));
+    expect(
+      doomActionFor(action("Generic_Floor", [3, 12, 40, 0, 0], "walk", true)),
+    ).toEqual(
+      doom(floor.base | 1 | (1 << 3) | (7 << 7), 3, ["speed", "height"]),
+    );
+    expect(
+      doomActionFor(action("Generic_Door", [3, 40, 2, 100, 0], "use", true)),
+    ).toEqual(
+      doom(0x3c00 | 3 | (1 << 3) | (2 << 5) | (2 << 8), 3, ["speed", "delay"]),
+    );
+    expect(
+      doomActionFor(action("Generic_Lift", [3, 20, 30, 2, 0], "shoot")),
+    ).toEqual(
+      doom(0x3400 | 4 | (1 << 3) | (1 << 6) | (1 << 8), 3, ["speed", "delay"]),
+    );
   });
 
   it("use a generalized special over a Doom one when monsters can trigger it", () => {
-    expect(doomActionFor(action(201, [3, 8, 0, 1, 8], "walk"))).toMatchObject({
-      special: 40,
-    });
+    const lowest = [3, 8, 0, 2, 0];
+    expect(doomActionFor(action("Generic_Floor", lowest, "use"))).toEqual(
+      doom(23, 3),
+    );
     expect(
-      doomActionFor({
-        ...action(201, [3, 8, 0, 1, 8], "walk"),
-        monsters: true,
-      }),
-    ).toEqual({
-      special: 0x4000 | (1 << 5) | (1 << 6),
-      tag: 3,
-      changes: [],
-    });
+      doomActionFor(
+        action("Generic_Floor", lowest, "use", false, { monsters: true }),
+      ),
+    ).toEqual(doom(0x6000 | 2 | (1 << 5) | (1 << 7), 3));
+    expect(
+      doomActionFor(
+        action("Generic_Door", [3, 16, 0, 34, 0], "use", true, {
+          monsters: true,
+        }),
+      ),
+    ).toEqual(doom(0x3c00 | 3 | (1 << 7) | (1 << 8), 3));
+    expect(
+      doomActionFor(
+        action("Floor_LowerToLowest", [3, 8], "use", false, { monsters: true }),
+      ),
+    ).toEqual(doom(23, 3, ["monsters"]));
   });
 
   it("keep what Boom can't say as the nearest one", () => {
-    expect(doomActionFor(action(202, [3, 16, 2, 34, 1], "use"))).toMatchObject({
-      special: 0x3c00 | 2 | (2 << 5) | (1 << 8),
-      changes: ["key"],
-    });
+    const crusher = 0x2f80 | 2 | (1 << 3);
     expect(
-      doomActionFor({
-        ...action(200, [3, 8, 0, 2, 1], "walk"),
-        monsters: true,
-      }),
-    ).toMatchObject({
-      special: 0x6000 | (1 << 7) | (1 << 10),
-      changes: ["monsters"],
-    });
-    expect(doomActionFor(action(203, [3, 32, 24, 1], "monster-walk"))).toEqual({
-      special: 0x3400 | (1 << 3) | (1 << 5) | (1 << 6),
-      tag: 3,
-      changes: ["trigger"],
-    });
-    expect(doomActionFor(action(169, [3, 16, 16, 0, 10], "use"))).toEqual({
-      special: 0x2f80 | 2 | (1 << 3),
-      tag: 3,
-      changes: ["where it stops", "crushing"],
-    });
+      doomActionFor(action("Generic_Crusher", [3, 16, 16, 0, 10], "use")),
+    ).toEqual(doom(crusher, 3, ["where it stops"]));
+    expect(
+      doomActionFor(action("Generic_CrusherDist", [3, 16, 16, 0, 25], "use")),
+    ).toEqual(doom(crusher, 3, ["damage"]));
+    expect(
+      doomActionFor(action("Generic_CrusherDist", [3, 16, 8, 0, 10], "use")),
+    ).toEqual(doom(49, 3, ["speed"]));
+    expect(
+      doomActionFor(
+        action("Generic_Floor", [3, 8, 0, 2, 3 | 16], "use", false, {
+          monsters: true,
+        }),
+      ),
+    ).toEqual(
+      doom(0x6000 | 2 | (1 << 7) | (3 << 10) | (1 << 12), 3, ["monsters"]),
+    );
   });
 
   it("say what the nearest one changes", () => {
-    const changes = (given: HexenAction) => doomActionFor(given)?.changes;
-    expect(changes(action(12, [3, 48, 105], "walk", true))).toEqual([
-      "speed",
-      "delay",
-    ]);
-    expect(changes(action(12, [3, 16, 150, 5], "use"))).toEqual(["light"]);
-    expect(changes(action(217, [3, 2, 8, 15, 30], "walk"))).toEqual([
-      "delay",
-      "stairs reset",
-    ]);
-    expect(changes(action(204, [3, 4, 12], "use"))).toEqual(["step"]);
-    expect(changes(action(203, [3, 32, 30, 1], "use"))).toEqual(["delay"]);
-    expect(changes(action(205, [3, 16, 16, 0, 10], "use"))).toEqual([
-      "where it stops",
-    ]);
-    expect(changes(action(284, [3, 16, 8, 0, 20], "use"))).toEqual([
-      "speed",
-      "damage",
-    ]);
-    expect(changes(action(100, [64, 2], "none"))).toEqual([
-      "which parts scroll",
-    ]);
-    expect(changes({ ...action(21, [3, 8], "walk"), monsters: true })).toEqual([
-      "monsters",
-    ]);
+    expect(
+      doomActionFor(action("Generic_Stairs", [3, 6, 12, 1, 30], "use")),
+    ).toEqual(
+      doom(0x3000 | 2 | (1 << 3) | (2 << 6) | (1 << 8), 3, [
+        "speed",
+        "step",
+        "stairs reset",
+      ]),
+    );
+    expect(
+      doomActionFor(action("Generic_Door", [5, 16, 0, 34, 2], "use", true)),
+    ).toEqual(doom(0x3800 | 3 | (2 << 6), 5));
+    expect(
+      doomActionFor(action("Generic_Door", [5, 16, 0, 34, 2], "walk", true)),
+    ).toEqual(doom(0x3800 | 1 | (2 << 6), 5));
+  });
+
+  it("keep monsters off a line that didn't let them trigger it", () => {
+    expect(
+      doomActionFor(action("Generic_Lift", [3, 32, 24, 1, 0], "walk")),
+    ).toEqual(doom(0x3400 | (2 << 3) | (1 << 6), 3));
+    expect(
+      doomActionFor(action("Generic_Door", [3, 16, 0, 34, 0], "walk")),
+    ).toEqual(doom(0x3c00 | (1 << 8), 3));
+    expect(doomActionFor(action("Floor_LowerToLowest", [3, 8], "use"))).toEqual(
+      doom(23, 3),
+    );
   });
 
   it("leave monsters out of the changes when Doom lets them trigger it too", () => {
     expect(
-      doomActionFor({
-        ...action(12, [0, 16, 150], "use", true),
-        monsters: true,
-      }),
-    ).toEqual({ special: 1, tag: 0, changes: [] });
+      doomActionFor(
+        action("Generic_Door", [0, 16, 0, 34, 0], "use", true, {
+          monsters: true,
+        }),
+      ),
+    ).toEqual(doom(1, 0));
     expect(
-      doomActionFor({ ...action(70, [0, 9], "walk", true), monsters: true }),
-    ).toMatchObject({ special: 97, changes: [] });
-    expect(
-      doomActionFor({ ...action(70, [0, 9], "monster-walk"), monsters: true }),
-    ).toMatchObject({ special: 125, changes: [] });
-    expect(
-      doomActionFor({ ...action(100, [64], "none"), monsters: true }),
-    ).toMatchObject({ special: 48, changes: [] });
+      doomActionFor(
+        action("Generic_Lift", [3, 32, 24, 1, 0], "walk", false, {
+          monsters: true,
+        }),
+      ),
+    ).toEqual(doom(10, 3));
   });
 
-  it("leave out the arguments GZDoom ignores", () => {
-    expect(doomActionFor(action(238, [3, 8, 0, 0, 8], "walk"))).toEqual({
-      special: 5,
-      tag: 3,
-      changes: [],
-    });
-    expect(doomActionFor(action(61, [3, 1], "walk"))).toMatchObject({
-      special: 54,
-      changes: [],
-    });
+  it("leave out the arguments that are ignored", () => {
+    expect(
+      doomActionFor(action("Generic_Door", [3, 16, 1, 99, 0], "use", true)),
+    ).toEqual(doom(61, 3));
+    expect(
+      doomActionFor(action("Generic_Floor", [3, 8, 77, 2, 0], "use")),
+    ).toEqual(doom(23, 3));
+    expect(
+      doomActionFor(action("Generic_Lift", [3, 32, 24, 1, 99], "use", true)),
+    ).toEqual(doom(62, 3));
+    expect(
+      doomActionFor(action("Scroll_Ceiling", [3, 4, 0, 200, 100], "none")),
+    ).toEqual(doom(250, 3));
   });
 
-  it("play a mode that GZDoom plays like Doom as the Doom action", () => {
-    const plain = (given: HexenAction, special: number) =>
-      expect(doomActionFor(given)).toEqual({ special, tag: 3, changes: [] });
-    plain(action(61, [3, 0, 0, 1], "walk"), 54);
-    plain(action(61, [3, 0, 0, 3], "walk"), 54);
-    plain(action(228, [3, 4, 0, 1], "walk"), 22);
-    plain(action(228, [3, 4, 0, 0, 5], "walk"), 22);
-    plain(action(44, [3, 1], "walk"), 57);
-    plain(action(44, [3, 0, 4], "walk"), 57);
-    expect(doomActionFor(action(100, [64, 7], "none"))).toMatchObject({
-      special: 48,
-      changes: [],
-    });
-    expect(doomActionFor(action(101, [64, 9, 0, 2], "none"))).toMatchObject({
-      special: 85,
-      changes: [],
-    });
+  it("play a mode that plays like Doom as the Doom action", () => {
+    expect(
+      doomActionFor(action("Generic_Floor", [3, 8, 0, 2, 0], "use", true)),
+    ).toEqual(doom(60, 3));
+    expect(
+      doomActionFor(action("Generic_Door", [0, 64, 0, 34, 0], "use", true)),
+    ).toEqual(doom(117, 0));
+    expect(
+      doomActionFor(action("Generic_Stairs", [3, 2, 8, 1, 0], "use")),
+    ).toEqual(doom(7, 3));
+    expect(
+      doomActionFor(action("Generic_CrusherDist", [3, 8, 8, 0, 10], "walk")),
+    ).toEqual(doom(25, 3));
   });
 
   it("leave repeat out of the changes for a line with no trigger", () => {
-    expect(doomActionFor(action(100, [64], "none", true))).toMatchObject({
-      special: 48,
-      changes: [],
-    });
-    expect(doomActionFor(action(101, [64], "none", true))).toMatchObject({
-      special: 85,
-      changes: [],
-    });
+    expect(
+      doomActionFor(action("Transfer_Heights", [3, 0], "none", true)),
+    ).toEqual(doom(242, 3));
+    expect(
+      doomActionFor(
+        action("Scroll_Texture_Offsets", [0], "none", true, { id: 4 }),
+      ),
+    ).toEqual(doom(255, 4));
+    expect(
+      doomActionFor(action("Generic_Floor", [3, 8, 0, 2, 0], "none", true)),
+    ).toBeNull();
   });
 
-  it("say what a mode GZDoom plays differently changes", () => {
-    const changes = (given: HexenAction) => doomActionFor(given)?.changes;
-    expect(changes(action(61, [3, 0, 0, 2], "walk"))).toEqual(["stopping"]);
-    expect(changes(action(228, [3, 4, 0, 2], "walk"))).toEqual(["floor lock"]);
-    expect(changes(action(44, [3, 2], "walk"))).toEqual(["stopping"]);
-    expect(changes(action(101, [64, 6], "none"))).toEqual([
-      "which parts scroll",
-    ]);
+  it("say what a mode played differently changes", () => {
+    expect(
+      doomActionFor(action("Generic_Crusher2", [3, 16, 16, 0, 10], "use")),
+    ).toEqual(doom(164, 3, ["where it stops", "stopping"]));
+    expect(
+      doomActionFor(
+        action("Ceiling_CrushAndRaiseDist", [3, 8, 8, 10, 1], "walk"),
+      ),
+    ).toEqual(doom(25, 3, ["crushing"]));
+    expect(
+      doomActionFor(
+        action("Ceiling_CrushAndRaiseDist", [3, 8, 8, 10, 2], "walk"),
+      ),
+    ).toEqual(doom(25, 3, ["crushing", "stopping"]));
+    expect(
+      doomActionFor(action("Floor_RaiseAndCrushDoom", [3, 8, 10, 2], "walk")),
+    ).toEqual(doom(56, 3));
+    expect(
+      doomActionFor(action("Floor_RaiseAndCrushDoom", [3, 8, 10, 1], "walk")),
+    ).toEqual(doom(56, 3, ["stopping"]));
   });
 
   it("drop what Boom has no generalized line for", () => {
-    for (const given of [
-      action(203, [3, 32, 24, 0, 8], "use"),
-      action(202, [3, 16, 5], "use"),
-      action(202, [3, 16, 0, 34, 102], "use"),
-      action(202, [3, 16, 128], "walk"),
-      action(200, [0, 8, 0, 2], "walk"),
-      action(205, [0, 8, 8], "shoot"),
-      action(204, [3, 4, 8], "none"),
-      action(225, [0, 0, 0, 8], "none"),
-    ]) {
-      expect(doomActionFor(given), JSON.stringify(given)).toBeNull();
-    }
+    expect(
+      doomActionFor(action("Generic_Lift", [3, 32, 24, 0, 64], "use")),
+    ).toBeNull();
+    expect(
+      doomActionFor(action("Generic_Door", [3, 16, 2, 34, 2], "use")),
+    ).toBeNull();
+    expect(
+      doomActionFor(action("Generic_Floor", [3, 8, 0, 7, 0], "use")),
+    ).toBeNull();
+    expect(
+      doomActionFor(action("Generic_Door", [0, 16, 0, 34, 0], "walk")),
+    ).toBeNull();
+  });
+
+  it("order and dedupe the changes", () => {
+    expect(orderedChanges(["light", "speed", "light", "trigger"])).toEqual([
+      "trigger",
+      "speed",
+      "light",
+    ]);
   });
 });
 
-const boomKeyLocks = [100, 1, 2, 3, 4, 5, 6, 101];
+const genericTriggers: [HexenTrigger, boolean][] = [
+  ["walk", false],
+  ["walk", true],
+  ["use", false],
+  ["use", true],
+  ["shoot", false],
+  ["shoot", true],
+  ["use", false],
+  ["use", true],
+];
 
-// The Hexen special and arguments GZDoom's xlat/base.txt gives a Boom
-// generalized special, with the tag as 3.
-function gzdoomForm(boom: number): HexenAction {
-  const bits = (shift: number, width: number) =>
-    (boom >> shift) & ((1 << width) - 1);
-  const trigger = boom & 7;
-  const isPush = trigger >= 6;
-  const tag = isPush ? 0 : 3;
-  const speed = bits(3, 2);
-  const given = (
-    special: number,
-    args: number[],
-    monsters: boolean,
-  ): HexenAction => ({
-    special,
+const octics = [8, 34, 69, 240];
+const liftOctics = [8, 24, 38, 80];
+
+function genericFormOf(boom: number): HexenAction | null {
+  const kind = defined(generalizedKind(boom));
+  const value = (id: string) =>
+    fieldValue(boom, defined(kind.fields.find((field) => field.id === id)));
+  const [trigger, repeat] = defined(genericTriggers[value("trigger")]);
+  const tag = value("trigger") >= 6 ? 0 : 3;
+  const speed = value("speed");
+  const monsterField = kind.fields.find(
+    (field) => field.id === "monsters" && (!field.when || field.when(boom)),
+  );
+  const monsters = monsterField ? fieldValue(boom, monsterField) === 1 : false;
+  const form = (name: Name, args: number[]): HexenAction => ({
+    special: hexen[name],
     id: 0,
     args,
-    trigger: trigger < 2 ? "walk" : trigger < 4 || isPush ? "use" : "shoot",
-    repeat: (trigger & 1) === 1,
+    trigger,
+    repeat,
     monsters,
   });
-  if (boom >= 0x4000) {
-    const target = bits(7, 3);
-    const change = bits(10, 2);
-    const model = bits(5, 1);
-    return given(
-      boom >= 0x6000 ? 200 : 201,
-      [
+  switch (kind.class) {
+    case "floor":
+    case "ceiling": {
+      const target = value("target");
+      const change = value("change");
+      const flags =
+        change |
+        (change ? value("model") << 2 : 0) |
+        (value("direction") << 3) |
+        (value("crush") << 4);
+      return form(
+        kind.class === "floor" ? "Generic_Floor" : "Generic_Ceiling",
+        [
+          tag,
+          8 << speed,
+          target >= 6 ? [24, 32][target - 6] : 0,
+          target >= 6 ? 0 : target + 1,
+          flags,
+        ],
+      );
+    }
+    case "door":
+      return form("Generic_Door", [
         tag,
-        [8, 16, 32, 64][speed],
-        target >= 6 ? [24, 32][target - 6] : 0,
-        target < 6 ? target + 1 : 0,
-        change | (model << 2) | (bits(6, 1) << 3) | (bits(12, 1) << 4),
-      ],
-      change === 0 && model === 1,
-    );
+        16 << speed,
+        value("kind"),
+        defined(octics[value("delay")]),
+        0,
+      ]);
+    case "locked": {
+      const key = value("key");
+      const isEither = value("skulls") === 1;
+      const lock =
+        key === 0
+          ? 100
+          : key === 7
+            ? isEither
+              ? 229
+              : 101
+            : isEither
+              ? 129 + ((key - 1) % 3)
+              : key;
+      return form("Generic_Door", [tag, 16 << speed, value("kind"), 34, lock]);
+    }
+    case "lift":
+      return form("Generic_Lift", [
+        tag,
+        8 << speed,
+        defined(liftOctics[value("delay")]),
+        value("target") + 1,
+        0,
+      ]);
+    case "stairs":
+      return form("Generic_Stairs", [
+        tag,
+        defined([2, 4, 16, 32][speed]),
+        defined([4, 8, 16, 24][value("step")]),
+        value("direction") | (value("ignore") << 1),
+        0,
+      ]);
+    case "crusher":
+      return form("Generic_CrusherDist", [
+        tag,
+        8 << speed,
+        8 << speed,
+        value("silent"),
+        10,
+      ]);
   }
-  const doorSpeed = [16, 32, 64, 128][speed];
-  const light = isPush ? 128 : 0;
-  if (boom >= 0x3c00) {
-    return given(
-      202,
-      [3, doorSpeed, 64 + bits(5, 2) + light, [8, 34, 69, 240][bits(8, 2)], 0],
-      bits(7, 1) === 1,
-    );
-  }
-  if (boom >= 0x3800) {
-    const kind = bits(5, 1);
-    return given(
-      202,
-      [
-        3,
-        doorSpeed,
-        kind + light,
-        kind ? 0 : 34,
-        boomKeyLocks[bits(6, 3)] | (bits(9, 1) << 7),
-      ],
-      false,
-    );
-  }
-  const monsters = bits(5, 1) === 1;
-  if (boom >= 0x3400) {
-    return given(
-      203,
-      [tag, doorSpeed, [8, 24, 40, 80][bits(6, 2)], bits(8, 2) + 1, 0],
-      monsters,
-    );
-  }
-  if (boom >= 0x3000) {
-    return given(
-      204,
-      [tag, [2, 4, 16, 32][speed], [4, 8, 16, 24][bits(6, 2)], bits(8, 2), 0],
-      monsters,
-    );
-  }
-  const crusherSpeed = [8, 16, 32, 64][speed];
-  return given(
-    284,
-    [tag, crusherSpeed, crusherSpeed, bits(6, 1), 10],
-    monsters,
-  );
+}
+
+function action(
+  name: Name,
+  args: number[],
+  trigger: HexenTrigger,
+  repeat = false,
+  extra: Partial<HexenAction> = {},
+): HexenAction {
+  return { special: hexen[name], id: 0, args, trigger, repeat, ...extra };
 }
 
 describe("Hexen sector specials", () => {
   it("become the Doom ones, with Boom's damage, secret and friction bits", () => {
     expect(doomSectorSpecialFor(0)).toBe(0);
     expect(doomSectorSpecialFor(65)).toBe(1);
+    expect(doomSectorSpecialFor(71)).toBe(7);
     expect(doomSectorSpecialFor(81)).toBe(17);
-    expect(doomSectorSpecialFor(0x400)).toBe(9);
-    expect(doomSectorSpecialFor(0x400 | 72)).toBe(0x80 | 8);
-    expect(doomSectorSpecialFor(0x300 | 0x800)).toBe(0x60 | 0x100);
+    expect(doomSectorSpecialFor(1024)).toBe(9);
+    expect(doomSectorSpecialFor(71 | 1024)).toBe(7 | 128);
+    expect(doomSectorSpecialFor(69 | 512)).toBe(5 | 64);
+    expect(doomSectorSpecialFor(256)).toBe(7);
+    expect(doomSectorSpecialFor(2048)).toBe(256);
+    expect(doomSectorSpecialFor(4096)).toBe(512);
   });
 
   it("drop the ones Doom doesn't have", () => {
-    for (const special of [1, 26, 70, 82, 115, 0x20000]) {
-      expect(doomSectorSpecialFor(special), String(special)).toBeNull();
+    for (const special of [1, 26, 73, 79, 85, 115, 200, 0x2000, 65 | 0x4000]) {
+      expect(doomSectorSpecialFor(special), `${special}`).toBeNull();
     }
   });
 });
