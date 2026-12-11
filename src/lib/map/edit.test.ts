@@ -123,7 +123,7 @@ describe("addRoom", () => {
     });
   });
 
-  it("follows the neighbour it shares the most wall with", () => {
+  it("follows the neighbor it shares the most wall with", () => {
     const rooms = addRoom(rockRooms(), box(0, 256, 128, 384), {
       wallTexture: "MARBLE1",
       floorTexture: "FLAT1",
@@ -151,7 +151,7 @@ describe("addRoom", () => {
     });
   });
 
-  it("lets textures passed in win over the neighbour's", () => {
+  it("lets textures passed in win over the neighbor's", () => {
     const { map, id } = addRoom(rockRooms(), box(256, 96, 272, 160), {
       wallTexture: "METAL",
     });
@@ -253,7 +253,7 @@ describe("addRoomOnSide", () => {
     });
   });
 
-  it("copies the room it builds from over a wider neighbour", () => {
+  it("copies the room it builds from over a wider neighbor", () => {
     const rooms = addRoom(rockRooms(), box(528, -512, 640, 512), {
       wallTexture: "MARBLE1",
     }).map;

@@ -7,9 +7,9 @@ import { StandaloneShell } from "@/components/standalone-shell";
 import { Alert } from "@/components/ui/alert";
 
 export const metadata: Metadata = {
-  title: "Source and licences",
+  title: "Source and licenses",
   description:
-    "Source for the Doom engine Wadsmith runs, and the licences of everything in it.",
+    "Source for the Doom engine Wadsmith runs, and the licenses of everything in it.",
 };
 
 interface EngineInfo {
@@ -47,13 +47,13 @@ export default function SourcePage() {
     <StandaloneShell>
       <main className="grid max-w-[744px] gap-8 px-8 pt-10 pb-12 max-[760px]:px-4">
         <div className="grid gap-3">
-          <h1 className="m-0 text-4xl font-bold">Source and licences</h1>
+          <h1 className="m-0 text-4xl font-bold">Source and licenses</h1>
           <p className="m-0 text-base text-foreground">
             Wadsmith plays maps in Woof, a Doom engine released under the GNU
             General Public License, version 2 or later. The engine,
             Wadsmith&apos;s changes to it and the compiled engine this site
-            serves are under that licence. Wadsmith itself is under the MIT
-            licence, with its source on{" "}
+            serves are under that license. Wadsmith itself is under the MIT
+            license, with its source on{" "}
             <a
               className={linkClass}
               href="https://github.com/sadmann7/wadsmith"
@@ -61,7 +61,7 @@ export default function SourcePage() {
               GitHub
             </a>
             . This page has the engine&apos;s source, every change Wadsmith
-            makes to it, and the licences of everything built into it.
+            makes to it, and the licenses of everything built into it.
           </p>
         </div>
         {engine ? (
@@ -92,7 +92,7 @@ export default function SourcePage() {
                 </dd>
                 <dt className="text-muted-foreground">Commit</dt>
                 <dd className="m-0 break-all">{engine.woof.commit}</dd>
-                <dt className="text-muted-foreground">Licence</dt>
+                <dt className="text-muted-foreground">License</dt>
                 <dd className="m-0">
                   <a
                     className={linkClass}
@@ -114,7 +114,7 @@ export default function SourcePage() {
                   className={linkClass}
                   href={`${engineFiles}FREEDOOM-LICENSE.txt`}
                 >
-                  BSD licence
+                  BSD license
                 </a>
                 .
               </p>

@@ -46,11 +46,13 @@ import {
   addSwitchInRoom,
   addThing,
   changeThings,
+  compiledSectorTags,
   connectedCorners,
   duplicateThings,
   faceThings,
   fillHole,
   flipDetailLine,
+  freeTag,
   freeWallAt,
   freeWallNear,
   isDoorSecret,
@@ -70,6 +72,7 @@ import {
   updateLine,
   updateLineSide,
   updateSector,
+  updateSwitch,
   updateThing,
   updateThings,
   wallNear,
@@ -1930,7 +1933,7 @@ describe("doors and switches", () => {
     expect(sectors.getInt16(offset + 2, true)).toBe(
       sectors.getInt16(offset, true),
     );
-    expect(sectors.getInt16(offset + 24, true)).toBe(doorIndex + 1);
+    expect(sectors.getInt16(offset + 24, true)).toBe(1);
   });
 
   it("keeps the door behind every line that opens onto it", () => {
@@ -1946,13 +1949,201 @@ describe("doors and switches", () => {
     const wired = linesOf(testMap).filter((item) => item.special !== 0);
     expect(wired).toHaveLength(1);
     expect(wired[0].special).toBe(61);
-    expect(wired[0].tag).toBe(doorIndex + 1);
+    expect(wired[0].tag).toBe(1);
     expect(wired[0].line.backSector).toBeNull();
   });
 
   it("uses the repeating special for a door that closes", () => {
     const map = setRoomDoor(testMap, "sector-4", { ...door, closes: true });
     expect(linesOf(map).find((item) => item.special)?.special).toBe(63);
+  });
+
+  it("compiles one-time and repeatable switches and allocates lowest free tags", () => {
+    const sectorTagAt = (map: GameMap, index: number) => {
+      const data = lump(map, "SECTORS");
+      return new DataView(data.buffer, data.byteOffset).getInt16(
+        index * 26 + 24,
+        true,
+      );
+    };
+    const switchWall = wallKey(
+      testMap.switches[0].from,
+      testMap.switches[0].to,
+    );
+    const switchLine = (map: GameMap) =>
+      defined(linesOf(map).find(({ line }) => line.wall === switchWall));
+
+    expect(compiledSectorTags(testMap).get("sector-4")).toBe(1);
+    expect(sectorTagAt(testMap, 3)).toBe(1);
+    expect(switchLine(testMap)).toMatchObject({ special: 61, tag: 1 });
+
+    const onceOpen = updateSwitch(testMap, "switch-1", { once: true });
+    expect(parseMapFile(serializeMap(onceOpen))).toEqual(onceOpen);
+    expect(switchLine(onceOpen)).toMatchObject({ special: 103, tag: 1 });
+
+    const closingDoor = setRoomDoor(testMap, "sector-4", {
+      opensBy: "switch",
+      closes: true,
+      texture: "BIGDOOR2",
+    });
+    expect(switchLine(closingDoor)).toMatchObject({ special: 63, tag: 1 });
+    expect(
+      switchLine(updateSwitch(closingDoor, "switch-1", { once: true })),
+    ).toMatchObject({ special: 29, tag: 1 });
+
+    const usedTags = updateLine(
+      updateSector(testMap, "sector-1", { tag: 1 }),
+      "v1|v15",
+      {
+        action: { kind: "floor-lower", trigger: "walk", repeat: false, tag: 2 },
+      },
+    );
+    expect(compiledSectorTags(usedTags).get("sector-4")).toBe(3);
+    expect(sectorTagAt(usedTags, 3)).toBe(3);
+    expect(switchLine(usedTags)).toMatchObject({ special: 61, tag: 3 });
+
+    const pinned = updateLine(
+      updateSector(testMap, "sector-4", { tag: 1 }),
+      "v1|v15",
+      {
+        action: { kind: "door-close", trigger: "walk", repeat: false, tag: 1 },
+      },
+    );
+    expect(compiledSectorTags(pinned).get("sector-4")).toBe(1);
+    expect(sectorTagAt(pinned, 3)).toBe(1);
+    expect(switchLine(pinned)).toMatchObject({ special: 61, tag: 1 });
+  });
+
+  it("gives lifts, lift controls and switch targets distinct lowest free tags", () => {
+    const sectorTagsOf = (map: GameMap) => {
+      const data = lump(map, "SECTORS");
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      const result: { floor: number; tag: number }[] = [];
+      for (let offset = 0; offset < data.byteLength; offset += 26) {
+        result.push({
+          floor: view.getInt16(offset, true),
+          tag: view.getInt16(offset + 24, true),
+        });
+      }
+      return result;
+    };
+    const switchWall = wallKey(
+      testMap.switches[0].from,
+      testMap.switches[0].to,
+    );
+
+    const lifted = setRoomLift(testMap, "sector-2", {
+      trigger: "use",
+      repeat: true,
+    });
+    expect(sectorTagsOf(lifted).map((sector) => sector.tag)).toEqual([
+      0, 1, 0, 2,
+    ]);
+    expect(compiledSectorTags(lifted).get("sector-2")).toBe(1);
+    expect(compiledSectorTags(lifted).get("sector-4")).toBe(2);
+    const liftLines = linesOf(lifted).filter((item) => item.special === 62);
+    expect(liftLines.length).toBeGreaterThan(0);
+    expect(liftLines.every((item) => item.tag === 1)).toBe(true);
+    expect(
+      linesOf(lifted).find(({ line }) => line.wall === switchWall),
+    ).toMatchObject({ special: 61, tag: 2 });
+
+    const crowded = updateLine(
+      updateSector(lifted, "sector-1", { tag: 1 }),
+      "v1|v15",
+      {
+        action: { kind: "floor-lower", trigger: "walk", repeat: false, tag: 3 },
+      },
+    );
+    expect(sectorTagsOf(crowded).map((sector) => sector.tag)).toEqual([
+      1, 2, 0, 4,
+    ]);
+
+    const controlled = setRoomLift(testMap, "sector-2", {
+      trigger: "use",
+      repeat: true,
+      low: -128,
+    });
+    const sectors = sectorTagsOf(controlled);
+    expect(sectors).toHaveLength(5);
+    expect(sectors[4]).toEqual({ floor: -128, tag: 0 });
+    expect(sectors.map((sector) => sector.tag)).toEqual([0, 1, 0, 2, 0]);
+    expect(
+      linesOf(controlled).find(({ line }) => line.wall === switchWall),
+    ).toMatchObject({ special: 61, tag: 2 });
+    expect(freeTag(controlled)).toBe(3);
+  });
+
+  it("makes a one-time switch lower its lift once", () => {
+    const switchWall = wallKey(
+      testMap.switches[0].from,
+      testMap.switches[0].to,
+    );
+    const lift = updateSwitch(
+      setRoomLift(testMap, "sector-2", { trigger: "switch", repeat: true }),
+      "switch-1",
+      { door: "sector-2" },
+    );
+    const switchLine = (map: GameMap) =>
+      linesOf(map).find(({ line }) => line.wall === switchWall);
+    expect(switchLine(lift)).toMatchObject({ special: 62, tag: 1 });
+    expect(
+      switchLine(updateSwitch(lift, "switch-1", { once: true })),
+    ).toMatchObject({ special: 21, tag: 1 });
+  });
+
+  it("centers a switch segment on the click point", () => {
+    const box: GameMap = {
+      name: "Switch box",
+      vertices: {
+        a: { x: 0, y: 0 },
+        b: { x: 256, y: 0 },
+        c: { x: 256, y: 128 },
+        d: { x: 0, y: 128 },
+      },
+      sectors: [
+        {
+          id: "room-1",
+          name: "Room 1",
+          vertices: ["a", "b", "c", "d"],
+          floor: 0,
+          ceiling: 128,
+          light: 160,
+          floorTexture: "FLOOR4_8",
+          ceilingTexture: "CEIL3_5",
+          wallTexture: "STARTAN3",
+        },
+      ],
+      things: [{ id: "player-1", kind: "player", x: 128, y: 64, angle: 0 }],
+      switches: [],
+    };
+    const wall = defined(freeWallAt(box, wallKey("a", "b")));
+    const mid = addSwitch(box, wall, { x: 96, y: 0 });
+    const midSw = mid.map.switches[0];
+    expect(mid.map.vertices[midSw.from]).toEqual({ x: 64, y: 0 });
+    expect(mid.map.vertices[midSw.to]).toEqual({ x: 128, y: 0 });
+    expect(validateMap({ ...mid.map, switches: [] })).toEqual([]);
+
+    const nearEnd = addSwitch(box, wall, { x: 248, y: 0 });
+    const endSw = nearEnd.map.switches[0];
+    expect(nearEnd.map.vertices[endSw.from]).toEqual({ x: 192, y: 0 });
+    expect(nearEnd.map.vertices[endSw.to]).toEqual({ x: 256, y: 0 });
+    expect(validateMap({ ...nearEnd.map, switches: [] })).toEqual([]);
+
+    const shortBox: GameMap = {
+      ...box,
+      vertices: {
+        a: { x: 0, y: 0 },
+        b: { x: 70, y: 0 },
+        c: { x: 70, y: 128 },
+        d: { x: 0, y: 128 },
+      },
+    };
+    const shortWall = defined(freeWallAt(shortBox, wallKey("a", "b")));
+    const shortSw = addSwitch(shortBox, shortWall, { x: 65, y: 0 }).map
+      .switches[0];
+    expect(shortSw.from).toBe("a");
+    expect(shortSw.to).toBe("b");
   });
 
   it("puts use specials on both faces of a use door", () => {
@@ -2592,7 +2783,7 @@ describe("line editing", () => {
       openWall,
       "sector-2",
     );
-    expect(defined(defined(map.lines)[openWall].action).tag).toBe(1);
+    expect(defined(defined(map.lines)[openWall].action).tag).toBe(2);
     expect(parseMapFile(serializeMap(map))).toEqual(map);
   });
 

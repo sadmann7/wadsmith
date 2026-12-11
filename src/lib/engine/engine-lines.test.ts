@@ -12,6 +12,7 @@ import {
   setRoomLift,
   updateLine,
   updateSector,
+  updateSwitch,
 } from "@/lib/map/edit";
 import { theBasics } from "@/lib/map/featured/the-basics";
 import { wallKey } from "@/lib/map/geometry";
@@ -37,6 +38,16 @@ afterEach(stopGames);
 describe.skipIf(!ready)("doors and line actions in the engine", () => {
   it("opens a door from a connected switch", async () => {
     const game = await launch(playerAt(testMap, 192, 40, 90));
+    await waitForPlay(game);
+    expect(game.sectorCeiling(doorIndex)).toBe(doorFloor);
+    await pressUse(game);
+    await play(game, 2000);
+    expect(game.sectorCeiling(doorIndex)).toBe(92);
+  }, 30_000);
+
+  it("opens a door with a one-time switch (special 103)", async () => {
+    const once = updateSwitch(testMap, "switch-1", { once: true });
+    const game = await launch(playerAt(once, 192, 40, 90));
     await waitForPlay(game);
     expect(game.sectorCeiling(doorIndex)).toBe(doorFloor);
     await pressUse(game);

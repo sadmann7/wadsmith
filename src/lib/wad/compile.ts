@@ -20,7 +20,11 @@ import {
 import { sectorSpecialOf } from "@/lib/map/boom";
 import { doorTrackOf, thingCatalog } from "@/lib/map/catalog";
 import { getBlocksPlayer, higherLevel } from "@/lib/map/complevel";
-import { isDoorSecret, liftLowestNeighbor } from "@/lib/map/edit";
+import {
+  compiledSectorTags,
+  isDoorSecret,
+  liftLowestNeighbor,
+} from "@/lib/map/edit";
 import { formatLimitMessage, formatLimits } from "@/lib/map/format-limits";
 import {
   engineOrder,
@@ -37,7 +41,7 @@ import {
   doorSpecial,
   liftRoomSpecial,
   lineSpecial,
-  switchDoorSpecial,
+  switchSpecial,
 } from "@/lib/map/lines";
 
 import { buildBlockmap } from "./blockmap";
@@ -381,11 +385,10 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       const item = switches.get(line.wall);
       const target = sectors.find((sector) => sector.id === item?.door);
       if (item && settings?.lowerFixed !== false) flags |= lineLowerUnpegged;
-      if (item && (target?.door || target?.lift)) {
+      const switched = item && target ? switchSpecial(target, item) : null;
+      if (target && switched !== null) {
         wired = true;
-        special = target.door
-          ? switchDoorSpecial(target.door)
-          : liftRoomSpecial({ ...defined(target.lift), trigger: "switch" });
+        special = switched;
         tag = sectorTag(target.id);
       }
       front = writeSide(
@@ -599,25 +602,9 @@ function thingFlags(thing: Thing) {
   );
 }
 
-// A switch's target or a lift room gets a tag no line or sector in the map has
-// chosen.
 function sectorTags(map: GameMap, sectors: Sector[]) {
-  const used = new Set([
-    ...sectors.map((sector) => sector.tag ?? 0),
-    ...Object.values(map.lines ?? {}).map(
-      (line) => line.action?.tag ?? line.raw?.tag ?? 0,
-    ),
-  ]);
-  return sectors.map((sector, index) => {
-    if (sector.tag) return sector.tag;
-    if (!sector.lift && !map.switches.some((item) => item.door === sector.id)) {
-      return 0;
-    }
-    let tag = index + 1;
-    while (used.has(tag)) tag += 1;
-    used.add(tag);
-    return tag;
-  });
+  const tags = compiledSectorTags(map);
+  return sectors.map((sector) => tags.get(sector.id) ?? 0);
 }
 
 function liftLineTarget(
@@ -644,7 +631,7 @@ const liftControlGap = 64;
 const liftControlStep = 48;
 
 // Doom lifts lower to the lowest surrounding floor, so a lift whose Low height
-// sits below every neighbouring room joins a hidden off-map control sector.
+// sits below every neighboring room joins a hidden off-map control sector.
 function withLiftControls(
   built: ReturnType<typeof buildLevel>,
   map: GameMap,

@@ -78,7 +78,7 @@ export function objectKey({ source, headers, config, compiler, flags }) {
 export function licenseComment(text, marker = "") {
   const comments = text.match(/\/\*[\s\S]*?\*\/|(?:^[ \t]*\/\/.*\r?\n)+/gm);
   const notice = comments?.find((comment) => comment.includes(marker));
-  if (!notice) throw new Error("The file has no licence comment.");
+  if (!notice) throw new Error("The file has no license comment.");
   return `${notice.trim()}\n`;
 }
 
@@ -94,7 +94,7 @@ export function unlicensedArchives(linkMap) {
   return [...found].filter((name) => !allowedArchives.has(name));
 }
 
-// Git searches parent directories and honours repository variables, so a
+// Git searches parent directories and honors repository variables, so a
 // stray .git or environment setting would otherwise point it at another repo.
 export function gitIn(directory, args, options = {}) {
   const env = { ...process.env };

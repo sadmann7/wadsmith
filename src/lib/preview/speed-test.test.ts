@@ -227,7 +227,7 @@ describe("runSpeedTest", () => {
     expect(fallbacks.every((fake) => fake.destroyed() === 1)).toBe(true);
   });
 
-  it("stops when cancelled and still destroys the renderer", async () => {
+  it("stops when canceled and still destroys the renderer", async () => {
     const controller = new AbortController();
     const clock = fakeClock(10, (frame) => {
       if (frame === 12) controller.abort();

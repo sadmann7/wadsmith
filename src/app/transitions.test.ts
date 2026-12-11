@@ -23,7 +23,7 @@ const colorProperty =
   /color|background|border|outline|box-shadow|fill|stroke|shadow/;
 
 describe("control transitions", () => {
-  it("fades colours only through transition-control", () => {
+  it("fades colors only through transition-control", () => {
     const offenders = sources.flatMap(({ file, text }) =>
       [
         ...text.matchAll(
@@ -43,7 +43,7 @@ describe("control transitions", () => {
     );
   });
 
-  it("fades colour, background, border, outline and shadow together", () => {
+  it("fades color, background, border, outline and shadow together", () => {
     const timing = controlTiming();
     expect(timing.map(({ property }) => property)).toEqual(
       expect.arrayContaining([
@@ -61,7 +61,7 @@ describe("control transitions", () => {
     }
   });
 
-  it("starts colours without UI SDK's pending delay and keeps it on filter", () => {
+  it("starts colors without UI SDK's pending delay and keeps it on filter", () => {
     for (const { property, delay, pendingDelay } of controlTiming()) {
       expect(delay).toBe(property === "filter" ? "0.3s" : "0s");
       expect(pendingDelay).toBe(property === "filter" ? "0.15s" : "0s");

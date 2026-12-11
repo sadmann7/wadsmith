@@ -170,7 +170,7 @@ function keep(spots: Map<string, Spot> | undefined, spot: Spot, past: number) {
 
 // After the angles halfway between the eight directions, each step turns the
 // view or moves the spot from the best view found so far, and keeps whichever
-// neighbour fills more.
+// neighbor fills more.
 const steps = [
   { turn: 0, move: 1 / 2 },
   { turn: ang45 / 4, move: 0 },
