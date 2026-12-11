@@ -354,7 +354,13 @@ export const agentActions: AgentAction[] = [
         things: countBy(map.things.map(thingKindKey)),
         switches: map.switches.length,
         notes: map.notes?.length ?? 0,
-        todo: [...notSaving(map), ...problems(inspectMap(map, context).errors)],
+        todo: [
+          ...notSaving(map),
+          ...problems(inspectMap(map, context).errors),
+          ...warningsOf(map, context)
+            .filter((issue) => issue.id === "no-exit")
+            .map(sentences),
+        ],
       },
     }),
   },
@@ -2052,18 +2058,55 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
   }
   const refusal = unsavedEdit(before, map);
   if (refusal) throw new Error(refusal);
+  const had = new Set(warningsOf(before, context).map((issue) => issue.id));
   return {
     map,
     fixed,
     todo: [
-      ...notSaving(map),
-      ...problems(
-        inspectMap(map, context).errors.filter((issue) =>
-          unfinished.test(issue.id),
-        ),
-      ),
+      ...stillNeeded(map, context),
+      ...warningsOf(map, context)
+        .filter((issue) => issue.id !== "no-exit" && !had.has(issue.id))
+        .map(sentences),
     ],
   };
+}
+
+// What an unfinished map needs before it can be played to the end, listed
+// after every edit until it's done.
+function stillNeeded(map: GameMap, context: CheckContext) {
+  return [
+    ...notSaving(map),
+    ...problems(
+      inspectMap(map, context).errors.filter((issue) =>
+        unfinished.test(issue.id),
+      ),
+    ),
+    ...warningsOf(map, context)
+      .filter((issue) => issue.id === "no-exit")
+      .map(sentences),
+  ];
+}
+
+const warningsByMap = new WeakMap<
+  GameMap,
+  { context: CheckContext; warnings: MapIssue[] }
+>();
+
+function warningsOf(map: GameMap, context: CheckContext) {
+  const known = warningsByMap.get(map);
+  if (known?.context === context) return known.warnings;
+  const warnings = checkMap(map, context).filter(
+    (issue) => issue.severity === "warning",
+  );
+  warningsByMap.set(map, { context, warnings });
+  return warnings;
+}
+
+function sentences({ message, detail }: MapIssue) {
+  return [message, detail]
+    .filter(Boolean)
+    .map((part) => (/[.!?]$/.test(part ?? "") ? part : `${part}.`))
+    .join(" ");
 }
 
 function notSaving(map: GameMap) {
