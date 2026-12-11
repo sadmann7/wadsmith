@@ -116,7 +116,7 @@ describe("an agent session", () => {
     expect(session.allow(step("removeThing"))).toBe(true);
   });
 
-  it("gives up a question when the call is cancelled", async () => {
+  it("gives up a question when the call is canceled", async () => {
     const session = createAgentSession();
     const controller = new AbortController();
     const asked = session.allow(step("removeRoom"), controller.signal);

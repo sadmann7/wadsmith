@@ -302,7 +302,7 @@ export function newGeneralized(
 
 const lockedKeys: Record<KeyColor, number> = { red: 1, blue: 2, yellow: 3 };
 
-// Either the keycard or the skull key of the colour opens it, as in Doom.
+// Either the keycard or the skull key of the color opens it, as in Doom.
 export function lockedDoorSpecial(
   door: Pick<DoorSettings, "closes" | "fast">,
   key: KeyColor,

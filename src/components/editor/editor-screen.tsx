@@ -369,7 +369,7 @@ const savedLayout = createLocalStorage("wadsmith:layout");
 const lookCopyMs = 250;
 // Below this width, two panes can't hold the map controls and a usable 3D view.
 const narrowQuery = "(max-width: 1100px)";
-// Below this width, the grid and zoom pill runs into the centred mode bar.
+// Below this width, the grid and zoom pill runs into the centered mode bar.
 const wideMapWidth = 620;
 
 interface GridSetting {

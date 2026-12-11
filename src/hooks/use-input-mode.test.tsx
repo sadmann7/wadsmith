@@ -72,7 +72,7 @@ it("hears a press that a handler stops", () => {
   expect(mode()).toBe("pointer");
 });
 
-it("lands a key press's colour changes in one frame, but not typing", async () => {
+it("lands a key press's color changes in one frame, but not typing", async () => {
   click();
   press("t");
   expect(document.documentElement.dataset.holdTransitions).toBe("");

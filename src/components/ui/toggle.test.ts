@@ -12,7 +12,7 @@ const variants: ToggleVariant[] = [
 
 describe("toggleVariants", () => {
   it.each(variants)(
-    "keeps the %s variant's pressed colours under the pointer",
+    "keeps the %s variant's pressed colors under the pointer",
     (variant) => {
       const classes = toggleVariants({ variant }).split(" ");
       const styled = (state: string) =>

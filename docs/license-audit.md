@@ -165,7 +165,7 @@ The grep from the issue, `git grep -liE "doom ?builder|udb|gzdoom|zdbsp|glbsp|ze
 
 | File | Reason |
 | --- | --- |
-| `src/lib/wad/udmf.ts` | Reads UDMF TEXTMAP per the UDMF spec; its GZDoom comment describes behaviour, not code |
+| `src/lib/wad/udmf.ts` | Reads UDMF TEXTMAP per the UDMF spec; its GZDoom comment describes behavior, not code |
 | `src/lib/wad/udmf.test.ts` | Hand-written TEXTMAP fixtures in the format UDB writes |
 | `src/lib/wad/inspect.ts` | Reads WAD directories and UDMF namespaces; names GZDoom, DSDA-Doom, Eternity and UDB in messages to the user |
 | `src/lib/wad/inspect.test.ts` | Tests those messages |
@@ -189,7 +189,7 @@ The grep from the issue, `git grep -liE "doom ?builder|udb|gzdoom|zdbsp|glbsp|ze
 | `src/lib/wad/vanilla-check.ts` | Runs the compiler and reports refusals |
 | `src/lib/wad/custom-things.ts` | Applies DEHACKED things to the map check; uses `doom-info.ts` |
 | `src/lib/map/sound.ts` | Breadth-first flood over rooms; reproduces how `P_RecursiveSound` behaves without its code |
-| `src/lib/preview/movers.ts` | Works out where doors, lifts and stairs stop from documented behaviour; `0x199257` is one measured fact about the donut overrun, not code |
+| `src/lib/preview/movers.ts` | Works out where doors, lifts and stairs stop from documented behavior; `0x199257` is one measured fact about the donut overrun, not code |
 | `src/lib/preview/render.ts` | WebGL preview of the map |
 | `src/lib/map/line-of-fire.ts` | Geometry of a hitscan lane |
 | `src/lib/map/reach.ts` | Graph search over rooms |
@@ -199,7 +199,7 @@ The grep from the issue, `git grep -liE "doom ?builder|udb|gzdoom|zdbsp|glbsp|ze
 | `src/lib/map/freedoom-textures.ts` | Lump names from Freedoom (BSD-3-Clause), not code |
 | `src/lib/editor/keymap.ts` | Key rebinding, plus a 12-key UDB preset; key choices are not code |
 | `src/lib/editor/keymap.test.ts` | Tests the above |
-| `src/components/editor/editor-screen.tsx` | A comment compares one behaviour to UDB's visual mode |
+| `src/components/editor/editor-screen.tsx` | A comment compares one behavior to UDB's visual mode |
 | `src/components/episodes/episode-screen.tsx` | Matched `cloudBase` |
 | `src/components/play/play-panel.tsx` | Matched `waitingPlayers` |
 | `src/components/play/play-panel.test.tsx` | Matched `waitingPlayers` |

@@ -248,7 +248,7 @@ export function SectorInspector({
           }
         />
       </InspectorSection>
-      <InspectorSection title="Behaviour">
+      <InspectorSection title="Behavior">
         <LightSetting
           value={sector.light}
           onChange={(light) => onChange({ light })}
@@ -482,7 +482,7 @@ export function RoomsInspector({
           onChange={paint((wallTexture) => ({ wallTexture }))}
         />
       </InspectorSection>
-      <InspectorSection title="Behaviour">
+      <InspectorSection title="Behavior">
         <NumberSetting
           label="Light level"
           value={light}

@@ -143,7 +143,7 @@
   --font-mono: var(--font-mono);
 }
 
-/* UI SDK gives button[data-slot] a 0.3s transition-delay for its pending dim; filter keeps it and colours drop it. */
+/* UI SDK gives button[data-slot] a 0.3s transition-delay for its pending dim; filter keeps it and colors drop it. */
 @utility transition-control {
   transition-property:
     color, background-color, border-color, outline-color, text-decoration-color,
@@ -392,7 +392,7 @@
     font: inherit;
   }
 
-  /* A set colour at rest keeps transition-control from fading the ring in from the text colour. */
+  /* A set color at rest keeps transition-control from fading the ring in from the text color. */
   *,
   ::before,
   ::after {

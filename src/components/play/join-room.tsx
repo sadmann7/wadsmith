@@ -299,7 +299,7 @@ function GuestShell({ children }: GuestShellProps) {
           href="/source"
           className="text-muted-foreground underline underline-offset-4"
         >
-          Source and licences
+          Source and licenses
         </Link>
       </footer>
     </div>

@@ -128,7 +128,7 @@ describe("object cache key", () => {
   });
 });
 
-describe("licence collection", () => {
+describe("license collection", () => {
   it("reads the notice at the top of a source file", () => {
     expect(licenseComment("/* Notice */\nint a;")).toBe("/* Notice */\n");
     expect(licenseComment("// One\n// Two\nint a;")).toBe("// One\n// Two\n");
@@ -138,10 +138,10 @@ describe("licence collection", () => {
     expect(licenseComment("/* note */\n/* By Doug Lea */", "Doug Lea")).toBe(
       "/* By Doug Lea */\n",
     );
-    expect(() => licenseComment("int a;")).toThrow("no licence comment");
+    expect(() => licenseComment("int a;")).toThrow("no license comment");
   });
 
-  it("flags linked libraries without a known licence", () => {
+  it("flags linked libraries without a known license", () => {
     expect(unlicensedArchives("x/libc.a(y.o)\nz/libnew.a(q.o)")).toEqual([
       "libnew.a",
     ]);

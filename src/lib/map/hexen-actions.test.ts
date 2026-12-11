@@ -80,7 +80,7 @@ describe("Hexen line specials", () => {
     });
   });
 
-  it("match locked doors by key colour, skull or card", () => {
+  it("match locked doors by key color, skull or card", () => {
     expect(doomActionFor(action(13, [0, 16, 150, 129], "use", true))).toEqual({
       special: 28,
       tag: 0,

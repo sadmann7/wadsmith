@@ -85,7 +85,7 @@ it("runs both renderers and shows the results to copy", async () => {
   expect(testMap).toEqual(before);
 });
 
-it("goes back to the start when cancelled, destroying the renderer", async () => {
+it("goes back to the start when canceled, destroying the renderer", async () => {
   const { clock, held, release } = testClock(50);
   show(clock);
   await React.act(async () => {
