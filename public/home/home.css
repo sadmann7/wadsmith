@@ -352,7 +352,16 @@ html:root[data-color-scheme="dark"] {
 }
 
 @media (min-width: 1024px) and (max-height: 820px) {
+  #questions .faq {
+    grid-column: 6 / -1;
+  }
+
   #questions .faq > .faq__item {
-    padding-block: var(--s-4);
+    gap: var(--s-1);
+    padding-block: var(--s-3);
+  }
+
+  #questions .faq__item p {
+    font-size: var(--t-small);
   }
 }
