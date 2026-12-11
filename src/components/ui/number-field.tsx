@@ -11,12 +11,15 @@ interface NumberFieldProps extends Omit<
   "className" | "children"
 > {
   label: string;
+  isTypingDeferred?: boolean;
   className?: string;
   placeholder?: string;
 }
 
 function NumberField({
   label,
+  isTypingDeferred,
+  onValueChange,
   className,
   placeholder,
   min,
@@ -24,7 +27,18 @@ function NumberField({
   ...props
 }: NumberFieldProps) {
   return (
-    <NumberInputPrimitive.NumberInput min={min} max={max} {...props}>
+    <NumberInputPrimitive.NumberInput
+      min={min}
+      max={max}
+      {...props}
+      onValueChange={(next, details) => {
+        if (isTypingDeferred && details.reason === "input-change") {
+          details.cancel();
+          return;
+        }
+        onValueChange?.(next, details);
+      }}
+    >
       <NumberInputPrimitive.NumberInputGroup
         className={cn(
           "grid min-h-8 w-full grid-cols-[28px_minmax(0,1fr)_28px] overflow-hidden rounded-(--ui-radius) border border-input bg-popover has-focus-visible:outline-2 has-focus-visible:outline-offset-0 has-focus-visible:outline-ring [&_:focus-visible]:outline-none",

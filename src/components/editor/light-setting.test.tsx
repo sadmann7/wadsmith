@@ -75,6 +75,17 @@ it("keeps stepping inside 0 to 255", () => {
   expect(field().value).toBe("0");
 });
 
+it("keeps partial light levels out of the room until blur", () => {
+  render(160);
+  typeOnly("2");
+  typeOnly("20");
+  typeOnly("208");
+  expect(changes).toEqual([]);
+  expect(slider().value).toBe("160");
+  React.act(() => field().blur());
+  expect(changes).toEqual([208]);
+});
+
 it("takes a typed level as it is", () => {
   render(160);
   type("203");

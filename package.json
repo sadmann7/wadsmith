@@ -19,6 +19,7 @@
     "setup:engine": "node scripts/setup-engine.mjs",
     "start": "next start",
     "test": "vitest run",
+    "test:scene": "node scripts/scene-blackout.mjs",
     "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p rooms"
   },
   "dependencies": {
@@ -42,6 +43,7 @@
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
     "oxlint-tsgolint": "^7.0.2009",
+    "playwright": "^1.65.2",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",

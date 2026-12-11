@@ -33,7 +33,11 @@ afterEach(() => {
 it("slopes the floors with Shift+G after a ceiling height and Enter", () => {
   render();
   const ceiling = field("Ceiling");
+  const before = heights();
+  type(ceiling, "1");
+  type(ceiling, "16");
   type(ceiling, "160");
+  expect(heights()).toEqual(before);
   press(ceiling, "Enter");
   const map = document.querySelector('[aria-roledescription="map editor"]');
   expect(document.activeElement).toBe(map);

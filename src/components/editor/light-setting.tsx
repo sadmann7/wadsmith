@@ -32,6 +32,7 @@ export function LightSetting({ value, onChange }: LightSettingProps) {
           }
         />
         <NumberField
+          isTypingDeferred
           label="Light level"
           className="w-[104px]"
           value={value}

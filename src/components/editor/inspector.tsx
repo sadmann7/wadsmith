@@ -196,6 +196,7 @@ export function SectorInspector({
         <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
           {door ? null : (
             <NumberSetting
+              isTypingDeferred
               label="Ceiling"
               value={sector.ceiling}
               step={8}
@@ -205,6 +206,7 @@ export function SectorInspector({
             />
           )}
           <NumberSetting
+            isTypingDeferred
             label="Floor"
             value={sector.floor}
             step={8}
@@ -427,6 +429,7 @@ export function RoomsInspector({
         <div className="flex items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1">
           {rooms.every((room) => room.door) ? null : (
             <NumberSetting
+              isTypingDeferred
               label="Ceiling"
               value={shared("ceiling")}
               step={8}
@@ -437,6 +440,7 @@ export function RoomsInspector({
             />
           )}
           <NumberSetting
+            isTypingDeferred
             label="Floor"
             value={shared("floor")}
             step={8}
@@ -484,6 +488,7 @@ export function RoomsInspector({
       </InspectorSection>
       <InspectorSection title="Behavior">
         <NumberSetting
+          isTypingDeferred
           label="Light level"
           value={light}
           mixedLabel={mixedRange(rooms.map((room) => room.light))}
@@ -1771,6 +1776,7 @@ function TextureCombobox({
 }
 
 interface NumberSettingProps {
+  isTypingDeferred?: boolean;
   label: string;
   // Null leaves the field empty, for rooms that don't agree on the value.
   value: number | null;
@@ -1786,6 +1792,7 @@ interface NumberSettingProps {
 }
 
 function NumberSetting({
+  isTypingDeferred,
   label,
   value,
   step,
@@ -1802,6 +1809,7 @@ function NumberSetting({
       <NumberField
         label={label}
         value={value}
+        isTypingDeferred={isTypingDeferred}
         placeholder={value === null ? mixedLabel : undefined}
         step={step}
         min={min}
