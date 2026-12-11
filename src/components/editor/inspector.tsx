@@ -50,7 +50,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Toggle, ToggleGroup } from "@/components/ui/toggle";
-import { stepWay } from "@/lib/editor/step-way";
+import { refuseHalfTyped, stepWay } from "@/lib/editor/step-way";
 import { thingIcons } from "@/lib/editor/thing-icons";
 import { allSkills, appearsOn, skillLabels } from "@/lib/map/balance";
 import {
@@ -1808,10 +1808,8 @@ function NumberSetting({
         max={max}
         format={format}
         onValueChange={(next, details) => {
-          if (next === null) return;
-          const typed =
-            details.reason === "input-change" ||
-            details.reason === "input-commit";
+          if (refuseHalfTyped(details) || next === null) return;
+          const typed = details.reason === "input-commit";
           // An empty field has nothing to step from, so a step moves each
           // room from where it stands, and only a typed number sets them all.
           if (value !== null || typed) onChange(Math.round(next));
@@ -1865,12 +1863,10 @@ function TagSetting({ value, free, auto, onChange }: TagSettingProps) {
         min={0}
         max={tagLimit}
         onValueChange={(next, details) => {
-          if (next === null) return;
+          if (refuseHalfTyped(details) || next === null) return;
           // Items with different tags have nothing to step from, so only a
           // typed tag sets them all.
-          const typed =
-            details.reason === "input-change" ||
-            details.reason === "input-commit";
+          const typed = details.reason === "input-commit";
           if (value !== null || typed) onChange(Math.round(next));
         }}
       />

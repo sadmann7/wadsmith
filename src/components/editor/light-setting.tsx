@@ -1,7 +1,7 @@
 import { FieldItem, Label } from "@/components/ui/field";
 import { NumberField } from "@/components/ui/number-field";
 import { Slider } from "@/components/ui/slider";
-import { stepWay } from "@/lib/editor/step-way";
+import { refuseHalfTyped, stepWay } from "@/lib/editor/step-way";
 
 const lightStep = 16;
 const lightMax = 255;
@@ -41,7 +41,7 @@ export function LightSetting({ value, onChange }: LightSettingProps) {
           largeStep={1}
           smallStep={1}
           onValueChange={(next, details) => {
-            if (next === null) return;
+            if (refuseHalfTyped(details) || next === null) return;
             const way = stepWay(details);
             const fine =
               details.event instanceof MouseEvent ||
