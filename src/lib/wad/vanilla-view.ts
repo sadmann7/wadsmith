@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Derived from Doom's renderer by id Software, released under the GPL in 1999.
+
 // A port of the parts of Doom 1.9's renderer (r_bsp.c, r_segs.c, r_plane.c,
 // r_things.c) that decide how many visplanes, drawsegs, solid segs, openings
 // and sprites a view fills, for a single-player game. It draws nothing.

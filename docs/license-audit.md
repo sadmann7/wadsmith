@@ -4,30 +4,20 @@ Can Wadsmith's own code move to MIT while Woof stays GPL-2.0? Only if none of it
 
 ## Result
 
-**Yes.** Wadsmith's own code is MIT. Woof, `engine/woof.patch` and the compiled engine stay GPL-2.0-or-later, with the GPL text in `engine/LICENSE`.
+**Mixed.** Wadsmith's own code is MIT, except four GPL-derived files. Woof, `engine/woof.patch` and the compiled engine stay GPL-2.0-or-later.
 
-The audit found four files derived from GPL code:
+The audit found four files derived from GPL code, and the maintainer chose a mixed license over rewriting them. The repository is MIT, and these four files keep their source's license, each with an SPDX header and a credit line:
 
-| File | Derived from | License of the source |
+| File | License | Why |
 | --- | --- | --- |
-| `src/lib/wad/vanilla-view.ts` | Doom 1.9's renderer, `r_bsp.c`, `r_segs.c`, `r_plane.c`, `r_things.c` | GPL-2.0-or-later (id Software's 1999 release, and Woof) |
-| `src/lib/map/hexen-actions.ts` | GZDoom's `wadsrc/static/xlat/base.txt` and `xlat/doom.txt` | GPL-3.0 (the GZDoom repository) |
-| `src/lib/map/hexen-actions.test.ts` | the same GZDoom tables, rebuilt in its `gzdoomForm` helper | GPL-3.0 |
-| `src/lib/map/doom-info.ts` | Woof's `src/info.c` | GPL-2.0-or-later |
+| `src/lib/wad/vanilla-view.ts` | GPL-2.0-or-later | id Software's 1999 GPL release ships the GPL-2.0 text, and its notices name no version. Section 9 of that license then allows any version, and Chocolate Doom and Woof carry the same code as version 2 or later |
+| `src/lib/map/doom-info.ts` | GPL-2.0-or-later | Woof's `info.c` says "version 2 of the License, or (at your option) any later version" |
+| `src/lib/map/hexen-actions.ts` | GPL-3.0-only | The `xlat` files have no header. GZDoom's `docs/licenses/README.TXT` says "All script code in gzdoom.pk3 is licensed under the GPL v3 unless noted otherwise", with no "or later" |
+| `src/lib/map/hexen-actions.test.ts` | GPL-3.0-only | Rebuilds the same `xlat` rows |
 
-Each was replaced with clean code, written without reading the GPL sources or the old files beyond their exported API and call sites:
+The license texts are in `LICENSES/`, and `package.json` says `MIT AND GPL-2.0-or-later AND GPL-3.0-only`. The built editor includes all four files. GPL-3.0-only code can only be combined with GPL-2.0-or-later code under version 3, so the app as distributed is under GPL-3.0. The compiled engine stays GPL-2.0-or-later. Clean-room rewrites of the four files are open as #369, #371 and #372, to be judged separately.
 
-| Replaced | By | Sources record |
-| --- | --- | --- |
-| `vanilla-view.ts` | [#369](https://github.com/sadmann7/wadsmith/pull/369), a new view counter written from the Doom wiki's renderer pages | `docs/sources/vanilla-view.md` |
-| `doom-info.ts` | [#371](https://github.com/sadmann7/wadsmith/pull/371): thing sizes in `thing-info.ts`, generated from the Doom wiki; DeHackEd's sprite, state and thing tables dumped from Woof into `public/engine/dehacked-tables.json` by a GPL program in `engine/woof.patch`, and read by the app as data at runtime | `docs/sources/thing-info.md`, `docs/sources/dehacked.md` |
-| `hexen-actions.ts` and its test | [#372](https://github.com/sadmann7/wadsmith/pull/372), rebuilt from the Doom wiki, `boomref.txt` and the ZDoom wiki's action special pages | `docs/sources/hexen-actions.md` |
-
-The Doom wiki's text is CC BY-SA 4.0 and the ZDoom wiki's is GFDL 1.2. The rewrites take facts from them, such as numbers, names and behavior, and copy no text. Some ZDoom wiki special pages end with a "Conversions from linedef types" section that restates GZDoom's tables. The `hexen-actions.ts` rewrite skipped those sections, but saw a few rows on four pages after choosing its own values, and changed nothing to match them.
-
-`LICENSE`, `package.json`, the README and the `/source` page now say MIT for the app and GPL-2.0-or-later for the engine, and `/source` keeps the engine's source offer.
-
-The rest of this document is the audit as of `0e12715`, before the rewrites.
+The rest of this document is the audit as of `0e12715`, before the relicense.
 
 | Verdict | Files |
 | --- | --- |
@@ -160,10 +150,10 @@ The grep from the issue, `git grep -liE "doom ?builder|udb|gzdoom|zdbsp|glbsp|ze
 
 | File | Note |
 | --- | --- |
-| `LICENSE` | GPL-2.0 text at the time; now MIT, with the GPL text in `engine/LICENSE` |
-| `README.md` | License section said GPL-2.0-or-later; now MIT for the app and GPL for the engine |
-| `package.json` | `"license": "GPL-2.0-or-later"` at the time; now `"MIT"` |
-| `src/app/source/page.tsx` | GPL source offer for the engine and for Wadsmith; now MIT for Wadsmith, with the engine's offer kept |
+| `LICENSE` | GPL-2.0 text at the time; now MIT, with the GPL texts in `LICENSES/` |
+| `README.md` | License section said GPL-2.0-or-later; now MIT with four GPL files listed |
+| `package.json` | `"license": "GPL-2.0-or-later"` at the time; now `"MIT AND GPL-2.0-or-later AND GPL-3.0-only"` |
+| `src/app/source/page.tsx` | GPL source offer for the engine and for Wadsmith; now names the MIT source and the GPL-3.0 app, with the engine's offer kept |
 
 ### Derived from GPL code
 

@@ -50,10 +50,10 @@ export default function SourcePage() {
           <h1 className="m-0 text-4xl font-bold">Source and licenses</h1>
           <p className="m-0 text-base text-foreground">
             Wadsmith plays maps in Woof, a Doom engine released under the GNU
-            General Public License, version 2 or later. The engine,
-            Wadsmith&apos;s changes to it and the compiled engine this site
-            serves are under that license. Wadsmith itself is under the MIT
-            license, with its source on{" "}
+            General Public License, version 2 or later. Wadsmith&apos;s source
+            is under the MIT license, except four files derived from GPL code.
+            This site&apos;s editor includes them, so as served here it&apos;s
+            under the GNU GPL, version 3. Its source is on{" "}
             <a
               className={linkClass}
               href="https://github.com/sadmann7/wadsmith"

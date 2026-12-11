@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Expected values from GZDoom's xlat/base.txt.
+
 import { describe, expect, it } from "vitest";
 
 import {
