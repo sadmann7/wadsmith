@@ -128,6 +128,7 @@ interface PlaneMove {
   model?: number;
   damage?: number;
   stops?: number;
+  keepsMoving?: number;
 }
 
 interface KeyLock {
@@ -216,14 +217,14 @@ const readers = new Map<number, Read>(
         speed,
         offset: -8,
         damage,
-        stops: floorStops(mode),
+        keepsMoving: floorKeepsMoving(mode),
       }),
     Floor_RaiseAndCrushDoom: ([tag, speed, damage, mode]) =>
       plane("floor", "lowest-ceiling", true, tag, {
         speed,
         offset: -8,
         damage,
-        stops: floorStops(mode),
+        keepsMoving: floorKeepsMoving(mode),
       }),
     Floor_TransferTrigger: ([tag]) =>
       move("floor:transfer", tag, { change: 3, model: 0 }),
@@ -431,7 +432,7 @@ function ticsOfOctics(octics: number) {
   return boomOctics.get(octics) ?? Math.round((octics * 35) / 8);
 }
 
-function floorStops(mode: number) {
+function floorKeepsMoving(mode: number) {
   return mode === 1 || mode === 3 ? 1 : 0;
 }
 
@@ -468,6 +469,7 @@ function plane(
     model: change ? model : 0,
     damage: crush.damage ?? 0,
     stops: crush.stops ?? 0,
+    keepsMoving: crush.keepsMoving ?? 0,
   });
 }
 
@@ -1416,6 +1418,7 @@ function matchOf(
       repeatCost,
       new Set(changes).size,
       distance,
+      candidate.monsters && !given.monsters ? 1 : 0,
       candidate.isGeneralized ? 1 : 0,
     ],
   };
@@ -1449,6 +1452,7 @@ const fieldChanges: Record<string, ActionChange> = {
   crushes: "crushing",
   slows: "crushing",
   stops: "stopping",
+  keepsMoving: "stopping",
   change: "texture",
   model: "texture",
   lockout: "floor lock",

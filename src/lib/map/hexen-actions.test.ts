@@ -25,6 +25,7 @@ const hexen = {
   Door_LockedRaise: 13,
   Floor_LowerToLowest: 21,
   Floor_RaiseToNearest: 25,
+  Floor_RaiseAndCrushDoom: 99,
   Ceiling_CrushAndRaiseA: 196,
   Plat_PerpetualRaiseLip: 207,
   Plat_DownWaitUpStay: 62,
@@ -392,6 +393,18 @@ describe("Hexen generalized specials", () => {
     ).toEqual(doom(0x3800 | 1 | (2 << 6), 5));
   });
 
+  it("keep monsters off a line that didn't let them trigger it", () => {
+    expect(
+      doomActionFor(action("Generic_Lift", [3, 32, 24, 1, 0], "walk")),
+    ).toEqual(doom(0x3400 | (2 << 3) | (1 << 6), 3));
+    expect(
+      doomActionFor(action("Generic_Door", [3, 16, 0, 34, 0], "walk")),
+    ).toEqual(doom(0x3c00 | (1 << 8), 3));
+    expect(doomActionFor(action("Floor_LowerToLowest", [3, 8], "use"))).toEqual(
+      doom(23, 3),
+    );
+  });
+
   it("leave monsters out of the changes when Doom lets them trigger it too", () => {
     expect(
       doomActionFor(
@@ -467,6 +480,12 @@ describe("Hexen generalized specials", () => {
         action("Ceiling_CrushAndRaiseDist", [3, 8, 8, 10, 2], "walk"),
       ),
     ).toEqual(doom(25, 3, ["crushing", "stopping"]));
+    expect(
+      doomActionFor(action("Floor_RaiseAndCrushDoom", [3, 8, 10, 2], "walk")),
+    ).toEqual(doom(56, 3));
+    expect(
+      doomActionFor(action("Floor_RaiseAndCrushDoom", [3, 8, 10, 1], "walk")),
+    ).toEqual(doom(56, 3, ["stopping"]));
   });
 
   it("drop what Boom has no generalized line for", () => {
