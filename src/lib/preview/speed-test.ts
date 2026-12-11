@@ -278,7 +278,7 @@ export async function measureRenderer(
 }
 
 // Runs each renderer in turn on a renderer made for it, and always destroys
-// that renderer, also when the run is cancelled.
+// that renderer, also when the run is canceled.
 export async function runSpeedTest({
   scene,
   kinds = ["columns", "webgl"],

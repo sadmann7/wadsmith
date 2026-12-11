@@ -631,7 +631,7 @@ const liftControlGap = 64;
 const liftControlStep = 48;
 
 // Doom lifts lower to the lowest surrounding floor, so a lift whose Low height
-// sits below every neighbouring room joins a hidden off-map control sector.
+// sits below every neighboring room joins a hidden off-map control sector.
 function withLiftControls(
   built: ReturnType<typeof buildLevel>,
   map: GameMap,

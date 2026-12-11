@@ -647,7 +647,7 @@ export const mapEditor = definePrimitive({
       lastPositions = positions;
       lastMap = map;
       // Someone editing with you can delete what you're dragging. A deleted
-      // room can leave every corner behind when its neighbours share them.
+      // room can leave every corner behind when its neighbors share them.
       if (moving && isEdited && carriedRooms.length > 0) {
         const lost = lostRooms(map, carriedRooms);
         if (lost) {
@@ -699,7 +699,7 @@ export const mapEditor = definePrimitive({
           return;
         }
       }
-      // The drop commits right after the draft clears; a cancelled drag
+      // The drop commits right after the draft clears; a canceled drag
       // commits nothing, so the keys are let go once that moment has passed.
       if (!moving && lastDraft) {
         dropping = lastDraft.keys;
@@ -2383,7 +2383,7 @@ export const mapEditor = definePrimitive({
           carried = keys;
           carriedRooms = rooms;
           move.pointerdown(event, carried[0], surface);
-          // The move turns away a press that is already cancelled, so the
+          // The move turns away a press that is already canceled, so the
           // page's text selection is held off only after it has begun.
           event.preventDefault();
           return;

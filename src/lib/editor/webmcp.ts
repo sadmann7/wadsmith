@@ -52,7 +52,7 @@ export function registerMapTools(agent: ReturnType<typeof createAgent>) {
       },
       execute: async (input = {}, context = {}) => {
         if (context.signal?.aborted) {
-          throw new Error(`${action.name} was cancelled.`);
+          throw new Error(`${action.name} was canceled.`);
         }
         const names = action.params.map((param) => param.name);
         const unknown = Object.keys(input).find((key) => !names.includes(key));

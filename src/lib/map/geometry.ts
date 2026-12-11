@@ -232,7 +232,7 @@ export function interiorPoint(polygon: Point[]): Point {
 
 // The spot inside a room, clear of its pillars and the rooms drawn inside it,
 // that stands furthest from any wall among those on a set of level lines. A
-// line between each pair of neighbouring corner y values crosses every part
+// line between each pair of neighboring corner y values crosses every part
 // of the room, so even a thin walkway round a pillar is found.
 export function roomPoint(map: GameMap, sector: Sector): Point {
   const cached = pointCache.get(map)?.get(sector.id);
