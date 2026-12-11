@@ -74,6 +74,7 @@ import {
   TooltipShortcut,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useDehackedTables } from "@/hooks/use-dehacked-tables";
 import { useEditorKeys } from "@/hooks/use-editor-keys";
 import { useInputMode } from "@/hooks/use-input-mode";
 import { useIwad } from "@/hooks/use-iwad";
@@ -784,9 +785,13 @@ export function EditorScreen({
     }
   }, [iwad]);
   const iwadGame = iwad?.game ?? defaultGame;
-  const customThings = React.useMemo(
-    () => customThingsOf(iwad ? texturesOf(iwad).resources : []),
-    [iwad],
+  const dehackedTables = useDehackedTables((iwad?.resources.length ?? 0) > 0);
+  const customThings = React.useMemo<CustomThings>(
+    () =>
+      iwad && dehackedTables
+        ? customThingsOf(texturesOf(iwad).resources, dehackedTables)
+        : new Map(),
+    [iwad, dehackedTables],
   );
   const customSprites = React.useMemo(
     () =>

@@ -4,8 +4,8 @@ import type { GameMap, Point, Thing, ThingKind } from "./types";
 
 import { thingCatalog } from "./catalog";
 import { getBlocksPlayer } from "./complevel";
-import { vanillaThings } from "./doom-info";
 import { wallOwners } from "./geometry";
+import { thingInfo } from "./thing-info";
 
 const cellSize = 64;
 
@@ -140,12 +140,6 @@ const starts = new Set<ThingKind>([
   "player-4",
 ]);
 
-const radii = new Map(
-  vanillaThings
-    .filter(([type]) => type > 0)
-    .map(([type, , radius]) => [type, radius]),
-);
-
 // The scenery Doom makes solid. Corpses, pools, candles and hanging bodies
 // marked as passable are left out, since nothing bumps into them.
 const solidScenery = new Set([
@@ -172,7 +166,7 @@ function bodyOf(thing: Thing, custom: CustomThings): Body | null {
   }
   const radius = isPlayer
     ? playerRadius
-    : (custom.get(doomType)?.radius ?? radii.get(doomType));
+    : (custom.get(doomType)?.radius ?? thingInfo.get(doomType)?.radius);
   return radius
     ? {
         thing,

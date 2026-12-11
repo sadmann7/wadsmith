@@ -141,6 +141,7 @@ function run(command, args, cwd = root) {
 }
 
 link(await compileAll());
+writeDehackedTables();
 
 function link(built) {
   const list = join(cache, "woof-objects.rsp");
@@ -166,6 +167,52 @@ function link(built) {
     "-sEXPORTED_FUNCTIONS=_main",
     `-Wl,-Map=${linkMap}`,
   ]);
+}
+
+// The tables come from a separate program built from the same patched source,
+// so the app reads them as data and never links engine code.
+function writeDehackedTables() {
+  const directory = join(cache, "woof-tables");
+  rmSync(directory, { recursive: true, force: true });
+  mkdirSync(directory, { recursive: true });
+  const program = join(directory, "tables.cjs");
+  execFileSync(
+    "emcc",
+    [
+      "src/wadsmith_tables.c",
+      "src/info.c",
+      "-o",
+      program,
+      "-std=gnu17",
+      "-O1",
+      "-sUSE_SDL=3",
+      "-DTHREADLOCAL=",
+      "-Wno-everything",
+      `-I${join(cache, "woof-generated")}`,
+      "-Isrc",
+      "-Ithird-party",
+      "-sENVIRONMENT=node",
+      "-sEMULATE_FUNCTION_POINTER_CASTS=1",
+      // The tables name action functions the program never calls.
+      "-sERROR_ON_UNDEFINED_SYMBOLS=0",
+      "-sWARN_ON_UNDEFINED_SYMBOLS=0",
+    ],
+    { cwd: source, env, stdio: "inherit" },
+  );
+  const tables = JSON.parse(
+    execFileSync(process.execPath, [program], { encoding: "utf8" }),
+  );
+  if (
+    !tables.sprites?.length ||
+    !tables.states?.length ||
+    !tables.things?.length
+  ) {
+    throw new Error("The engine's DeHackEd tables came out empty.");
+  }
+  writeFileSync(
+    join(staging, "dehacked-tables.json"),
+    `${JSON.stringify(tables)}\n`,
+  );
 }
 
 async function compileAll() {
@@ -459,6 +506,9 @@ function writeSourceArchive() {
       "wadsmith/setup-engine.mjs builds woof.js and woof.wasm with Emscripten",
       "7.0.0 and lists every source file and compiler flag. It expects",
       "Wadsmith's repository layout, with the patch in engine/woof.patch.",
+      "It also builds the patch's src/wadsmith_tables.c on its own and runs",
+      "it to write dehacked-tables.json, the engine's sprite, state and thing",
+      "tables, which Wadsmith reads to make sense of DEHACKED patches.",
       "",
     ].join("\n"),
   );

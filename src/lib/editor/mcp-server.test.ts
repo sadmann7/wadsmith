@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TextureSource } from "@/lib/wad/resources";
 
+import { readEngineDehackedTables } from "@/lib/engine/dehacked-tables-file";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { testMap } from "@/lib/map/test-map";
 import { readLumps } from "@/lib/wad/inspect";
@@ -175,7 +176,10 @@ describe("the wadsmith MCP server", () => {
       },
     ]);
     const textures: TextureSource = { iwad: packWad([]), resources: [mod] };
-    const { call, disk } = start(testMap, undefined, { textures });
+    const { call, disk } = start(testMap, undefined, {
+      textures,
+      dehacked: readEngineDehackedTables(),
+    });
     expect(
       call("placeThing", { kind: "custom", type: 20001, room: "Arena" }).failed,
     ).toBe(false);

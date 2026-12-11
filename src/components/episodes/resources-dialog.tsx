@@ -2,6 +2,7 @@ import { ImagePlus, Trash2 } from "lucide-react";
 import * as React from "react";
 
 import type { Resource } from "@/lib/engine/iwad";
+import type { DehackedTables } from "@/lib/map/dehacked-tables";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useDehackedTables } from "@/hooks/use-dehacked-tables";
 import { customThingsOf } from "@/lib/wad/custom-things";
 import { readWadTextures } from "@/lib/wad/resources";
 
@@ -30,6 +32,7 @@ export function ResourcesDialog({
   onClose,
 }: ResourcesDialogProps) {
   const input = React.useRef<HTMLInputElement>(null);
+  const tables = useDehackedTables(resources.length > 0);
   return (
     <Dialog
       open
@@ -68,7 +71,7 @@ export function ResourcesDialog({
                   <span className="grid min-w-0 gap-0.5">
                     <span className="truncate">{resource.name}</span>
                     <span className="font-mono text-xs text-muted-foreground">
-                      {contentsOf(resource)}
+                      {contentsOf(resource, tables)}
                     </span>
                   </span>
                   <Button
@@ -109,10 +112,10 @@ export function ResourcesDialog({
   );
 }
 
-function contentsOf(resource: Resource) {
+function contentsOf(resource: Resource, tables: DehackedTables | null) {
   try {
     const { definitions, flats } = readWadTextures(resource.data);
-    const things = customThingsOf([resource.data]).size;
+    const things = tables ? customThingsOf([resource.data], tables).size : 0;
     return [
       counted(definitions.size, "texture"),
       counted(flats.size, "flat"),

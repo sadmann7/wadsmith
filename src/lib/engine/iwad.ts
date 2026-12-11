@@ -5,6 +5,11 @@ import {
   readStoredFile,
   writeStoredFile,
 } from "@/lib/episodes/episode-store";
+import {
+  type DehackedTables,
+  dehackedTablesFile,
+  readDehackedTables,
+} from "@/lib/map/dehacked-tables";
 import { customThingsOf } from "@/lib/wad/custom-things";
 import { getIsWad, readLumps, WadFileError } from "@/lib/wad/inspect";
 import { getHasTextures } from "@/lib/wad/resources";
@@ -106,7 +111,8 @@ export async function addResource(name: string, data: Uint8Array) {
   try {
     useful =
       getIsWad(data) &&
-      (getHasTextures(data) || customThingsOf([data]).size > 0);
+      (getHasTextures(data) ||
+        customThingsOf([data], await loadDehackedTables()).size > 0);
   } catch {
     useful = false;
   }
@@ -125,6 +131,32 @@ export async function addResource(name: string, data: Uint8Array) {
 export async function removeResource(id: string) {
   await writeStoredFile(`${resourcePrefix}${id}`, null);
   announce();
+}
+
+let loading: Promise<DehackedTables> | null = null;
+let loaded: DehackedTables | null = null;
+
+export function loadedDehackedTables() {
+  return loaded;
+}
+
+export function loadDehackedTables() {
+  loading ??= fetch(
+    `${engineBase}${dehackedTablesFile}?v=${process.env.NEXT_PUBLIC_ENGINE_VERSION}`,
+  )
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then((value) => {
+      loaded = readDehackedTables(value);
+      return loaded;
+    })
+    .catch((error: unknown) => {
+      loading = null;
+      throw error;
+    });
+  return loading;
 }
 
 export function texturesOf(iwad: Iwad): TextureSource {

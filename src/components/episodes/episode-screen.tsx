@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useBuildChecks } from "@/hooks/use-build-checks";
+import { useDehackedTables } from "@/hooks/use-dehacked-tables";
 import { useGameFiles } from "@/hooks/use-iwad";
 import { clearPlaytest } from "@/lib/editor/playtests";
 import { loadName, saveName } from "@/lib/engine/coop";
@@ -233,13 +234,17 @@ export function EpisodeScreen() {
         : (bundledNames ?? undefined),
     [iwad, bundledNames],
   );
+  const dehackedTables = useDehackedTables((iwad?.resources.length ?? 0) > 0);
   const context = React.useMemo<CheckContext>(
     () => ({
       game: iwad?.game ?? (bundledNames ? defaultGame : undefined),
       names,
-      custom: customThingsOf(iwad ? texturesOf(iwad).resources : []),
+      custom:
+        iwad && dehackedTables
+          ? customThingsOf(texturesOf(iwad).resources, dehackedTables)
+          : new Map(),
     }),
-    [iwad, bundledNames, names],
+    [iwad, bundledNames, names, dehackedTables],
   );
   const currentContext = React.useEffectEvent(() => context);
   const [mapDialog, setMapDialog] = React.useState<"new" | "settings" | null>(
