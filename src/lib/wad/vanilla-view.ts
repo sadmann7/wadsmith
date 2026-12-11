@@ -1,9 +1,7 @@
-// A port of the parts of Doom 1.9's renderer (r_bsp.c, r_segs.c, r_plane.c,
-// r_things.c) that decide how many visplanes, drawsegs, solid segs, openings
-// and sprites a view fills, for a single-player game. It draws nothing.
-// Angles follow Doom's R_PointToAngle, but distances and scales are floats,
-// and a sprite is as wide as its thing, so a count can be a step off near a
-// limit.
+// Counts how much of Doom 1.9's fixed renderer tables one 320-column view
+// fills: planes, wall pieces, clip ranges, openings and sprites. The model
+// and where each rule comes from are in docs/sources/vanilla-view.md.
+
 import { vanillaThings } from "@/lib/map/doom-info";
 
 import type { Lump } from "./compile";
@@ -14,46 +12,26 @@ export const solidsegLimit = 32;
 export const openingLimit = 320 * 64;
 export const vispriteLimit = 128;
 
-const viewWidth = 320;
-const viewHeight = 168;
-const centerX = viewWidth / 2;
-const centerY = viewHeight / 2;
-const projection = centerX;
+const columns = 320;
+const rows = 168;
+const middleColumn = columns / 2;
+const middleRow = rows / 2;
+const focalLength = columns / 2;
+const halfField = Math.PI / 4;
 const eyeHeight = 41;
-
-const ang45 = 0x20000000;
-const ang90 = 0x40000000;
-const ang180 = 0x80000000;
-const clipAngle = ang45;
-const fineShift = 19;
-const subsectorFlag = 0x8000;
-const twoSided = 4;
+const nearestSprite = 4;
+const largestScale = 64;
 const skyFlat = "F_SKY1";
-const unset = 0xff;
-const slopeRange = 2048;
-const minZ = 4;
-const notSingle = 0x10;
-// Starts spawn no sprite of their own, and teleport destinations and the
-// boss brain's spots are kept out of their sector's thing list.
-const unseenThings = new Set([1, 2, 3, 4, 11, 14, 87, 89]);
-const thingRadius = new Map(
-  vanillaThings.map(([type, , radius]) => [type, radius]),
-);
+const noSide = 0xffff;
+const subsectorChild = 0x8000;
+const skillFlags = [0x0001, 0x0002, 0x0004];
+const multiplayerOnly = 0x0010;
 
-// The corners of a box that bound its view, by where the view stands.
-const checkCoord = [
-  [3, 0, 2, 1],
-  [3, 0, 2, 0],
-  [3, 1, 2, 0],
-  [0, 0, 0, 0],
-  [2, 0, 2, 1],
-  [0, 0, 0, 0],
-  [3, 1, 3, 0],
-  [0, 0, 0, 0],
-  [2, 0, 3, 1],
-  [2, 1, 3, 1],
-  [2, 1, 3, 0],
-];
+const spriteRadius = new Map(
+  vanillaThings
+    .filter(([type, firstState]) => type > 0 && firstState !== 0)
+    .map(([type, , radius]) => [type, radius]),
+);
 
 interface LevelThing {
   x: number;
@@ -76,12 +54,16 @@ interface LevelSeg {
   y1: number;
   x2: number;
   y2: number;
-  angle: number;
-  front: LevelSector;
-  back: LevelSector | null;
-  middle: boolean;
-  upper: boolean;
-  lower: boolean;
+  front: number;
+  back: number | null;
+  masked: boolean;
+}
+
+interface LevelBox {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
 }
 
 interface LevelNode {
@@ -89,7 +71,7 @@ interface LevelNode {
   y: number;
   dx: number;
   dy: number;
-  boxes: [number[], number[]];
+  boxes: [LevelBox, LevelBox];
   children: [number, number];
 }
 
@@ -108,122 +90,99 @@ export interface ViewCounts {
   vissprites: number;
 }
 
-interface Plane {
-  height: number;
-  flat: string;
-  light: number;
-  minX: number;
-  maxX: number;
-  top: Uint8Array;
-  bottom: Uint8Array;
-}
-
-const { viewAngleToX, xToViewAngle } = viewTables();
-
 export function readLevel(lumps: Lump[]): Level {
-  const data = (name: string) => {
-    const lump = lumps.find((item) => item.name === name)?.data;
-    return lump
-      ? new DataView(lump.buffer, lump.byteOffset, lump.byteLength)
-      : new DataView(new ArrayBuffer(0));
-  };
-
-  const vertexData = data("VERTEXES");
-  const vertices = Array.from({ length: count(vertexData, 4) }, (_, i) => ({
-    x: vertexData.getInt16(i * 4, true),
-    y: vertexData.getInt16(i * 4 + 2, true),
+  const vertices = records(lumps, "VERTEXES", 4, (at) => ({
+    x: at.int16(0),
+    y: at.int16(2),
   }));
-  const sectorData = data("SECTORS");
-  const sectors = Array.from({ length: count(sectorData, 26) }, (_, i) => ({
-    floor: sectorData.getInt16(i * 26, true),
-    ceiling: sectorData.getInt16(i * 26 + 2, true),
-    floorFlat: name(sectorData, i * 26 + 4),
-    ceilingFlat: name(sectorData, i * 26 + 12),
-    light: sectorData.getInt16(i * 26 + 20, true),
+  const sides = records(lumps, "SIDEDEFS", 30, (at) => ({
+    middle: at.name(20),
+    sector: at.uint16(28),
+  }));
+  const lines = records(lumps, "LINEDEFS", 14, (at) => [
+    at.uint16(10),
+    at.uint16(12),
+  ]);
+  const sectors = records(lumps, "SECTORS", 26, (at) => ({
+    floor: at.int16(0),
+    ceiling: at.int16(2),
+    floorFlat: at.name(4),
+    ceilingFlat: at.name(12),
+    light: at.int16(20),
     things: [] as LevelThing[],
   }));
-  const sideData = data("SIDEDEFS");
-  const sides = Array.from({ length: count(sideData, 30) }, (_, i) => ({
-    upper: name(sideData, i * 30 + 4),
-    lower: name(sideData, i * 30 + 12),
-    middle: name(sideData, i * 30 + 20),
-    sector: sectors[sideData.getInt16(i * 30 + 28, true)],
-  }));
-  const lineData = data("LINEDEFS");
-  const lines = Array.from({ length: count(lineData, 14) }, (_, i) => ({
-    flags: lineData.getInt16(i * 14 + 4, true),
-    sides: [
-      lineData.getUint16(i * 14 + 10, true),
-      lineData.getUint16(i * 14 + 12, true),
-    ],
-  }));
-  const segData = data("SEGS");
-  const segs = Array.from({ length: count(segData, 12) }, (_, i) => {
-    const from = vertices[segData.getUint16(i * 12, true)];
-    const to = vertices[segData.getUint16(i * 12 + 2, true)];
-    const line = lines[segData.getUint16(i * 12 + 6, true)];
-    const direction = segData.getInt16(i * 12 + 8, true);
-    const side = sides[line.sides[direction]];
-    const back =
-      line.flags & twoSided ? sides[line.sides[direction ^ 1]] : undefined;
+  const segs = records(lumps, "SEGS", 12, (at): LevelSeg => {
+    const start = vertices[at.uint16(0)];
+    const end = vertices[at.uint16(2)];
+    const [right, left] = lines[at.uint16(6)];
+    const [own, other] = at.uint16(8) === 0 ? [right, left] : [left, right];
+    const middle = sides[own].middle;
     return {
-      x1: from.x,
-      y1: from.y,
-      x2: to.x,
-      y2: to.y,
-      angle: (segData.getUint16(i * 12 + 4, true) * 0x10000) >>> 0,
-      front: side.sector,
-      back: back?.sector ?? null,
-      middle: textured(side.middle),
-      upper: textured(side.upper),
-      lower: textured(side.lower),
+      x1: start.x,
+      y1: start.y,
+      x2: end.x,
+      y2: end.y,
+      front: sides[own].sector,
+      back: other === noSide ? null : sides[other].sector,
+      masked: other !== noSide && middle !== "" && middle !== "-",
     };
   });
-  const subsectorData = data("SSECTORS");
-  const subsectors = Array.from(
-    { length: count(subsectorData, 4) },
-    (_, i) => ({
-      count: subsectorData.getUint16(i * 4, true),
-      first: subsectorData.getUint16(i * 4 + 2, true),
-    }),
-  );
-  const nodeData = data("NODES");
-  const nodes = Array.from({ length: count(nodeData, 28) }, (_, i) => {
-    const at = i * 28;
-    const box = (offset: number) =>
-      [0, 2, 4, 6].map((step) => nodeData.getInt16(at + offset + step, true));
+  const subsectors = records(lumps, "SSECTORS", 4, (at) => ({
+    count: at.uint16(0),
+    first: at.uint16(2),
+  }));
+  const nodes = records(lumps, "NODES", 28, (at): LevelNode => {
+    const box = (offset: number) => ({
+      top: at.int16(offset),
+      bottom: at.int16(offset + 2),
+      left: at.int16(offset + 4),
+      right: at.int16(offset + 6),
+    });
     return {
-      x: nodeData.getInt16(at, true),
-      y: nodeData.getInt16(at + 2, true),
-      dx: nodeData.getInt16(at + 4, true),
-      dy: nodeData.getInt16(at + 6, true),
-      boxes: [box(8), box(16)] as [number[], number[]],
-      children: [
-        nodeData.getUint16(at + 24, true),
-        nodeData.getUint16(at + 26, true),
-      ] as [number, number],
+      x: at.int16(0),
+      y: at.int16(2),
+      dx: at.int16(4),
+      dy: at.int16(6),
+      boxes: [box(8), box(16)],
+      children: [at.uint16(24), at.uint16(26)],
     };
   });
   const level = { sectors, segs, subsectors, nodes };
-  const thingData = data("THINGS");
-  for (let i = 0; i < count(thingData, 10); i += 1) {
-    const type = thingData.getInt16(i * 10 + 6, true);
-    const flags = thingData.getInt16(i * 10 + 8, true);
-    if (unseenThings.has(type) || flags & notSingle || !(flags & 7)) continue;
-    const x = thingData.getInt16(i * 10, true);
-    const y = thingData.getInt16(i * 10 + 2, true);
-    sectorAtPoint(level, x, y)?.things.push({
-      x,
-      y,
-      radius: thingRadius.get(type) ?? 20,
-      skills: flags & 7,
-    });
+
+  const things = records(lumps, "THINGS", 10, (at) => ({
+    x: at.int16(0),
+    y: at.int16(2),
+    type: at.uint16(6),
+    flags: at.uint16(8),
+  }));
+  for (const thing of things) {
+    const radius = spriteRadius.get(thing.type);
+    const skills = thing.flags & 0x0007;
+    if (radius === undefined || !skills || thing.flags & multiplayerOnly) {
+      continue;
+    }
+    const sector = sectorAt(level, thing.x, thing.y);
+    sector?.things.push({ x: thing.x, y: thing.y, radius, skills });
   }
   return level;
 }
 
-// Counts what one view of the level fills. The angle is a Doom binary angle,
-// counterclockwise from east, and the eye stands 41 above the floor given.
+export function pointOnSide(x: number, y: number, node: LevelNode) {
+  return node.dx * (y - node.y) - node.dy * (x - node.x) > 0 ? 1 : 0;
+}
+
+interface Plane {
+  key: string;
+  minX: number;
+  maxX: number;
+  used: Uint8Array;
+}
+
+interface Range {
+  first: number;
+  last: number;
+}
+
 export function countView(
   level: Level,
   viewX: number,
@@ -231,517 +190,395 @@ export function countView(
   floor: number,
   viewAngle: number,
 ): ViewCounts {
-  const viewZ = floor + eyeHeight;
-  const solid: { first: number; last: number }[] = [
-    { first: -0x7fffffff, last: -1 },
-    { first: viewWidth, last: 0x7fffffff },
-  ];
-  let solidPeak = solid.length;
-  const planes: Plane[] = [];
-  let drawsegs = 0;
-  let drawsegsWanted = 0;
-  let openings = 0;
-  const sectorsSeen = new Set<LevelSector>();
-  const spritesBySkill = [0, 0, 0];
-  const viewCos = Math.cos(bamToRadians(viewAngle));
-  const viewSin = Math.sin(bamToRadians(viewAngle));
-  const floorClip = new Int16Array(viewWidth).fill(viewHeight);
-  const ceilingClip = new Int16Array(viewWidth).fill(-1);
+  const eyeZ = floor + eyeHeight;
+  const turn = (viewAngle / 0x100000000) * 2 * Math.PI;
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  const forwardOf = (x: number, y: number) =>
+    (x - viewX) * cos + (y - viewY) * sin;
+  const leftOf = (x: number, y: number) =>
+    (y - viewY) * cos - (x - viewX) * sin;
 
-  let front: LevelSector = level.sectors[0];
+  const solid: Range[] = [
+    { first: -Infinity, last: -1 },
+    { first: columns, last: Infinity },
+  ];
+  const ceilingClip = new Int16Array(columns).fill(-1);
+  const floorClip = new Int16Array(columns).fill(rows);
+  const planes: Plane[] = [];
+  const reached = new Set<LevelSector>();
+  const sprites = skillFlags.map(() => 0);
+  let drawsegs = 0;
+  let solidsegs = solid.length;
+  let openings = 0;
   let floorPlane: Plane | null = null;
   let ceilingPlane: Plane | null = null;
-  let seg: LevelSeg = level.segs[0];
-  let angleToSeg = 0;
 
-  const pointToAngle = (x: number, y: number) =>
-    fixedPointToAngle(((x - viewX) * 0x10000) | 0, ((y - viewY) * 0x10000) | 0);
-
-  const addSprites = (sector: LevelSector) => {
-    if (sectorsSeen.has(sector)) return;
-    sectorsSeen.add(sector);
-    for (const thing of sector.things) {
-      const trX = thing.x - viewX;
-      const trY = thing.y - viewY;
-      const tz = trX * viewCos + trY * viewSin;
-      if (tz < minZ) continue;
-      const tx = trX * viewSin - trY * viewCos;
-      if (Math.abs(tx) > tz * 4) continue;
-      const xScale = projection / tz;
-      if (Math.floor(centerX + (tx - thing.radius) * xScale) > viewWidth) {
-        continue;
-      }
-      if (Math.floor(centerX + (tx + thing.radius) * xScale) - 1 < 0) continue;
-      for (let skill = 0; skill < 3; skill += 1) {
-        if (thing.skills & (1 << skill)) spritesBySkill[skill] += 1;
-      }
-    }
-  };
-
-  const newPlane = (height: number, flat: string, light: number) => {
-    const plane: Plane = {
-      height,
-      flat,
-      light,
-      minX: viewWidth,
+  const findPlane = (key: string) => {
+    const known = planes.find((plane) => plane.key === key);
+    if (known) return known;
+    const plane = {
+      key,
+      minX: columns,
       maxX: -1,
-      top: new Uint8Array(viewWidth).fill(unset),
-      bottom: new Uint8Array(viewWidth),
+      used: new Uint8Array(columns),
     };
     planes.push(plane);
     return plane;
   };
 
-  const findPlane = (height: number, flat: string, light: number) => {
-    const sky = flat === skyFlat;
-    const key = sky ? { height: 0, light: 0 } : { height, light };
-    return (
-      planes.find(
-        (plane) =>
-          plane.height === key.height &&
-          plane.flat === flat &&
-          plane.light === key.light,
-      ) ?? newPlane(key.height, flat, key.light)
+  const checkPlane = (plane: Plane, first: number, last: number) => {
+    const from = Math.max(first, plane.minX);
+    const to = Math.min(last, plane.maxX);
+    for (let x = from; x <= to; x += 1) {
+      if (plane.used[x]) {
+        const split = {
+          key: plane.key,
+          minX: first,
+          maxX: last,
+          used: new Uint8Array(columns),
+        };
+        planes.push(split);
+        return split;
+      }
+    }
+    plane.minX = Math.min(plane.minX, first);
+    plane.maxX = Math.max(plane.maxX, last);
+    return plane;
+  };
+
+  const columnsBetween = (left: number, right: number): Range | null => {
+    if (right >= halfField || left <= -halfField) return null;
+    const first = Math.ceil(screenX(Math.min(left, halfField)) - 0.5);
+    const last = Math.ceil(screenX(Math.max(right, -halfField)) - 0.5) - 1;
+    const range = {
+      first: Math.max(first, 0),
+      last: Math.min(last, columns - 1),
+    };
+    return range.first > range.last ? null : range;
+  };
+
+  const spanOf = (points: { x: number; y: number }[]) => {
+    const middle = points.reduce(
+      (sum, point) => ({
+        x: sum.x + point.x / points.length,
+        y: sum.y + point.y / points.length,
+      }),
+      { x: 0, y: 0 },
+    );
+    const toward = Math.atan2(
+      leftOf(middle.x, middle.y),
+      forwardOf(middle.x, middle.y),
+    );
+    return points.map(
+      (point) =>
+        toward +
+        wrap(
+          Math.atan2(leftOf(point.x, point.y), forwardOf(point.x, point.y)) -
+            toward,
+        ),
     );
   };
 
-  const checkPlane = (plane: Plane, start: number, stop: number) => {
-    const [unionL, intrL] =
-      start < plane.minX ? [start, plane.minX] : [plane.minX, start];
-    const [unionH, intrH] =
-      stop > plane.maxX ? [stop, plane.maxX] : [plane.maxX, stop];
-    let x = intrL;
-    while (x <= intrH && plane.top[x] === unset) x += 1;
-    if (x > intrH) {
-      plane.minX = unionL;
-      plane.maxX = unionH;
-      return plane;
+  const boxVisible = (box: LevelBox) => {
+    if (
+      viewX >= box.left &&
+      viewX <= box.right &&
+      viewY >= box.bottom &&
+      viewY <= box.top
+    ) {
+      return true;
     }
-    const next = newPlane(plane.height, plane.flat, plane.light);
-    next.minX = start;
-    next.maxX = stop;
-    return next;
+    const angles = spanOf([
+      { x: box.left, y: box.top },
+      { x: box.right, y: box.top },
+      { x: box.right, y: box.bottom },
+      { x: box.left, y: box.bottom },
+    ]);
+    const range = columnsBetween(Math.max(...angles), Math.min(...angles));
+    if (!range) return false;
+    return !solid.some(
+      (covered) => covered.first <= range.first && covered.last >= range.last,
+    );
   };
 
-  const storeWallRange = (start: number, stop: number) => {
-    drawsegsWanted += 1;
-    if (drawsegs === drawsegLimit) return;
-    const back = seg.back;
-    if (back) {
-      const width = stop - start + 1;
-      const masked = seg.middle;
-      const bottomClipped = back.ceiling <= front.floor;
-      const topClipped = back.floor >= front.ceiling;
-      const bottom =
-        front.floor > back.floor || back.floor > viewZ || bottomClipped;
-      const top =
-        front.ceiling < back.ceiling || back.ceiling < viewZ || topClipped;
-      if (masked) openings += width;
-      if ((top || masked) && !topClipped) openings += width;
-      if ((bottom || masked) && !bottomClipped) openings += width;
+  const uncovered = (first: number, last: number) => {
+    const gaps: Range[] = [];
+    let cursor = first;
+    for (const covered of solid) {
+      if (covered.last < cursor) continue;
+      if (covered.first > last) break;
+      if (covered.first > cursor) {
+        gaps.push({ first: cursor, last: covered.first - 1 });
+      }
+      cursor = Math.max(cursor, covered.last + 1);
+      if (cursor > last) break;
     }
-    const normal = (seg.angle + ang90) >>> 0;
-    let offset = Math.abs(toSigned((normal - angleToSeg) >>> 0));
-    if (offset > ang90) offset = ang90;
-    const hyp = Math.hypot(seg.x1 - viewX, seg.y1 - viewY);
-    const distance = hyp * Math.sin(bamToRadians(ang90 - offset));
-    const scaleAt = (x: number) => {
-      const visAngle = (viewAngle + xToViewAngle[x]) >>> 0;
-      const sineA = Math.sin(bamToRadians(ang90 + visAngle - viewAngle));
-      const sineB = Math.sin(bamToRadians(ang90 + visAngle - normal));
-      const num = projection * sineB;
-      const den = distance * sineA;
-      if (den <= num / 65536) return 64;
-      return Math.min(64, Math.max(256 / 65536, num / den));
-    };
-    let scale = scaleAt(start);
-    const scaleStep =
-      stop > start ? (scaleAt(stop) - scale) / (stop - start) : 0;
+    if (cursor <= last) gaps.push({ first: cursor, last });
+    return gaps;
+  };
 
-    let worldTop = front.ceiling - viewZ;
-    const worldBottom = front.floor - viewZ;
-    let midTexture = false;
-    let topTexture = false;
-    let bottomTexture = false;
-    let markFloor: boolean;
-    let markCeiling: boolean;
-    let worldHigh = 0;
-    let worldLow = 0;
-    if (!back) {
-      midTexture = seg.middle;
-      markFloor = true;
-      markCeiling = true;
-    } else {
-      worldHigh = back.ceiling - viewZ;
-      worldLow = back.floor - viewZ;
-      if (front.ceilingFlat === skyFlat && back.ceilingFlat === skyFlat) {
-        worldTop = worldHigh;
-      }
-      markFloor =
-        worldLow !== worldBottom ||
-        back.floorFlat !== front.floorFlat ||
-        back.light !== front.light;
-      markCeiling =
-        worldHigh !== worldTop ||
-        back.ceilingFlat !== front.ceilingFlat ||
-        back.light !== front.light;
-      if (back.ceiling <= front.floor || back.floor >= front.ceiling) {
-        markCeiling = true;
-        markFloor = true;
-      }
-      topTexture = worldHigh < worldTop && seg.upper;
-      bottomTexture = worldLow > worldBottom && seg.lower;
-    }
-    if (front.floor >= viewZ) markFloor = false;
-    if (front.ceiling <= viewZ && front.ceilingFlat !== skyFlat) {
+  const coverColumns = (first: number, last: number) => {
+    const merged = { first, last };
+    const kept = solid.filter((covered) => {
+      if (covered.last < first - 1 || covered.first > last + 1) return true;
+      merged.first = Math.min(merged.first, covered.first);
+      merged.last = Math.max(merged.last, covered.last);
+      return false;
+    });
+    kept.push(merged);
+    kept.sort((a, b) => a.first - b.first);
+    solid.splice(0, solid.length, ...kept);
+    solidsegs = Math.max(solidsegs, solid.length);
+  };
+
+  const addLine = (seg: LevelSeg) => {
+    const facing =
+      (seg.x2 - seg.x1) * (viewY - seg.y1) -
+      (seg.y2 - seg.y1) * (viewX - seg.x1);
+    if (facing >= 0) return;
+    const [startAngle, endAngle] = spanOf([
+      { x: seg.x1, y: seg.y1 },
+      { x: seg.x2, y: seg.y2 },
+    ]);
+    const range = columnsBetween(startAngle, endAngle);
+    if (!range) return;
+
+    const front = level.sectors[seg.front];
+    const back = seg.back === null ? null : level.sectors[seg.back];
+    const closed =
+      !back || back.ceiling <= front.floor || back.floor >= front.ceiling;
+    const frontKeys = planeKeys(front);
+    const backKeys = back && planeKeys(back);
+    let markCeiling =
+      !backKeys || closed || frontKeys.ceiling !== backKeys.ceiling;
+    let markFloor = !backKeys || closed || frontKeys.floor !== backKeys.floor;
+    const masked = seg.masked;
+    const sameHeights =
+      back !== null &&
+      back.ceiling === front.ceiling &&
+      back.floor === front.floor;
+    if (sameHeights && !markCeiling && !markFloor && !masked) return;
+    if (front.floor >= eyeZ) markFloor = false;
+    if (front.ceiling <= eyeZ && front.ceilingFlat !== skyFlat) {
       markCeiling = false;
     }
+    const skyBoth =
+      back !== null &&
+      front.ceilingFlat === skyFlat &&
+      back.ceilingFlat === skyFlat;
+    const backCeiling = back?.ceiling ?? front.ceiling;
+    const backFloor = back?.floor ?? front.floor;
+    const upper = !closed && !skyBoth && backCeiling < front.ceiling;
+    const lower = !closed && backFloor > front.floor;
+    const keepsTop = masked || markCeiling || upper;
+    const keepsBottom = masked || markFloor || lower;
+    const openingsPerColumn = back
+      ? Number(masked) + Number(keepsTop) + Number(keepsBottom)
+      : 0;
 
-    let topFrac = centerY - worldTop * scale;
-    const topStep = -scaleStep * worldTop;
-    let bottomFrac = centerY - worldBottom * scale;
-    const bottomStep = -scaleStep * worldBottom;
-    let pixHigh = centerY - worldHigh * scale;
-    const pixHighStep = -scaleStep * worldHigh;
-    let pixLow = centerY - worldLow * scale;
-    const pixLowStep = -scaleStep * worldLow;
+    const startForward = forwardOf(seg.x1, seg.y1);
+    const startLeft = leftOf(seg.x1, seg.y1);
+    const endForward = forwardOf(seg.x2, seg.y2);
+    const endLeft = leftOf(seg.x2, seg.y2);
+    const across = startLeft * endForward - startForward * endLeft;
+    const deeper = endForward - startForward;
+    const leftward = endLeft - startLeft;
+    const ceilingAbove = front.ceiling - eyeZ;
+    const floorAbove = front.floor - eyeZ;
 
-    if (markCeiling && ceilingPlane) {
-      ceilingPlane = checkPlane(ceilingPlane, start, stop);
-    }
-    if (markFloor && floorPlane) {
-      floorPlane = checkPlane(floorPlane, start, stop);
-    }
-
-    for (let x = start; x <= stop; x += 1) {
-      let yl = Math.ceil(topFrac);
-      if (yl < ceilingClip[x] + 1) yl = ceilingClip[x] + 1;
+    const storeWall = (first: number, last: number) => {
+      drawsegs += 1;
+      if (drawsegs > drawsegLimit) return;
+      openings += openingsPerColumn * (last - first + 1);
       if (markCeiling && ceilingPlane) {
-        const top = ceilingClip[x] + 1;
-        let bottom = yl - 1;
-        if (bottom >= floorClip[x]) bottom = floorClip[x] - 1;
-        if (top <= bottom) {
-          ceilingPlane.top[x] = top;
-          ceilingPlane.bottom[x] = bottom;
-        }
+        ceilingPlane = checkPlane(ceilingPlane, first, last);
       }
-      let yh = Math.floor(bottomFrac);
-      if (yh >= floorClip[x]) yh = floorClip[x] - 1;
       if (markFloor && floorPlane) {
-        let top = yh + 1;
+        floorPlane = checkPlane(floorPlane, first, last);
+      }
+      for (let x = first; x <= last; x += 1) {
+        const slope = (middleColumn - (x + 0.5)) / focalLength;
+        const depth = across / (slope * deeper - leftward);
+        const scale =
+          depth > 0
+            ? Math.min(focalLength / depth, largestScale)
+            : largestScale;
+        const top = ceilingClip[x] + 1;
         const bottom = floorClip[x] - 1;
-        if (top <= ceilingClip[x]) top = ceilingClip[x] + 1;
-        if (top <= bottom) {
-          floorPlane.top[x] = top;
-          floorPlane.bottom[x] = bottom;
+        const ceilingEnd = Math.min(
+          Math.ceil(middleRow - ceilingAbove * scale) - 1,
+          bottom,
+        );
+        const floorStart = Math.max(
+          Math.floor(middleRow - floorAbove * scale) + 1,
+          top,
+        );
+        if (markCeiling && ceilingPlane && top <= ceilingEnd) {
+          ceilingPlane.used[x] = 1;
         }
-      }
-      if (midTexture) {
-        ceilingClip[x] = viewHeight;
-        floorClip[x] = -1;
-      } else {
-        if (topTexture) {
-          let mid = Math.floor(pixHigh);
-          pixHigh += pixHighStep;
-          if (mid >= floorClip[x]) mid = floorClip[x] - 1;
-          ceilingClip[x] = mid >= yl ? mid : yl - 1;
+        if (markFloor && floorPlane && floorStart <= bottom) {
+          floorPlane.used[x] = 1;
+        }
+        if (closed) {
+          ceilingClip[x] = rows;
+          floorClip[x] = -1;
+          continue;
+        }
+        if (upper) {
+          const upperEnd = Math.min(
+            Math.ceil(middleRow - (backCeiling - eyeZ) * scale) - 1,
+            bottom,
+          );
+          ceilingClip[x] = Math.max(ceilingClip[x], upperEnd);
         } else if (markCeiling) {
-          ceilingClip[x] = yl - 1;
+          ceilingClip[x] = Math.max(ceilingClip[x], ceilingEnd);
         }
-        if (bottomTexture) {
-          let mid = Math.ceil(pixLow);
-          pixLow += pixLowStep;
-          if (mid <= ceilingClip[x]) mid = ceilingClip[x] + 1;
-          floorClip[x] = mid <= yh ? mid : yh + 1;
+        if (lower) {
+          const lowerStart = Math.max(
+            Math.floor(middleRow - (backFloor - eyeZ) * scale) + 1,
+            top,
+          );
+          floorClip[x] = Math.min(floorClip[x], lowerStart);
         } else if (markFloor) {
-          floorClip[x] = yh + 1;
+          floorClip[x] = Math.min(floorClip[x], floorStart);
         }
       }
-      scale += scaleStep;
-      topFrac += topStep;
-      bottomFrac += bottomStep;
+    };
+
+    for (const gap of uncovered(range.first, range.last)) {
+      storeWall(gap.first, gap.last);
     }
-    drawsegs += 1;
+    if (closed) coverColumns(range.first, range.last);
   };
 
-  const clipSolid = (first: number, last: number) => {
-    let start = 0;
-    while (solid[start].last < first - 1) start += 1;
-    if (first < solid[start].first) {
-      if (last < solid[start].first - 1) {
-        storeWallRange(first, last);
-        solid.splice(start, 0, { first, last });
-        solidPeak = Math.max(solidPeak, solid.length);
-        return;
-      }
-      storeWallRange(first, solid[start].first - 1);
-      solid[start].first = first;
+  const addSprites = (sector: LevelSector) => {
+    if (reached.has(sector)) return;
+    reached.add(sector);
+    for (const thing of sector.things) {
+      const forward = forwardOf(thing.x, thing.y);
+      if (forward < nearestSprite) continue;
+      const center =
+        middleColumn - (leftOf(thing.x, thing.y) * focalLength) / forward;
+      const half = (thing.radius * focalLength) / forward;
+      if (center + half <= 0 || center - half >= columns) continue;
+      skillFlags.forEach((flag, skill) => {
+        if (thing.skills & flag) sprites[skill] += 1;
+      });
     }
-    if (last <= solid[start].last) return;
-    let next = start;
-    let merged = false;
-    while (last >= solid[next + 1].first - 1) {
-      storeWallRange(solid[next].last + 1, solid[next + 1].first - 1);
-      next += 1;
-      if (last <= solid[next].last) {
-        solid[start].last = solid[next].last;
-        merged = true;
-        break;
-      }
-    }
-    if (!merged) {
-      storeWallRange(solid[next].last + 1, last);
-      solid[start].last = last;
-    }
-    if (next !== start) solid.splice(start + 1, next - start);
   };
 
-  const clipPass = (first: number, last: number) => {
-    let start = 0;
-    while (solid[start].last < first - 1) start += 1;
-    if (first < solid[start].first) {
-      if (last < solid[start].first - 1) {
-        storeWallRange(first, last);
-        return;
-      }
-      storeWallRange(first, solid[start].first - 1);
-    }
-    if (last <= solid[start].last) return;
-    while (last >= solid[start + 1].first - 1) {
-      storeWallRange(solid[start].last + 1, solid[start + 1].first - 1);
-      start += 1;
-      if (last <= solid[start].last) return;
-    }
-    storeWallRange(solid[start].last + 1, last);
-  };
-
-  const addLine = (line: LevelSeg) => {
-    seg = line;
-    let angle1 = pointToAngle(line.x1, line.y1);
-    let angle2 = pointToAngle(line.x2, line.y2);
-    const span = (angle1 - angle2) >>> 0;
-    if (span >= ang180) return;
-    angleToSeg = angle1;
-    angle1 = (angle1 - viewAngle) >>> 0;
-    angle2 = (angle2 - viewAngle) >>> 0;
-    let tspan = (angle1 + clipAngle) >>> 0;
-    if (tspan > 2 * clipAngle) {
-      tspan = (tspan - 2 * clipAngle) >>> 0;
-      if (tspan >= span) return;
-      angle1 = clipAngle;
-    }
-    tspan = (clipAngle - angle2) >>> 0;
-    if (tspan > 2 * clipAngle) {
-      tspan = (tspan - 2 * clipAngle) >>> 0;
-      if (tspan >= span) return;
-      angle2 = -clipAngle >>> 0;
-    }
-    const x1 = viewAngleToX[((angle1 + ang90) >>> 0) >>> fineShift];
-    const x2 = viewAngleToX[((angle2 + ang90) >>> 0) >>> fineShift];
-    if (x1 === x2) return;
-    const { back } = line;
-    if (!back || back.ceiling <= front.floor || back.floor >= front.ceiling) {
-      clipSolid(x1, x2 - 1);
-      return;
-    }
-    if (
-      back.ceiling === front.ceiling &&
-      back.floor === front.floor &&
-      back.ceilingFlat === front.ceilingFlat &&
-      back.floorFlat === front.floorFlat &&
-      back.light === front.light &&
-      !line.middle
-    ) {
-      return;
-    }
-    clipPass(x1, x2 - 1);
-  };
-
-  const checkBox = (box: number[]) => {
-    const [top, bottom, left, right] = box;
-    const boxX = viewX <= left ? 0 : viewX < right ? 1 : 2;
-    const boxY = viewY >= top ? 0 : viewY > bottom ? 1 : 2;
-    const position = (boxY << 2) + boxX;
-    if (position === 5) return true;
-    const [a, b, c, d] = checkCoord[position];
-    let angle1 = (pointToAngle(box[a], box[b]) - viewAngle) >>> 0;
-    let angle2 = (pointToAngle(box[c], box[d]) - viewAngle) >>> 0;
-    const span = (angle1 - angle2) >>> 0;
-    if (span >= ang180) return true;
-    let tspan = (angle1 + clipAngle) >>> 0;
-    if (tspan > 2 * clipAngle) {
-      tspan = (tspan - 2 * clipAngle) >>> 0;
-      if (tspan >= span) return false;
-      angle1 = clipAngle;
-    }
-    tspan = (clipAngle - angle2) >>> 0;
-    if (tspan > 2 * clipAngle) {
-      tspan = (tspan - 2 * clipAngle) >>> 0;
-      if (tspan >= span) return false;
-      angle2 = -clipAngle >>> 0;
-    }
-    const sx1 = viewAngleToX[((angle1 + ang90) >>> 0) >>> fineShift];
-    let sx2 = viewAngleToX[((angle2 + ang90) >>> 0) >>> fineShift];
-    if (sx1 === sx2) return false;
-    sx2 -= 1;
-    let start = 0;
-    while (solid[start].last < sx2) start += 1;
-    return !(sx1 >= solid[start].first && sx2 <= solid[start].last);
-  };
-
-  const subsector = (index: number) => {
-    const { first, count } = level.subsectors[index];
-    const firstSeg = level.segs[first];
-    if (!firstSeg) return;
-    front = firstSeg.front;
-    addSprites(front);
-    floorPlane =
-      front.floor < viewZ
-        ? findPlane(front.floor, front.floorFlat, front.light)
-        : null;
+  const visitSubsector = (index: number) => {
+    const subsector = level.subsectors[index];
+    if (!subsector || subsector.count === 0) return;
+    const sector = level.sectors[level.segs[subsector.first].front];
+    const keys = planeKeys(sector);
+    floorPlane = sector.floor < eyeZ ? findPlane(keys.floor) : null;
     ceilingPlane =
-      front.ceiling > viewZ || front.ceilingFlat === skyFlat
-        ? findPlane(front.ceiling, front.ceilingFlat, front.light)
+      sector.ceiling > eyeZ || sector.ceilingFlat === skyFlat
+        ? findPlane(keys.ceiling)
         : null;
-    for (let i = first; i < first + count; i += 1) addLine(level.segs[i]);
+    addSprites(sector);
+    for (let seg = 0; seg < subsector.count; seg += 1) {
+      addLine(level.segs[subsector.first + seg]);
+    }
   };
 
-  const renderNode = (index: number) => {
-    if (index & subsectorFlag) {
-      subsector(index === 0xffff ? 0 : index & ~subsectorFlag);
+  const visit = (child: number) => {
+    if (child & subsectorChild) {
+      visitSubsector(child & ~subsectorChild);
       return;
     }
-    const node = level.nodes[index];
+    const node = level.nodes[child];
     const side = pointOnSide(viewX, viewY, node);
-    renderNode(node.children[side]);
-    if (checkBox(node.boxes[side ^ 1])) renderNode(node.children[side ^ 1]);
+    visit(node.children[side]);
+    if (boxVisible(node.boxes[side ^ 1])) visit(node.children[side ^ 1]);
   };
 
-  if (level.nodes.length === 0) subsector(0);
-  else renderNode(level.nodes.length - 1);
+  if (level.nodes.length > 0) visit(level.nodes.length - 1);
+  else visitSubsector(0);
+
   return {
     visplanes: planes.length,
-    drawsegs: drawsegsWanted,
-    solidsegs: solidPeak,
+    drawsegs,
+    solidsegs,
     openings,
-    vissprites: Math.max(...spritesBySkill),
+    vissprites: Math.max(...sprites),
   };
 }
 
-export function pointOnSide(x: number, y: number, node: LevelNode) {
-  if (node.dx === 0) {
-    return x <= node.x ? (node.dy > 0 ? 1 : 0) : node.dy < 0 ? 1 : 0;
+function sectorAt(level: Level, x: number, y: number) {
+  let child = level.nodes.length - 1;
+  if (child < 0) child = subsectorChild;
+  while (!(child & subsectorChild)) {
+    const node = level.nodes[child];
+    child = node.children[pointOnSide(x, y, node)];
   }
-  if (node.dy === 0) {
-    return y <= node.y ? (node.dx < 0 ? 1 : 0) : node.dx > 0 ? 1 : 0;
-  }
-  const left = node.dy * (x - node.x);
-  const right = (y - node.y) * node.dx;
-  return right < left ? 0 : 1;
+  const subsector = level.subsectors[child & ~subsectorChild];
+  const seg = subsector && level.segs[subsector.first];
+  return seg ? level.sectors[seg.front] : undefined;
 }
 
-function sectorAtPoint(level: Level, x: number, y: number) {
-  let index = level.nodes.length - 1;
-  if (index < 0) return level.segs[level.subsectors[0]?.first ?? 0]?.front;
-  while (!(index & subsectorFlag)) {
-    const node = level.nodes[index];
-    index = node.children[pointOnSide(x, y, node)];
+const knownKeys = new WeakMap<
+  LevelSector,
+  { floor: string; ceiling: string }
+>();
+
+function planeKeys(sector: LevelSector) {
+  let keys = knownKeys.get(sector);
+  if (!keys) {
+    keys = {
+      floor: planeKey(sector.floor, sector.floorFlat, sector.light),
+      ceiling: planeKey(sector.ceiling, sector.ceilingFlat, sector.light),
+    };
+    knownKeys.set(sector, keys);
   }
-  const subsector =
-    level.subsectors[index === 0xffff ? 0 : index & ~subsectorFlag];
-  return subsector && level.segs[subsector.first]?.front;
+  return keys;
 }
 
-function count(view: DataView, size: number) {
-  return Math.floor(view.byteLength / size);
+function planeKey(height: number, flat: string, light: number) {
+  return flat === skyFlat ? skyFlat : `${height}:${flat}:${light}`;
 }
 
-function name(view: DataView, at: number) {
-  let text = "";
-  for (let i = 0; i < 8; i += 1) {
-    const code = view.getUint8(at + i);
-    if (code === 0) break;
-    text += String.fromCharCode(code);
-  }
-  return text.toUpperCase();
+function screenX(angle: number) {
+  return middleColumn - focalLength * Math.tan(angle);
 }
 
-function textured(texture: string) {
-  return texture !== "" && texture !== "-";
+function wrap(angle: number) {
+  if (angle > Math.PI) return angle - 2 * Math.PI;
+  if (angle <= -Math.PI) return angle + 2 * Math.PI;
+  return angle;
 }
 
-function viewTables() {
-  const fineCount = 4096;
-  // R_InitTextureMapping divides by the fine tangent just past 45°, so
-  // this is a little under the 160 that the scale uses.
-  const focalLength = centerX / Math.tan(((1024 + 0.5) * Math.PI) / 4096);
-  const viewAngleToX = new Int16Array(fineCount);
-  for (let i = 0; i < fineCount; i += 1) {
-    const tangent = Math.tan(((i - 2048 + 0.5) * Math.PI) / 4096);
-    let x: number;
-    if (tangent > 2) x = -1;
-    else if (tangent < -2) x = viewWidth + 1;
-    else {
-      x = Math.ceil(centerX - tangent * focalLength);
-      x = Math.min(viewWidth + 1, Math.max(-1, x));
-    }
-    viewAngleToX[i] = x;
-  }
-  const xToViewAngle = new Uint32Array(viewWidth + 1);
-  for (let x = 0; x <= viewWidth; x += 1) {
-    let i = 0;
-    while (viewAngleToX[i] > x) i += 1;
-    xToViewAngle[x] = ((i << fineShift) - ang90) >>> 0;
-  }
-  for (let i = 0; i < fineCount; i += 1) {
-    if (viewAngleToX[i] === -1) viewAngleToX[i] = 0;
-    else if (viewAngleToX[i] === viewWidth + 1) viewAngleToX[i] = viewWidth;
-  }
-  return { viewAngleToX, xToViewAngle };
+interface Reader {
+  int16(offset: number): number;
+  uint16(offset: number): number;
+  name(offset: number): string;
 }
 
-const tanToAngle = Float64Array.from({ length: slopeRange + 1 }, (_, i) =>
-  Math.floor((Math.atan(i / slopeRange) / (Math.PI * 2)) * 0x100000000),
-);
-
-function fixedPointToAngle(x: number, y: number) {
-  if (x === 0 && y === 0) return 0;
-  if (x >= 0) {
-    if (y >= 0) {
-      return x > y
-        ? tanToAngle[slopeDiv(y, x)]
-        : (ang90 - 1 - tanToAngle[slopeDiv(x, y)]) >>> 0;
-    }
-    const down = -y;
-    return x > down
-      ? -tanToAngle[slopeDiv(down, x)] >>> 0
-      : (ang90 * 3 + tanToAngle[slopeDiv(x, down)]) >>> 0;
-  }
-  const left = -x;
-  if (y >= 0) {
-    return left > y
-      ? (ang180 - 1 - tanToAngle[slopeDiv(y, left)]) >>> 0
-      : (ang90 + tanToAngle[slopeDiv(left, y)]) >>> 0;
-  }
-  const down = -y;
-  return left > down
-    ? (ang180 + tanToAngle[slopeDiv(down, left)]) >>> 0
-    : (ang90 * 3 - 1 - tanToAngle[slopeDiv(left, down)]) >>> 0;
-}
-
-function slopeDiv(num: number, den: number) {
-  const unsignedDen = den >>> 0;
-  if (unsignedDen < 512) return slopeRange;
-  const answer = Math.floor(
-    ((num * 8) % 0x100000000) / Math.floor(unsignedDen / 256),
-  );
-  return Math.min(answer, slopeRange);
-}
-
-function bamToRadians(angle: number) {
-  return ((angle >>> 0) / 0x100000000) * Math.PI * 2;
-}
-
-function toSigned(angle: number) {
-  return angle >= ang180 ? angle - 0x100000000 : angle;
+function records<T>(
+  lumps: Lump[],
+  name: string,
+  size: number,
+  read: (at: Reader) => T,
+): T[] {
+  const data = lumps.find((lump) => lump.name === name)?.data;
+  if (!data) return [];
+  const bytes = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  return Array.from({ length: Math.floor(data.byteLength / size) }, (_, i) => {
+    const base = i * size;
+    return read({
+      int16: (offset) => bytes.getInt16(base + offset, true),
+      uint16: (offset) => bytes.getUint16(base + offset, true),
+      name: (offset) => {
+        let text = "";
+        for (let index = 0; index < 8; index += 1) {
+          const code = bytes.getUint8(base + offset + index);
+          if (code === 0) break;
+          text += String.fromCharCode(code);
+        }
+        return text.toUpperCase();
+      },
+    });
+  });
 }
