@@ -253,8 +253,25 @@ html:root[data-color-scheme="dark"] {
 }
 
 .home-map__meta {
+  display: flex;
+  flex-wrap: wrap;
   margin-top: auto;
+  margin-left: -1.5em;
+  overflow: hidden;
   font-family: var(--font-mono);
+}
+
+/* A separator that wraps to the start of a line falls outside the clipped box. */
+.home-map__meta span {
+  position: relative;
+  padding-left: 1.5em;
+  white-space: nowrap;
+}
+
+.home-map__meta span::before {
+  position: absolute;
+  left: 0.45em;
+  content: "·";
 }
 
 @media (max-width: 639px) {
@@ -363,5 +380,22 @@ html:root[data-color-scheme="dark"] {
 
   #questions .faq__item p {
     font-size: var(--t-small);
+  }
+}
+
+/* A short laptop screen can't hold two rows of map cards, so the section grows
+   there and the cards never run under the footer. */
+@media (min-width: 1024px) and (max-height: 880px) {
+  main > #maps {
+    height: auto;
+    min-height: 100svh;
+  }
+
+  #maps .home-maps {
+    flex: 1 0 auto;
+  }
+
+  .home-map .panel {
+    --p-h: clamp(72px, 100svh - 776px, 104px);
   }
 }

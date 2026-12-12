@@ -259,7 +259,7 @@ export function HomePage() {
               <video
                 controls
                 playsInline
-                preload="none"
+                preload="metadata"
                 poster={playPoster.src}
                 aria-label="A playtest of First Light, a map made in Wadsmith"
               >
@@ -515,7 +515,11 @@ function MapCard({ entry, lead = false }: MapCardProps) {
         <MapPlan map={entry.map} className="home-map__plan" />
       </div>
       <h3>{entry.title}</h3>
-      <p className="t-label muted home-map__meta">{mapMeta(entry)}</p>
+      <p className="t-label muted home-map__meta">
+        {mapMeta(entry).map((part) => (
+          <span key={part}>{part}</span>
+        ))}
+      </p>
     </a>
   );
 }
@@ -528,6 +532,6 @@ function mapMeta(entry: FeaturedMap) {
         ? "Co-op"
         : "Deathmatch";
   return entry.par === null
-    ? `${entry.slot} · ${mode}`
-    : `${entry.slot} · ${mode} · Par ${formatPar(entry.par)}`;
+    ? [entry.slot, mode]
+    : [entry.slot, mode, `Par ${formatPar(entry.par)}`];
 }
