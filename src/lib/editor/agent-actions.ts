@@ -26,7 +26,12 @@ import {
   thingCatalog,
   thingKinds,
 } from "@/lib/map/catalog";
-import { checkMap, fixIssue, storageCheck } from "@/lib/map/checks";
+import {
+  checkMap,
+  fixIssue,
+  mapWarnings,
+  storageCheck,
+} from "@/lib/map/checks";
 import {
   addDetail,
   addNote,
@@ -100,6 +105,7 @@ import {
   type CheckContext,
   doorKey,
   inspectMap,
+  inspectStanding,
   type MapIssue,
 } from "@/lib/map/validate";
 import {
@@ -354,7 +360,13 @@ export const agentActions: AgentAction[] = [
         things: countBy(map.things.map(thingKindKey)),
         switches: map.switches.length,
         notes: map.notes?.length ?? 0,
-        todo: [...notSaving(map), ...problems(inspectMap(map, context).errors)],
+        todo: [
+          ...notSaving(map),
+          ...problems(inspectMap(map, context).errors),
+          ...warningsOf(map, context)
+            .filter((issue) => issue.id === "no-exit")
+            .map(sentences),
+        ],
       },
     }),
   },
@@ -2056,14 +2068,82 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
     map,
     fixed,
     todo: [
-      ...notSaving(map),
-      ...problems(
-        inspectMap(map, context).errors.filter((issue) =>
-          unfinished.test(issue.id),
-        ),
-      ),
+      ...new Set([
+        ...stillNeeded(map, context),
+        ...newWarnings(before, map, context).map(sentences),
+      ]),
     ],
   };
+}
+
+const standing = /^(unreachable(-[a-z]+)?|in-door):/;
+
+// Warnings the edit caused, and those still on a thing it moved. Where things
+// stand isn't checked on a map with broken rooms, so those warnings only count
+// when the map before the edit was checked for them too.
+function newWarnings(before: GameMap, after: GameMap, context: CheckContext) {
+  const { layers } = inspectMap(before, context);
+  const standingKnown = layers.things !== null || layers.rooms?.length === 0;
+  const had = new Set(warningsOf(before, context).map(warningKey));
+  const was = new Map(before.things.map((thing) => [thing.id, thing]));
+  const moved = new Set(
+    after.things
+      .filter((thing) => {
+        const old = was.get(thing.id);
+        return old && (old.x !== thing.x || old.y !== thing.y);
+      })
+      .map((thing) => thing.id),
+  );
+  return warningsOf(after, context).filter(
+    (issue) =>
+      issue.id !== "no-exit" &&
+      (standingKnown || !standing.test(issue.id)) &&
+      (!had.has(warningKey(issue)) ||
+        (issue.target !== undefined && moved.has(issue.target))),
+  );
+}
+
+function warningKey({ id, message, detail }: MapIssue) {
+  return `${id}\n${message}\n${detail ?? ""}`;
+}
+
+// What an unfinished map needs before it can be played to the end, listed
+// after every edit until it's done.
+function stillNeeded(map: GameMap, context: CheckContext) {
+  return [
+    ...notSaving(map),
+    ...problems(
+      inspectMap(map, context).errors.filter((issue) =>
+        unfinished.test(issue.id),
+      ),
+    ),
+    ...warningsOf(map, context)
+      .filter((issue) => issue.id === "no-exit")
+      .map(sentences),
+  ];
+}
+
+const warningsByMap = new WeakMap<
+  GameMap,
+  { context: CheckContext; warnings: MapIssue[] }
+>();
+
+function warningsOf(map: GameMap, context: CheckContext) {
+  const known = warningsByMap.get(map);
+  if (known?.context === context) return known.warnings;
+  const warnings = [
+    ...inspectStanding(map, context).warnings,
+    ...mapWarnings(map, context.custom),
+  ];
+  warningsByMap.set(map, { context, warnings });
+  return warnings;
+}
+
+function sentences({ message, detail }: MapIssue) {
+  return [message, detail]
+    .filter(Boolean)
+    .map((part) => (/[.!?]$/.test(part ?? "") ? part : `${part}.`))
+    .join(" ");
 }
 
 function notSaving(map: GameMap) {

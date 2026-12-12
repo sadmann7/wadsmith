@@ -38,7 +38,10 @@ describe("the wadsmith MCP server over standard input and output", () => {
       ],
       name: "Start",
     });
-    expect(start.todo).toEqual(["Place a player start."]);
+    expect(start.todo).toEqual([
+      "Place a player start.",
+      "No way to finish the level. Add a line with an exit action.",
+    ]);
     await call("addThing", { kind: "player", x: 64, y: 128 });
     const door = await call("addConnectedRoom", {
       room: "Start",
