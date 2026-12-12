@@ -255,8 +255,8 @@ html:root[data-color-scheme="dark"] {
 .home-map__meta {
   display: flex;
   flex-wrap: wrap;
+  column-gap: 1.5em;
   margin-top: auto;
-  margin-left: -1.5em;
   overflow: hidden;
   font-family: var(--font-mono);
 }
@@ -264,6 +264,7 @@ html:root[data-color-scheme="dark"] {
 /* A separator that wraps to the start of a line falls outside the clipped box. */
 .home-map__meta span {
   position: relative;
+  margin-left: -1.5em;
   padding-left: 1.5em;
   white-space: nowrap;
 }
