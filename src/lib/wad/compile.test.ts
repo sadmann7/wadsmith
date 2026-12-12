@@ -488,6 +488,16 @@ describe("rooms inside rooms", () => {
     expect(validateMap(map).map((issue) => issue.id)).toContain(
       "overlap:yard:stage",
     );
+    const overlaps = (checked: typeof map) =>
+      validateMap(checked)
+        .filter((issue) => issue.id.startsWith("overlap:"))
+        .map((issue) => issue.message);
+    expect(overlaps(map)).toEqual(["Stage overlaps Yard."]);
+    const twins = {
+      ...map,
+      sectors: map.sectors.map((sector) => ({ ...sector, name: "Room 3" })),
+    };
+    expect(overlaps(twins)).toEqual(["Room 3 (stage) overlaps Room 3 (yard)."]);
   });
 
   it("rejects two rooms on the same side of one wall", () => {

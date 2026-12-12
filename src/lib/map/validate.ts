@@ -637,6 +637,15 @@ function validateNeighbors(map: GameMap, issues: MapIssue[]) {
   const nearSectors = nearby(
     map.sectors.map((sector) => boxOf(sectorPolygon(map, sector))),
   );
+  const overlapping = new Set<string>();
+  const names = new Map<string, number>();
+  for (const { name } of map.sectors) {
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
+  const roomName = (sector: Sector) =>
+    (names.get(sector.name) ?? 0) > 1
+      ? `${sector.name} (${sector.id})`
+      : sector.name;
   for (const [index, sector] of map.sectors.entries()) {
     const polygon = sectorPolygon(map, sector);
     const holes = sectorHoles(map, sector);
@@ -647,12 +656,15 @@ function validateNeighbors(map: GameMap, issues: MapIssue[]) {
         .map(({ from, to }) => edgeKey(from, to)),
     );
     for (const other of nearSectors(index).map((near) => map.sectors[near])) {
-      const overlap = () =>
+      const overlap = () => {
+        if (overlapping.has(`${other.id}:${sector.id}`)) return;
+        overlapping.add(`${sector.id}:${other.id}`);
         issues.push({
           id: `overlap:${sector.id}:${other.id}`,
-          message: `${other.name} overlaps ${sector.name}.`,
+          message: `${roomName(other)} overlaps ${roomName(sector)}.`,
           target: other.id,
         });
+      };
       // Two rooms can share every corner where their walls cross and still
       // lie over each other: then some of the other room's walls run through
       // this room's floor and some don't.
