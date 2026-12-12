@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { games } from "@/lib/engine/game";
 import { checkMap } from "@/lib/map/checks";
+import { firstLight } from "@/lib/map/featured/first-light";
 import { starterMap } from "@/lib/map/starter-map";
 import { serializeMap } from "@/lib/map/storage";
 import { validateMap } from "@/lib/map/validate";
@@ -29,12 +30,12 @@ import { createMemoryStore } from "./episode-store";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("episode storage", () => {
-  it("starts a new browser with the starter map open", async () => {
+  it("starts a new browser with First Light open", async () => {
     stubLegacy(null);
     const store = createMemoryStore();
     const ready = await prepareEpisodes(store);
     expect(ready.episodes).toHaveLength(1);
-    expect(ready.entry).toMatchObject({ slot: "MAP01", map: starterMap });
+    expect(ready.entry).toMatchObject({ slot: "MAP01", map: firstLight });
     expect(await store.getSetting(lastMapKey)).toBe(ready.entry?.id);
   });
 
@@ -51,6 +52,17 @@ describe("episode storage", () => {
     stubLegacy(serializeMap({ ...starterMap, name: "My old map" }));
     const ready = await prepareEpisodes(createMemoryStore());
     expect(ready.entry?.map.name).toBe("My old map");
+  });
+
+  it("restores edits to the first map without seeding another copy", async () => {
+    stubLegacy(null);
+    const store = createMemoryStore();
+    const first = await prepareEpisodes(store);
+    const [entry] = await store.listMaps(first.episodeId);
+    const edited = { ...entry, map: { ...entry.map, name: "My courtyard" } };
+    await store.putMap(edited);
+    expect((await prepareEpisodes(store)).entry).toEqual(edited);
+    expect(await store.listMaps(first.episodeId)).toEqual([edited]);
   });
 
   it("returns to Episode Home when no map was left open", async () => {
