@@ -85,6 +85,17 @@ it("takes a typed level as it is", () => {
   expect(changes.at(-1)).toBe(255);
 });
 
+it("leaves the level alone while one is half typed", () => {
+  render(160);
+  typeOnly("2");
+  typeOnly("20");
+  typeOnly("208");
+  expect(changes).toEqual([]);
+  expect(slider().value).toBe("160");
+  key(field(), "Enter");
+  expect(changes).toEqual([208]);
+});
+
 it("steps from a typed level that is not yet committed", () => {
   render(160);
   typeOnly("100");

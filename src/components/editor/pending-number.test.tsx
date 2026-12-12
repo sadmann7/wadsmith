@@ -1,0 +1,131 @@
+// @vitest-environment happy-dom
+import * as React from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import type { GameMap } from "@/lib/map/types";
+
+import { testMap } from "@/lib/map/test-map";
+
+import { EditorScreen } from "./editor-screen";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let root: Root | null = null;
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+afterEach(() => {
+  React.act(() => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+it("keeps a typed ceiling when the press that ends it steps the floor", async () => {
+  const onSave = vi.fn();
+  await render(onSave);
+  await press("s");
+  await press("ArrowRight", { altKey: true });
+  const before = roomOf(testMap, field("Ceiling").value);
+  type(field("Ceiling"), String(before.ceiling + 72));
+  expect(onSave).not.toHaveBeenCalled();
+  const raise = document.querySelector<HTMLElement>(
+    '[aria-label="Raise Floor"]',
+  );
+  // One press takes focus from the ceiling, which puts it on the map, and
+  // steps the floor before anything is drawn again.
+  await React.act(async () => {
+    const init = { bubbles: true, cancelable: true, button: 0 };
+    const pointer = { ...init, pointerId: 1, pointerType: "mouse" };
+    raise?.dispatchEvent(new PointerEvent("pointerdown", pointer));
+    raise?.dispatchEvent(new MouseEvent("mousedown", init));
+    raise?.dispatchEvent(new PointerEvent("pointerup", pointer));
+    raise?.dispatchEvent(new MouseEvent("mouseup", init));
+    raise?.dispatchEvent(new MouseEvent("click", init));
+  });
+  expect(document.activeElement).toBe(field("Floor"));
+  const [saved] = onSave.mock.calls.at(-1) as [GameMap];
+  const after = saved.sectors.find((sector) => sector.id === before.id);
+  expect(after?.ceiling).toBe(before.ceiling + 72);
+  expect(after?.floor).toBe(before.floor + 8);
+}, 60000);
+
+function roomOf(map: GameMap, ceiling: string) {
+  const room = map.sectors.find((sector) => String(sector.ceiling) === ceiling);
+  if (!room) throw new Error(`No room with a ceiling of ${ceiling}.`);
+  return room;
+}
+
+function field(label: string) {
+  const input = document.querySelector<HTMLInputElement>(
+    `input[role="spinbutton"][aria-label="${label}"]`,
+  );
+  if (!input) throw new Error(`No ${label} field.`);
+  return input;
+}
+
+function type(input: HTMLInputElement, text: string) {
+  React.act(() => {
+    input.focus();
+    // React tracks the value it set, so only the prototype's setter makes
+    // the change look typed.
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(input, text);
+    input.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertText",
+        data: text.at(-1),
+      }),
+    );
+  });
+}
+
+async function press(key: string, init: KeyboardEventInit = {}) {
+  const map = document.querySelector<HTMLElement>(
+    '[aria-roledescription="map editor"]',
+  );
+  map?.focus();
+  await React.act(async () => {
+    map?.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, ...init }),
+    );
+  });
+}
+
+async function render(onSave: (map: GameMap) => void) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await React.act(async () =>
+    root?.render(
+      <EditorScreen
+        initialMap={testMap}
+        mapName="Test map"
+        slot="MAP01"
+        par={null}
+        saveStatus="saved"
+        onSave={onSave}
+        watchExternal={() => () => {}}
+        onOpenEpisodes={() => {}}
+        navigation={() => null}
+        onNewMap={() => {}}
+        onMapSettings={() => {}}
+        onSettingsChange={async () => null}
+        playing={false}
+        onPlayingChange={() => {}}
+        episode={{
+          name: "Test",
+          maps: [],
+          currentId: "",
+          canAddMap: false,
+          onOpenMap: () => {},
+        }}
+      />,
+    ),
+  );
+}

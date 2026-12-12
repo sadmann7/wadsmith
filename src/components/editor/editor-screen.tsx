@@ -202,6 +202,7 @@ import {
   type PlaytestRun,
   type SavedPlaytest,
 } from "@/lib/map/playtest";
+import { rebaseEdit } from "@/lib/map/rebase-edit";
 import { joinRooms } from "@/lib/map/reshape";
 import { type DrawShape, polygonSides } from "@/lib/map/shapes";
 import {
@@ -895,7 +896,11 @@ export function EditorScreen({
     syncUndoable();
   };
 
-  const commit = (next: GameMap, group?: string) => {
+  const commit = (edited: GameMap, group?: string) => {
+    // An edit is made from the map as last drawn. When another landed since,
+    // in the same press or from someone else, this one goes on top of it.
+    const next =
+      mapRef.current === map ? edited : rebaseEdit(map, edited, mapRef.current);
     const refused = unsavedEdit(mapRef.current, next);
     if (refused) {
       refusedNotice.current = refused;
