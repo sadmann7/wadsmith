@@ -11,6 +11,7 @@ import {
 import { checkMap } from "@/lib/map/checks";
 import { addRoomOnSide, type RoomSide } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
+import { firstLight } from "@/lib/map/featured/first-light";
 import { formatLimitIssues } from "@/lib/map/format-limits";
 import { blankMap, starterMap } from "@/lib/map/starter-map";
 import { loadSavedMap, MapFileError, parseMap } from "@/lib/map/storage";
@@ -304,7 +305,7 @@ export async function prepareEpisodes(store: EpisodeStore) {
       id: firstEpisodeId,
     };
     const entry = {
-      ...createMapEntry(episode.id, mapSlots[0], saved ?? starterMap),
+      ...createMapEntry(episode.id, mapSlots[0], saved ?? firstLight),
       id: firstMapId,
     };
     await store.addEpisode(episode, [entry]);

@@ -184,6 +184,7 @@ interface Session {
   id: string;
   episodeId: string;
   initialMap: GameMap;
+  isHomeEntry: boolean;
   saver: ReturnType<typeof createMapSaver>;
 }
 
@@ -204,8 +205,6 @@ const cloudDelayMs = 1500;
 const cloudUrl = cloudBase();
 const cloudApi = cloudUrl ? createCloudApi(cloudUrl) : null;
 const saveFailure = "Your browser couldn't save that change.";
-
-let preparing: ReturnType<typeof openPreparedStore> | null = null;
 
 const reconnectingNotice =
   "Reconnecting to the online copy. Edits wait here until then.";
@@ -596,7 +595,7 @@ export function EpisodeScreen() {
   });
 
   const startSession = React.useCallback(
-    (active: EpisodeStore, entry: EpisodeMap) => {
+    (active: EpisodeStore, entry: EpisodeMap, isHomeEntry = false) => {
       const saver = createMapSaver(active, entry, {
         onStatus: setSaveStatus,
         getSettled: (map, name) => {
@@ -637,6 +636,7 @@ export function EpisodeScreen() {
         id: entry.id,
         episodeId: entry.episodeId,
         initialMap: entry.map,
+        isHomeEntry,
         saver,
       };
       sessionRef.current = next;
@@ -684,8 +684,7 @@ export function EpisodeScreen() {
     let cancelled = false;
     let run = routeRun.current;
     const stale = () => cancelled || run !== routeRun.current;
-    preparing ??= openPreparedStore();
-    preparing
+    openPreparedStore()
       .then(async ({ store: opened, ready }) => {
         if (cancelled) return;
         run = ++routeRun.current;
@@ -749,6 +748,10 @@ export function EpisodeScreen() {
           );
         } else if (route.kind === "home" && location.pathname !== "/") {
           setMessage("That address doesn't match a page in Wadsmith.");
+        } else if (route.kind === "home" && ready.entry) {
+          const entry = await opened.getMap(ready.entry.id);
+          if (stale()) return;
+          if (entry && !entry.broken) startSession(opened, entry, true);
         } else if (route.kind === "map") {
           const entry = (await opened.listMaps(route.id)).find(
             (item) => item.slot === route.slot && !item.broken,
@@ -1733,6 +1736,7 @@ export function EpisodeScreen() {
       <>
         <EditorScreen
           key={session.id}
+          isHomeEntry={session.isHomeEntry}
           initialMap={session.initialMap}
           mapName={details.name}
           slot={details.slot}
@@ -2238,11 +2242,16 @@ export function EpisodeScreen() {
   );
 }
 
+let openedStore: Promise<EpisodeStore> | null = null;
+
 async function openPreparedStore() {
+  openedStore ??= openEpisodeStore();
   try {
-    return await prepared(await openEpisodeStore());
+    return await prepared(await openedStore);
   } catch {
-    return prepared(createMemoryStore());
+    const memory = createMemoryStore();
+    openedStore = Promise.resolve(memory);
+    return prepared(memory);
   }
 }
 

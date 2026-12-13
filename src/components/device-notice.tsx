@@ -19,26 +19,16 @@ export function DeviceNotice() {
   if (!touchOnly || dismissed) return null;
   return (
     <section
-      aria-labelledby="device-notice-title"
-      className="fixed inset-x-4 bottom-4 z-50 mx-auto grid max-w-[420px] gap-3 rounded-[6px] border border-input bg-card p-4 text-foreground shadow-lg"
+      aria-label="Device requirements"
+      className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-fit items-center gap-2 rounded-[6px] border border-input bg-card p-2 text-foreground shadow-lg"
     >
-      <h2
-        id="device-notice-title"
-        className="m-0 flex items-center gap-2 text-base font-semibold"
-      >
-        <Monitor
-          size={16}
-          aria-hidden="true"
-          className="text-muted-foreground"
-        />
-        Best on a computer
-      </h2>
-      <p className="m-0 text-sm text-foreground">
-        Building and playing maps needs a keyboard and mouse. Look around here,
-        then open Wadsmith on a computer to make your own.
-      </p>
+      <Monitor
+        size={16}
+        aria-hidden="true"
+        className="shrink-0 text-muted-foreground"
+      />
+      <p className="m-0 text-sm">Use a keyboard and mouse to edit and play.</p>
       <Button
-        className="justify-self-start"
         onClick={() => {
           savedNotice.set("1");
           setDismissed(true);

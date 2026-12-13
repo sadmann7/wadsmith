@@ -25,6 +25,7 @@ import {
   TriangleAlert,
   Undo2,
   Users,
+  X,
 } from "lucide-react";
 import * as React from "react";
 
@@ -391,6 +392,7 @@ export interface NavigationDrawer {
 }
 
 interface AppProps {
+  isHomeEntry?: boolean;
   initialMap: GameMap;
   mapName: string;
   slot: string;
@@ -454,6 +456,7 @@ interface SelectionGroup {
 }
 
 export function EditorScreen({
+  isHomeEntry,
   initialMap,
   mapName,
   slot,
@@ -3375,6 +3378,7 @@ export function EditorScreen({
             </Tooltip>
           </div>
         </header>
+        <div data-agent-hidden>{isHomeEntry ? <EditorHint /> : null}</div>
 
         <main
           className="workspace"
@@ -4606,6 +4610,34 @@ export function EditorScreen({
         />
       ) : null}
     </>
+  );
+}
+
+const savedHint = createLocalStorage("wadsmith:editor-hint");
+
+function EditorHint() {
+  const [dismissed, setDismissed] = React.useState(
+    () => savedHint.get() !== null,
+  );
+  if (dismissed) return null;
+  return (
+    <div className="flex items-center justify-center gap-2 border-b border-border bg-card px-2 py-1 text-sm">
+      <span>
+        Wadsmith is a Doom map editor. Press <strong>Play</strong> to try this
+        map.
+      </span>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Dismiss editor hint"
+        onClick={() => {
+          savedHint.set("1");
+          setDismissed(true);
+        }}
+      >
+        <X size={14} aria-hidden="true" />
+      </Button>
+    </div>
   );
 }
 

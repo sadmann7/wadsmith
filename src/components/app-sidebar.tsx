@@ -141,13 +141,21 @@ export function AppSidebar({
         <p className="m-0 text-sm text-muted-foreground">
           Back up an episode to keep it safe or move it to another computer.
         </p>
-        <Link
-          href="/source"
-          aria-current={current === null ? "page" : undefined}
-          className="mt-1 -ml-1 justify-self-start px-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground aria-[current=page]:text-foreground"
-        >
-          Source and licenses
-        </Link>
+        <div className="mt-1 flex gap-3 text-sm text-muted-foreground">
+          <a
+            className="underline underline-offset-4 hover:text-foreground"
+            href="https://github.com/sadmann7/wadsmith"
+          >
+            GitHub
+          </a>
+          <Link
+            href="/source"
+            aria-current={current === null ? "page" : undefined}
+            className="underline underline-offset-4 hover:text-foreground aria-[current=page]:text-foreground"
+          >
+            Source · Woof GPL-2.0+
+          </Link>
+        </div>
       </div>
       {creating && onCreateEpisode ? (
         <NewEpisodeDialog
