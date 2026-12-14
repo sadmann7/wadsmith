@@ -953,6 +953,12 @@
     grid-template-rows: auto minmax(0, 1fr);
     background: var(--color-void);
     touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .game-stage input {
+    user-select: text;
   }
 
   .game-stage:has(> [data-menu]) {

@@ -458,7 +458,7 @@ export function GameHud({
     status !== null &&
     showsCrosshair({
       enabled: crosshair,
-      mouseMode,
+      mouseMode: touch ? "locked" : mouseMode,
       inLevel,
       health: status.health,
       automap,
@@ -625,7 +625,9 @@ export function GameHud({
         >
           <h2 className="m-0 text-xl font-semibold">Paused</h2>
           <p role="status" className="m-0 text-foreground">
-            Click the game to capture the mouse and carry on.
+            {touch
+              ? "Tap the game to carry on."
+              : "Click the game to capture the mouse and carry on."}
           </p>
           <p className="m-0 font-mono text-xs text-muted-foreground">
             {fullscreen ? "Esc leaves fullscreen" : exit.hint}

@@ -168,6 +168,25 @@ it("moves, turns and fires by touch, and shows no controls to a mouse", async ()
   expect(touchButton("fire")).toBeNull();
 });
 
+it("asks a phone held upright to turn, but never over the end of a level", async () => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) =>
+      Object.assign(new EventTarget(), {
+        matches: query.includes("coarse") || query.includes("portrait"),
+      }) as MediaQueryList,
+  );
+  const client = await renderSolo();
+  const prompt = () => document.querySelector('[aria-label="Turn your phone"]');
+  React.act(() => client.onStatus(status));
+  expect(prompt()).not.toBeNull();
+
+  React.act(() => client.onStatus({ ...status, inLevel: false }));
+  expect(
+    document.querySelector('[aria-label="Level complete"]'),
+  ).not.toBeNull();
+  expect(prompt()).toBeNull();
+});
+
 it("names a guest the host waits on while a level is played", async () => {
   const client = await renderCoop("host");
   report(client, status, network(10));

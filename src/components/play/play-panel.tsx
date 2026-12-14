@@ -462,9 +462,16 @@ function GameSession({
   const isUpright = useMediaQuery(phoneUpright);
   const isSideways = useMediaQuery(phoneSideways);
   const [menuWanted, setMenuWanted] = React.useState(false);
-  const hasMenu = isTouch && isSideways && !error;
+  const hasMenu = isTouch && isSideways && !error && !confirmingExit;
   const menuOpen = hasMenu && menuWanted;
-  const asksToTurn = isTouch && isUpright && !playsUpright && !error;
+  const asksToTurn =
+    isTouch &&
+    isUpright &&
+    !playsUpright &&
+    !error &&
+    !finished &&
+    !between &&
+    !confirmingExit;
   const gameHeld =
     noteSpot !== null || holdsGame(capture) || asksToTurn || menuOpen;
   const gameHeldRef = React.useRef(gameHeld);
@@ -1064,6 +1071,9 @@ function GameSession({
         onRelease={releaseKey}
         onTurn={(amount) => gameRef.current?.turn(amount)}
         onTouchEnd={() => {
+          // Picks up a game paused when the mouse was let go.
+          if (lockPending.current) cancelCapture();
+          updateCapture("keyboard");
           gameRef.current?.resumeAudio();
           if (isSideways) onPhoneTouched();
         }}
