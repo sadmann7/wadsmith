@@ -2734,9 +2734,8 @@ function switchTexture(args: Args, context: CheckContext) {
 }
 
 function exitTexture(context: CheckContext) {
-  return inGame(switchTextures, context).includes(exitSwitchTexture)
-    ? exitSwitchTexture
-    : switchTexture({}, context);
+  const known = inGame(switchTextures, context);
+  return known.find((name) => name === exitSwitchTexture) ?? known[0];
 }
 
 type RoomTextures = Pick<

@@ -823,6 +823,10 @@ describe("agent actions", () => {
     });
     expect(other.map.switches.at(-1)?.texture).toBe("SW1GRAY");
     expect(widthOf(other)).toBe(64);
+    const walkOver = runAgentAction(bare, "setLineAction", ["v3|v4", "exit"], {
+      names: { ...names, walls: ["STARTAN3"], textures: ["STARTAN3"] },
+    });
+    expect(walkOver.map.lines?.["v3|v4"]?.action?.kind).toBe("exit");
   });
 
   it("cuts a switch on an exit wall to fit its texture", () => {
