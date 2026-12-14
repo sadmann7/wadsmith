@@ -22,6 +22,7 @@ import { defaultDoorTexture, getIsPlayerStart } from "./catalog";
 import {
   clearView,
   containerOf,
+  cross,
   loopEdges,
   roomPoint,
   sectorAt,
@@ -271,6 +272,17 @@ export function removeThing(map: GameMap, id: string): GameMap {
 }
 
 type Defined<T> = { [K in keyof T]: Exclude<T[K], undefined> };
+
+export function setLine(
+  map: GameMap,
+  wall: string,
+  line: LineSettings | undefined,
+) {
+  return {
+    ...map,
+    lines: withoutUnset({ ...map.lines, [wall]: line && withoutUnset(line) }),
+  };
+}
 
 export function updateLine(
   map: GameMap,
@@ -761,7 +773,9 @@ export function updateSwitch(
   return {
     ...map,
     switches: map.switches.map((entry) =>
-      entry === item ? { ...item, ...patch } : entry,
+      entry === item
+        ? { ...item, ...patch, ...(exit && !item.split ? { split: {} } : {}) }
+        : entry,
     ),
   };
 }
@@ -976,8 +990,8 @@ export function addSwitch(
           to: second,
           split: {
             ...item.split,
-            from: firstPos ?? item.split?.from,
-            to: secondPos ?? item.split?.to,
+            from: firstPos ? cross(a, b, firstPos) + 0 : item.split?.from,
+            to: secondPos ? cross(a, b, secondPos) + 0 : item.split?.to,
           },
         },
       ],
@@ -1206,13 +1220,6 @@ function landingSpot(map: GameMap, room: Sector): Point | null {
 
 function landingStep(size: number) {
   return gridSize * Math.max(1, Math.ceil(size / gridSize / 64));
-}
-
-function setLine(map: GameMap, wall: string, line: LineSettings | undefined) {
-  return {
-    ...map,
-    lines: withoutUnset({ ...map.lines, [wall]: line && withoutUnset(line) }),
-  };
 }
 
 const copyOffsets = [

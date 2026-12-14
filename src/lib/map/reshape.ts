@@ -11,6 +11,7 @@ import {
   nextSectorNumber,
   pruneUnused,
   roomDefaults,
+  setLine,
   snapPoint,
   splitWall,
   updateLine,
@@ -21,7 +22,6 @@ import {
   cross,
   loopEdges,
   loopPolygon,
-  onSegment,
   pointInPolygon,
   pointInSector,
   sectorAt,
@@ -30,6 +30,7 @@ import {
   sectorPolygon,
   segmentsIntersect,
   signedArea,
+  switchWall,
   wallKey,
   wallOwners,
   wallRooms,
@@ -325,35 +326,22 @@ export function removeSwitch(map: GameMap, id: string): GameMap {
   ) {
     next = updateLine(next, wall, { action: undefined });
   }
-  const ends = ["from", "to"] as const;
-  // Grid snapping can put the switch slightly off a diagonal wall.
-  const unchanged = ends.every((end) => {
-    const cut = item.split?.[end];
-    const point = map.vertices[item[end]];
-    return !cut || (cut.x === point?.x && cut.y === point.y);
-  });
-  for (const end of ends) {
-    if (!item.split[end]) continue;
-    const corner: string = item[end];
-    const room = next.sectors.find((sector) => sector.id === item.sector);
-    if (!room) break;
-    const edges = sectorEdges(room);
-    const before = edges.find((edge) => edge.to === corner)?.from;
-    const after = edges.find((edge) => edge.from === corner)?.to;
-    if (
-      before &&
-      after &&
-      (unchanged ||
-        onSegment(
-          next.vertices[before],
-          next.vertices[after],
-          next.vertices[corner],
-        ))
-    ) {
-      next = removeCorner(next, corner, "switch") ?? next;
-    }
+  if (!switchWall(next, item)) return next;
+  const cuts = [];
+  if (item.split.from !== undefined) cuts.push(item.from);
+  if (item.split.to !== undefined) cuts.push(item.to);
+
+  // Only an inherited action belongs on the full wall. Face settings stay local.
+  const kept = next.lines?.[wall]?.action;
+  let joined: GameMap = setLine(
+    next,
+    wall,
+    kept ? { action: kept } : undefined,
+  );
+  for (const corner of cuts) {
+    joined = removeCorner(joined, corner, "switch") ?? joined;
   }
-  return next;
+  return cuts.some((corner) => !joined.vertices[corner]) ? joined : next;
 }
 
 // Takes a corner out, joining the two walls that met there into one. Null
@@ -424,7 +412,14 @@ export function removeCorner(
     if (
       (first?.action ?? first?.raw) &&
       (second?.action ?? second?.raw) &&
-      (tagOnly(first) === null || tagOnly(first) !== tagOnly(second))
+      (tagOnly(first) === null || tagOnly(first) !== tagOnly(second)) &&
+      !(
+        source === "switch" &&
+        first.raw &&
+        second.raw &&
+        first.raw.special === second.raw.special &&
+        first.raw.tag === second.raw.tag
+      )
     ) {
       return null;
     }

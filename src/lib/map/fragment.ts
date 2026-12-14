@@ -22,6 +22,7 @@ import {
   sectorEdges,
   sectorLoops,
   sectorVertices,
+  switchWall,
   wallKey,
   wallOwners,
 } from "./geometry";
@@ -342,8 +343,20 @@ export function pasteParts(
     const from = vertexIds.get(item.from);
     const to = vertexIds.get(item.to);
     if (!sector || !from || !to) continue;
+    const inherited = item.split?.action;
     switches.push({
       ...item,
+      ...(inherited
+        ? {
+            split: {
+              ...item.split,
+              action: {
+                ...inherited,
+                tag: tags.get(inherited.tag) ?? inherited.tag,
+              },
+            },
+          }
+        : {}),
       id: nextId(
         "switch-",
         switches.map((entry) => entry.id),
@@ -463,6 +476,19 @@ export function transformParts(
   );
   const next: GameMap = {
     ...placed,
+    switches: placed.switches.map((item) => {
+      if (!turned.has(item.from) || !turned.has(item.to)) return item;
+      const wall = switchWall(map, item);
+      if (!wall || !turned.has(wall.from) || !turned.has(wall.to)) return item;
+      const a = placed.vertices[wall.from];
+      const b = placed.vertices[wall.to];
+      const split = { ...item.split };
+      for (const end of ["from", "to"] as const) {
+        if (split[end] !== undefined)
+          split[end] = cross(a, b, placed.vertices[item[end]]) + 0;
+      }
+      return { ...item, split };
+    }),
     things: placed.things.map((thing) => {
       if (!turned.has(`${thingKeyPrefix}${thing.id}`)) return thing;
       const angle = faceAfter(thing.angle, transform);

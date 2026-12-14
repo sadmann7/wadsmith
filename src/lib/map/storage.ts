@@ -497,10 +497,10 @@ function parseSwitch(
           split: {
             ...(split.from === undefined
               ? {}
-              : { from: parsePoint(split.from, label) }),
+              : { from: integer(split.from, Number.MAX_SAFE_INTEGER, label) }),
             ...(split.to === undefined
               ? {}
-              : { to: parsePoint(split.to, label) }),
+              : { to: integer(split.to, Number.MAX_SAFE_INTEGER, label) }),
             ...(split.action === undefined
               ? {}
               : { action: parseLineAction(split.action, label) }),

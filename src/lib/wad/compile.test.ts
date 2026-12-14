@@ -45,6 +45,7 @@ import {
   addSwitch,
   addSwitchInRoom,
   addThing,
+  applyPositions,
   changeThings,
   compiledSectorTags,
   connectedCorners,
@@ -80,7 +81,9 @@ import {
 } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
 import {
+  copyParts,
   partKeys,
+  pasteParts,
   selectedParts,
   transformKeepingDoors,
   transformParts,
@@ -2792,6 +2795,130 @@ describe("line editing", () => {
       x: 736,
       y: -32,
     });
+  });
+
+  it.each([112, 136])(
+    "rejoins a diagonal wall at y=%i after moving or transforming the room",
+    (y) => {
+      const map = {
+        ...testMap,
+        vertices: { ...testMap.vertices, v10: { x: 1024, y } },
+      };
+      const wall = defined(freeWallAt(map, wallKey("v9", "v10")));
+      const added = addSwitch(map, wall, { x: 768, y: (y - 64) / 2 });
+      const moved = {
+        ...added.map,
+        vertices: Object.fromEntries(
+          Object.entries(added.map.vertices).map(([id, p]) => [
+            id,
+            { ...p, x: p.x + 64 },
+          ]),
+        ),
+      };
+      const keys = Object.keys(added.map.vertices);
+      const changed = [
+        moved,
+        transformParts(added.map, keys, { kind: "rotate", degrees: 90 }, 8),
+        transformParts(added.map, keys, { kind: "rotate", degrees: 45 }, 8),
+        transformParts(added.map, keys, { kind: "scale", factor: 4 }, 8),
+        transformParts(added.map, keys, { kind: "scale", factor: 1.25 }, 8),
+        transformParts(
+          added.map,
+          keys,
+          { kind: "mirror", axis: "vertical" },
+          8,
+        ),
+      ];
+      for (const result of changed) {
+        expect(
+          Object.keys(removeSwitch(defined(result), added.id).vertices),
+        ).toHaveLength(16);
+      }
+      const corner = defined(added.map.switches.at(-1)).to;
+      const point = added.map.vertices[corner];
+      const bent = applyPositions(added.map, {
+        [corner]: { ...point, x: point.x + 1 },
+      });
+      expect(removeSwitch(bent, added.id).vertices).toEqual(bent.vertices);
+    },
+  );
+
+  it.each([
+    [952, 224],
+    [944, 320],
+    [956, 192],
+  ])("preserves a switch corner dragged to %i, %i", (x, y) => {
+    const wall = defined(freeWallAt(testMap, wallKey("v10", "v11")));
+    const added = addSwitch(testMap, wall, { x: 960, y: 160 });
+    const corner = defined(added.map.switches.at(-1)).to;
+    const moved = applyPositions(added.map, { [corner]: { x, y } });
+    expect(removeSwitch(moved, added.id).vertices).toEqual(moved.vertices);
+  });
+
+  it("keeps settings on a switch face from spreading onto the wall", () => {
+    const key = wallKey("v10", "v11");
+    const map = updateLineSide(testMap, key, "sector-3", {
+      offsetX: 16,
+      offsetY: 8,
+    });
+    for (const point of [map.vertices.v10, { x: 960, y: 160 }]) {
+      const added = addSwitch(map, defined(freeWallAt(map, key)), point);
+      const item = defined(added.map.switches.at(-1));
+      const face = wallKey(item.from, item.to);
+      const changed = updateLine(added.map, face, {
+        hidden: true,
+        raw: { special: 11, tag: 0 },
+      });
+      const offset = updateLineSide(changed, face, "sector-3", { offsetX: 7 });
+      expect(removeSwitch(offset, added.id)).toEqual(map);
+    }
+  });
+
+  it("keeps an existing raw special on the original wall", () => {
+    const key = wallKey("v10", "v11");
+    const map = updateLine(testMap, key, { raw: { special: 11, tag: 0 } });
+    const added = addSwitch(map, defined(freeWallAt(map, key)), {
+      x: 960,
+      y: 160,
+    });
+    expect(removeSwitch(added.map, added.id)).toEqual(map);
+  });
+
+  it("clears a new exit on a legacy switch without removing its corners or a preexisting action", () => {
+    const key = wallKey("v15", "v16");
+    const exiting = updateSwitch(testMap, "switch-1", { exit: "exit-secret" });
+    const removed = removeSwitch(
+      parseMapFile(serializeMap(exiting)),
+      "switch-1",
+    );
+    expect(removed.lines?.[key]).toBeUndefined();
+    expect(removed.vertices).toEqual(testMap.vertices);
+    const legacy = { ...exiting, switches: testMap.switches };
+    expect(removeSwitch(legacy, "switch-1").lines).toEqual(exiting.lines);
+  });
+
+  it("keeps an inherited wall action when pasting retags its destination", () => {
+    const key = wallKey("v10", "v11");
+    const tagged = updateSector(testMap, "sector-3", { tag: 4 });
+    const map = updateLine(tagged, key, {
+      action: lowerFloor({ trigger: "switch", tag: 4 }),
+    });
+    const added = addSwitch(map, defined(freeWallAt(map, key)), {
+      x: 960,
+      y: 160,
+    });
+    const fragment = defined(
+      copyParts(added.map, { sectors: ["sector-3"], things: [] }),
+    );
+    const pasted = defined(pasteParts(map, fragment, { x: 2048, y: 0 }, 8)).map;
+    const room = defined(pasted.sectors.at(-1));
+    const result = removeSwitch(pasted, defined(pasted.switches.at(-1)).id);
+    expect(room.tag).not.toBe(4);
+    expect(
+      Object.values(result.lines ?? {}).some(
+        (line) => line.action?.tag === room.tag,
+      ),
+    ).toBe(true);
   });
 
   it("restores a painted wall's offsets at either end", () => {

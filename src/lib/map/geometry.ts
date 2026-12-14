@@ -1,6 +1,6 @@
 import { defined } from "@/lib/defined";
 
-import type { GameMap, Point, Sector } from "./types";
+import type { GameMap, MapSwitch, Point, Sector } from "./types";
 
 export interface Edge {
   from: string;
@@ -75,6 +75,37 @@ export function sectorVertices(sector: Sector) {
 
 export function sectorEdges(sector: Sector): Edge[] {
   return [...sectorLoops(sector).flatMap(loopEdges), ...sectorDetails(sector)];
+}
+
+// The signed area records how much a snapped cut missed the wall. Moving
+// the room preserves it, but bending the wall makes the corner the user's.
+export function switchWall(map: GameMap, item: MapSwitch): Edge | null {
+  const split = item.split;
+  if (split?.from === undefined && split?.to === undefined) return null;
+  const room = map.sectors.find((sector) => sector.id === item.sector);
+  if (!room) return null;
+  const edges = sectorEdges(room);
+  const from =
+    split.from === undefined
+      ? item.from
+      : edges.find((edge) => edge.to === item.from)?.from;
+  const to =
+    split.to === undefined
+      ? item.to
+      : edges.find((edge) => edge.from === item.to)?.to;
+  if (!from || !to) return null;
+  const a = map.vertices[from];
+  const b = map.vertices[to];
+  for (const end of ["from", "to"] as const) {
+    if (split[end] === undefined) continue;
+    const point = map.vertices[item[end]];
+    if (
+      cross(a, b, point) !== split[end] ||
+      (split[end] === 0 && !onSegment(a, b, point))
+    )
+      return null;
+  }
+  return { from, to };
 }
 
 export function wallKey(a: string, b: string) {
