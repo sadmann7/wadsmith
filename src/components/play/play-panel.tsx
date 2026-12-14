@@ -6,6 +6,14 @@ import type { PlaytestRun } from "@/lib/map/playtest";
 import type { GameMap, NoteMoment, Point } from "@/lib/map/types";
 
 import { Alert } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { disconnectPacket, doomSkillNames } from "@/lib/engine/coop";
 import {
   defaultGame,
@@ -54,7 +62,7 @@ import { RunRecorder } from "@/lib/engine/trail";
 import { compileEpisode, type Lump } from "@/lib/wad/compile";
 import { inspectWads } from "@/lib/wad/inspect";
 
-import { GameConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
+import { ExitConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
 
 interface SoundSettings {
   volume: number;
@@ -963,7 +971,6 @@ function GameSession({
 
   const keepPlaying = () => {
     setConfirmingExit(false);
-    setNextSkill(null);
     requestAnimationFrame(focusGame);
   };
 
@@ -974,7 +981,7 @@ function GameSession({
   };
 
   const onShortcut = React.useEffectEvent((event: KeyboardEvent) => {
-    if (showExitConfirm || nextSkill) {
+    if (showExitConfirm) {
       if (event.code === "Escape" && !event.repeat) {
         event.preventDefault();
         keepPlaying();
@@ -1035,12 +1042,7 @@ function GameSession({
         onSkillOpenChange={(open) => {
           setChoosingSkill(open);
           // Left on the picker, the game's keys would type in it instead.
-          if (open) return;
-          requestAnimationFrame(() => {
-            if (!document.activeElement?.closest("[role=alertdialog]")) {
-              focusGame();
-            }
-          });
+          if (!open) requestAnimationFrame(focusGame);
         }}
         onCrosshairChange={onCrosshairChange}
         onSoundChange={onSoundChange}
@@ -1144,19 +1146,10 @@ function GameSession({
             onEditSpot={editSpot}
           />
           {confirmingExit && exitConfirm ? (
-            <GameConfirm
+            <ExitConfirm
               {...exitConfirm}
               onKeepPlaying={keepPlaying}
-              onConfirm={onExit}
-            />
-          ) : null}
-          {nextSkill ? (
-            <GameConfirm
-              title="Change the difficulty?"
-              description={`The game starts over on "${doomSkillNames[nextSkill]}", and this run is lost.`}
-              action="Start over"
-              onKeepPlaying={keepPlaying}
-              onConfirm={() => onSkillChange?.(nextSkill)}
+              onExit={onExit}
             />
           ) : null}
           {coop && !error && !finished && !coopStarted ? (
@@ -1242,7 +1235,8 @@ function GameSession({
                 }
                 event.preventDefault();
                 event.stopPropagation();
-                setShowHelp(false);
+                // Shift+Tab leaves for the buttons, so Shift alone isn't a move.
+                if (event.key !== "Shift") setShowHelp(false);
                 if (lockPending.current && !event.repeat) cancelCapture();
                 updateCapture("keyboard");
                 gameRef.current?.resumeAudio();
@@ -1256,6 +1250,34 @@ function GameSession({
           )}
         </div>
       </div>
+      {nextSkill ? (
+        <AlertDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setNextSkill(null);
+          }}
+        >
+          <AlertDialogContent
+            className="w-[420px]"
+            finalFocus={() => canvasRef.current}
+          >
+            <AlertDialogTitle>Change the difficulty?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The game starts over on &quot;{doomSkillNames[nextSkill]}&quot;,
+              and this run is lost.
+            </AlertDialogDescription>
+            <AlertDialogFooter>
+              <Button onClick={() => setNextSkill(null)}>Keep playing</Button>
+              <Button
+                variant="destructive"
+                onClick={() => onSkillChange?.(nextSkill)}
+              >
+                Start over
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      ) : null}
     </>
   );
 }

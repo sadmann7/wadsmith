@@ -105,7 +105,9 @@ export function PublishedPlayer({ id }: PublishedPlayerProps) {
       par={null}
       mapNames={Object.fromEntries(
         details.maps
-          .filter(({ name }) => name !== details.title)
+          .filter(
+            ({ name }) => details.kind === "episode" && name !== details.title,
+          )
           .map(({ slot, name }) => [slot, name]),
       )}
       lastLevel={last}

@@ -197,7 +197,7 @@ export function GameTopBar({
         </span>
         <span className="truncate text-base font-semibold">{title}</span>
         {mapName ? (
-          <span className="truncate text-sm text-muted-foreground max-[900px]:hidden">
+          <span className="truncate text-sm text-muted-foreground max-[1100px]:hidden">
             {mapName}
           </span>
         ) : null}
@@ -240,7 +240,7 @@ export function GameTopBar({
         </TopBarButton>
         <Slider
           label="Volume"
-          className="w-24 justify-center max-[800px]:hidden"
+          className="w-24 justify-center max-[900px]:hidden"
           data-game-control=""
           value={sound.volume}
           min={0}
@@ -760,21 +760,21 @@ export function GameHud({
   );
 }
 
-interface GameConfirmProps {
+interface ExitConfirmProps {
   title: string;
   description: string;
   action: string;
   onKeepPlaying: () => void;
-  onConfirm: () => void;
+  onExit: () => void;
 }
 
-export function GameConfirm({
+export function ExitConfirm({
   title,
   description,
   action,
   onKeepPlaying,
-  onConfirm,
-}: GameConfirmProps) {
+  onExit,
+}: ExitConfirmProps) {
   const keepPlaying = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => keepPlaying.current?.focus(), []);
@@ -782,15 +782,15 @@ export function GameConfirm({
   return (
     <section
       role="alertdialog"
-      aria-labelledby="game-confirm-title"
-      aria-describedby="game-confirm-body"
+      aria-labelledby="exit-confirm-title"
+      aria-describedby="exit-confirm-body"
       className={`${panelClass} absolute top-3 left-3 z-30 grid w-[min(320px,calc(100%-24px))] gap-3.5 border border-input p-4 shadow-lg`}
     >
       <div className="grid gap-1.5">
-        <h2 id="game-confirm-title" className="m-0 text-base font-semibold">
+        <h2 id="exit-confirm-title" className="m-0 text-base font-semibold">
           {title}
         </h2>
-        <p id="game-confirm-body" className="m-0 text-sm text-foreground">
+        <p id="exit-confirm-body" className="m-0 text-sm text-foreground">
           {description}
         </p>
       </div>
@@ -798,7 +798,7 @@ export function GameConfirm({
         <Button ref={keepPlaying} onClick={onKeepPlaying}>
           Keep playing
         </Button>
-        <Button variant="destructive" onClick={onConfirm}>
+        <Button variant="destructive" onClick={onExit}>
           {action}
         </Button>
       </div>

@@ -355,7 +355,7 @@ it("asks before a new difficulty ends a run", async () => {
   expect(exitConfirm()?.textContent).toContain(
     'The game starts over on "Ultra-Violence"',
   );
-  pressEscape();
+  React.act(() => button("Keep playing").click());
   expect(exitConfirm()).toBeNull();
 
   await pickSkill("Ultra-Violence");
