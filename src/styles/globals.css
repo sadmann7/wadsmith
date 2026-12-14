@@ -1946,6 +1946,6 @@
   }
 }
 
-[data-touch] .game-frame button {
+[data-touch] .game-frame :is(button, input) {
   min-height: 44px;
 }
