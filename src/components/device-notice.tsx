@@ -8,11 +8,12 @@ const savedNotice = createLocalStorage("wadsmith:device-notice");
 // Phones and tablets without a keyboard or mouse can't edit or play.
 const touchOnlyQuery = "(hover: none) and (pointer: coarse)";
 
+export function useTouchOnly() {
+  return React.useSyncExternalStore(subscribeTouchOnly, getIsTouchOnly);
+}
+
 export function DeviceNotice() {
-  const touchOnly = React.useSyncExternalStore(
-    subscribeTouchOnly,
-    getIsTouchOnly,
-  );
+  const touchOnly = useTouchOnly();
   const [dismissed, setDismissed] = React.useState(
     () => savedNotice.get() !== null,
   );
