@@ -198,6 +198,30 @@ describe("a door in the wall two rooms share", () => {
     expect(validateMap(map)).toEqual([]);
   });
 
+  it("takes a door where both side walls open out from the wall", () => {
+    const wide = rooms(
+      [
+        { x: 384, y: 100 },
+        { x: 384, y: 268 },
+        { x: 284, y: 368 },
+        { x: 0, y: 368 },
+        { x: 0, y: 0 },
+        { x: 284, y: 0 },
+      ],
+      [
+        { x: 384, y: 100 },
+        { x: 384, y: 268 },
+        { x: 484, y: 368 },
+        { x: 768, y: 368 },
+        { x: 768, y: 0 },
+        { x: 484, y: 0 },
+      ],
+    );
+    const { map, id } = made(wide, wallAt(wide, [384, 100], [384, 268]));
+    expect(outline(map, id)).toHaveLength(4);
+    expect(validateMap(map)).toEqual([]);
+  });
+
   it("keeps the paint on the wall that moved back, and drops the old wall's settings", () => {
     const painted: GameMap = {
       ...updateLine(sideBySide, shared, { blocksEnemies: true }),

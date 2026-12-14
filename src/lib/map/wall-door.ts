@@ -168,11 +168,11 @@ function planFor(
     high - low <= wallDoor.width + 2 * wallDoor.frame
       ? [low, high]
       : [centered, centered + wallDoor.width];
-  const reach = (point: Point, corner: Point) =>
-    Math.abs((point.x - corner.x) * along.x + (point.y - corner.y) * along.y);
+  const past = (point: Point, corner: Point) =>
+    (point.x - corner.x) * along.x + (point.y - corner.y) * along.y;
   if (
-    (span[0] > 0 && reach(from.point, start) >= span[0]) ||
-    (span[1] < length && reach(to.point, end) >= length - span[1])
+    (span[0] > 0 && past(from.point, start) >= span[0]) ||
+    (span[1] < length && -past(to.point, end) >= length - span[1])
   ) {
     return null;
   }
