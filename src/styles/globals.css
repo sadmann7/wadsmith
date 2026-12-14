@@ -1931,18 +1931,24 @@
 }
 
 /* Outside the layers, so it outranks the top bar's own utilities. */
-.game-stage > header:has(+ [data-menu]) {
-  flex-wrap: wrap;
-  height: auto;
-  padding-block: 8px;
+@media (orientation: landscape) and (max-height: 500px) {
+  .game-stage > header:has(+ [data-touch]) {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 8px;
 
-  > .separator {
-    display: none;
-  }
+    > .separator {
+      display: none;
+    }
 
-  > :last-child {
-    justify-content: flex-end;
-    width: 100%;
+    > :last-child {
+      justify-content: flex-end;
+      width: 100%;
+    }
+
+    [aria-label="Difficulty"] {
+      display: inline-flex;
+    }
   }
 }
 

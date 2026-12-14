@@ -85,7 +85,8 @@ interface DoomModuleOptions {
 
 export type NetworkMode = "coop" | "deathmatch";
 
-export type Skill = "easy" | "medium" | "hard";
+export const skills = ["baby", "easy", "medium", "hard", "nightmare"] as const;
+export type Skill = (typeof skills)[number];
 
 import type { Complevel } from "@/lib/map/types";
 
@@ -101,9 +102,6 @@ export interface EngineIwad {
   game: GameInfo;
   data: Uint8Array;
 }
-
-// Doom's numbers for "Hey, not too rough", "Hurt me plenty" and "Ultra-Violence".
-const skillLevels: Record<Skill, number> = { easy: 2, medium: 3, hard: 4 };
 
 export const fragLimit = 10;
 
@@ -629,7 +627,7 @@ export async function startDoom({
       ...(patchPaths.length > 0 ? ["-deh", ...patchPaths] : []),
       ...warpArgs(iwad.game, warp),
       "-skill",
-      String(skillLevels[skill]),
+      String(skills.indexOf(skill) + 1),
       "-complevel",
       complevel,
       "-nogui",
