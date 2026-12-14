@@ -41,6 +41,7 @@ import type {
   ThingKind,
 } from "@/lib/map/types";
 
+import { useTouchOnly } from "@/components/device-notice";
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
 import { type HostedGame, PlayTogether } from "@/components/play/play-together";
 import { ThemeSubmenu } from "@/components/theme-menu";
@@ -759,6 +760,7 @@ export function EditorScreen({
     clientY: number;
   } | null>(null);
   const narrow = React.useSyncExternalStore(subscribeNarrow, getIsNarrow);
+  const touchOnly = useTouchOnly();
   const visibleLayout = narrow && layout === "split" ? "map" : layout;
   const [surface, setSurface] = React.useState<string | null>(null);
   const [drafts] = React.useState(createDraftChannel);
@@ -4243,6 +4245,14 @@ export function EditorScreen({
               </span>
             ) : connectionNotice ? (
               <span className="text-warning">{connectionNotice}</span>
+            ) : touchOnly && tool === "select" ? (
+              visibleLayout === "scene" ? (
+                "Tap a surface to select it."
+              ) : (
+                "Drag to pan. Pinch to zoom."
+              )
+            ) : touchOnly && tool === "switch" ? (
+              "Tap a wall, then choose what the switch opens."
             ) : tool === "select" ? (
               <GrabHint
                 grabs={grabs}

@@ -1277,22 +1277,134 @@ describe("map editor drags from inside a room", () => {
     expect(store.get().activeSector).toBe("sector-2");
   });
 
-  it("leave a finger to pan the map", () => {
-    let changes = 0;
+  it.each(["v1", "thing:shotgun-1", "switch:switch-1", ""])(
+    "pan and pinch from %s without editing the map",
+    (key) => {
+      const onMapChange = vi.fn();
+      const instance = mapEditor({ id, map: testMap, onMapChange });
+      const { el } = rootSurface(instance);
+      const { store } = instance.part("root", {});
+      const target = {
+        closest: (selector: string) =>
+          key && selector === "[data-map-key]"
+            ? { dataset: { mapKey: key } }
+            : null,
+      };
+      const start = pointer(140, 120, {
+        pointerType: "touch",
+        target,
+        stopPropagation: () => {},
+      });
+      if (key.startsWith("switch:")) instance.api.pressPort(start, key, el);
+      else if (key) instance.api.pressHandle(start, key, el);
+      instance.api.pointerdown(start);
+      const send = (type: string, pointerId: number, x: number, y: number) =>
+        el.dispatchEvent(
+          Object.assign(new Event(type), {
+            pointerId,
+            pointerType: "touch",
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      send("pointermove", 1, 180, 150);
+      expect(instance.api.viewport.get()).toEqual({ x: 40, y: 30, zoom: 1 });
+      instance.api.pointerdown(
+        pointer(240, 150, {
+          pointerType: "touch",
+          pointerId: 2,
+          isPrimary: false,
+        }),
+      );
+      send("pointermove", 1, 150, 160);
+      send("pointermove", 2, 270, 160);
+      expect(instance.api.viewport.get().zoom).toBe(2);
+      expect(instance.api.viewport.toCanvas(210, 160)).toEqual({
+        x: 170,
+        y: 120,
+      });
+      send("pointercancel", 2, 270, 160);
+      send("pointermove", 1, 160, 160);
+      send("pointerup", 1, 160, 160);
+      expect(instance.api.viewport.toCanvas(220, 160)).toEqual({
+        x: 170,
+        y: 120,
+      });
+      expect(store.get().selection).toEqual([]);
+      expect(store.get().moving).toBeNull();
+      expect(store.get().connecting).toBeNull();
+      expect(onMapChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it("clear the last touch target when a map control is held", () => {
+    const onContextTarget = vi.fn();
+    const instance = mapEditor({ id, map: testMap, onContextTarget });
+    rootSurface(instance);
+    instance.api.pointerdown(pointer(440, 140, { pointerType: "touch" }));
+    expect(onContextTarget).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "room" }),
+    );
+    instance.api.pointerdown(
+      pointer(800, 10, { pointerType: "touch", target: mapControl }),
+    );
+    expect(onContextTarget).toHaveBeenLastCalledWith(null);
+  });
+
+  it("settle a touch pinch around its midpoint", () => {
+    const instance = mapEditor({ id, map: testMap });
+    const { el } = rootSurface(instance);
+    instance.api.pointerdown(pointer(100, 160, { pointerType: "touch" }));
+    instance.api.pointerdown(
+      pointer(200, 160, {
+        pointerType: "touch",
+        pointerId: 2,
+        isPrimary: false,
+      }),
+    );
+    const move = pointer(204, 160, {
+      pointerType: "touch",
+      pointerId: 2,
+      isPrimary: false,
+    });
+    instance.api.pointermove(move);
+    el.dispatchEvent(
+      Object.assign(new Event("pointermove"), {
+        clientX: 204,
+        clientY: 160,
+        pointerId: 2,
+      }),
+    );
+    expect(instance.api.viewport.get().zoom).toBeCloseTo(1.04);
+    for (const pointerId of [1, 2])
+      el.dispatchEvent(Object.assign(new Event("pointerup"), { pointerId }));
+    expect(instance.api.viewport.get().zoom).toBe(1);
+    expect(instance.api.viewport.toCanvas(152, 160)).toEqual({
+      x: 150,
+      y: 160,
+    });
+  });
+
+  it("select a thing on tap without placing another one", () => {
+    const onMapChange = vi.fn();
     const instance = mapEditor({
       id,
       map: testMap,
-      onMapChange: () => {
-        changes += 1;
-      },
+      tool: "thing",
+      onMapChange,
     });
-    const surface = rootSurface(instance);
-    const { store } = instance.part("handle", { value: "v1" });
-    instance.api.pointerdown(pointer(440, 140, { pointerType: "touch" }));
-    surface.move(480, 180);
-    surface.release(480, 180);
-    expect(changes).toBe(0);
-    expect(store.get().moving).toBeNull();
+    const { el } = rootSurface(instance);
+    const key = "thing:shotgun-1";
+    const target = {
+      closest: (selector: string) =>
+        selector === "[data-map-key]" ? { dataset: { mapKey: key } } : null,
+    };
+    const start = pointer(448, 160, { pointerType: "touch", target });
+    instance.api.pressHandle(start, key, el);
+    instance.api.pointerdown(start);
+    instance.api.click(pointer(448, 160));
+    expect(instance.part("root", {}).store.get().selection).toEqual([key]);
+    expect(onMapChange).not.toHaveBeenCalled();
   });
 
   it("name what a drag from the pointer would move", () => {

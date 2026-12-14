@@ -760,7 +760,7 @@ export const mapEditor = definePrimitive({
     let selectAllRequest = context.options().selectAllRequest?.id ?? 0;
     let drawRequest = context.options().drawRequest?.id ?? 0;
     let focusRequest = context.options().focusRequest?.id ?? 0;
-    let touchPress: { event: PointerEvent; held: boolean } | null = null;
+    let touchPress: PointerEvent | null = null;
     let ignoreClick = false;
     let drawPointer: number | null = null;
     let stopDrawRelease: (() => void) | undefined;
@@ -886,22 +886,38 @@ export const mapEditor = definePrimitive({
       const rest = restingZoom(zoom);
       if (rest !== zoom) animateZoom(rest, at);
     };
-    const touches = new Set<number>();
+    const touches = new Map<number, PointerEvent>();
     let pinchFrom = 1;
+    let pinchCenter: Point | null = null;
     const pan = (event: PointerEvent) => {
       stopZooming();
       viewport.pointerdown(event);
       const surface = root();
       if (event.pointerType !== "touch" || !surface) return;
-      if (touches.size === 0) pinchFrom = viewport.get().zoom;
-      touches.add(event.pointerId);
+      if (touches.size === 0) {
+        pinchFrom = viewport.get().zoom;
+        pinchCenter = null;
+      }
+      touches.set(event.pointerId, event);
       const lift = (up: PointerEvent) => {
         if (up.pointerId !== event.pointerId) return;
         surface.removeEventListener("pointerup", lift);
         surface.removeEventListener("pointercancel", lift);
+        if (touches.size === 2) {
+          const [a, b] = [...touches.values()];
+          pinchCenter = viewport.toCanvas(
+            (a.clientX + b.clientX) / 2,
+            (a.clientY + b.clientY) / 2,
+          );
+        }
         touches.delete(up.pointerId);
-        if (touches.size > 0 || viewport.get().zoom === pinchFrom) return;
-        settlePinch({ x: up.clientX, y: up.clientY });
+        if (
+          touches.size === 0 &&
+          pinchCenter &&
+          viewport.get().zoom !== pinchFrom
+        ) {
+          settlePinch(viewport.toScreen(pinchCenter));
+        }
       };
       surface.addEventListener("pointerup", lift);
       surface.addEventListener("pointercancel", lift);
@@ -921,7 +937,7 @@ export const mapEditor = definePrimitive({
     });
     context.onOptions(({ contextMenuOpen }) => {
       if (!contextMenuOpen || !touchPress) return;
-      const { event } = touchPress;
+      const event = touchPress;
       touchPress = null;
       ignoreClick = true;
       event.target?.dispatchEvent(
@@ -980,6 +996,17 @@ export const mapEditor = definePrimitive({
       change("selection", selection, { reason: "select" });
       change("activeSector", sector, { reason: "select" });
       context.options().onMapSelect?.();
+    };
+
+    const selectHandle = (key: string, adding: boolean) => {
+      const { selection } = store.get();
+      if (adding) {
+        select(
+          selection.includes(key)
+            ? selection.filter((item) => item !== key)
+            : [...selection, key],
+        );
+      } else if (!selection.includes(key)) select([key]);
     };
 
     const pointFromEvent = (event: MouseEvent) => {
@@ -2225,6 +2252,7 @@ export const mapEditor = definePrimitive({
         const camera = context.options().camera;
         if (
           !camera ||
+          event.pointerType === "touch" ||
           event.button !== 0 ||
           getIsSecondaryPress(event) ||
           store.get().tool !== "select"
@@ -2313,13 +2341,20 @@ export const mapEditor = definePrimitive({
         touchPress = null;
         ignoreClick = false;
         if (event.isPrimary) drawPointer = null;
-        if (event.pointerType === "touch") {
-          touchPress = { event, held: true };
-          context.options().onContextTarget?.(targetAt(event));
-        }
         if (getIsSecondaryPress(event)) return;
         const target = event.target as Element;
+        if (event.pointerType === "touch") {
+          context
+            .options()
+            .onContextTarget?.(event.isPrimary ? targetAt(event) : null);
+        }
         if (target.closest("[data-map-control]")) return;
+        if (event.pointerType === "touch") {
+          if (event.isPrimary) touchPress = event;
+          else ignoreClick = true;
+          pan(event);
+          return;
+        }
         const { tool, editMode, map, viewport: view } = store.get();
         if (tool === "draw" || tool === "line") {
           if (event.button !== 0 || spaceHeld) {
@@ -2328,11 +2363,7 @@ export const mapEditor = definePrimitive({
             pan(event);
             return;
           }
-          if (
-            event.isPrimary &&
-            event.pointerType !== "touch" &&
-            store.get().drawing.length === 0
-          ) {
+          if (event.isPrimary && store.get().drawing.length === 0) {
             keyboardDrawing = false;
             const point = pressedPoint(event);
             store.set({ drawing: [point], cursor: point });
@@ -2344,10 +2375,6 @@ export const mapEditor = definePrimitive({
         }
         if (target.closest("[data-map-key]")) return;
         if (tool !== "select") return;
-        // A touch has no Shift, and two of them zoom the map, so a box and a
-        // drag of a room take a mouse or a pen. The middle button, or Space
-        // held down, pans instead.
-        const fine = event.pointerType !== "touch" && event.button === 0;
         if (event.button !== 0 || spaceHeld) {
           hover(null);
           pan(event);
@@ -2360,7 +2387,7 @@ export const mapEditor = definePrimitive({
         // A wall drags by its corners, in line mode with every selected wall
         // when it is one of them.
         const wall =
-          !adding && (editMode === "lines" || (editMode === "vertices" && fine))
+          !adding && (editMode === "lines" || editMode === "vertices")
             ? wallNear(map, at, wallReach / view.zoom)
             : undefined;
         if (wall) {
@@ -2378,9 +2405,7 @@ export const mapEditor = definePrimitive({
         // A room drags with everything picked, and a room not yet picked is
         // picked first, outside line mode, where a click on it picks nothing.
         const room =
-          !adding && fine && editMode !== "things"
-            ? sectorAt(map, at)
-            : undefined;
+          !adding && editMode !== "things" ? sectorAt(map, at) : undefined;
         if (room) {
           const { held, keys, rooms } = roomDrag(room);
           if (!held && editMode !== "lines") select([], room.id);
@@ -2393,7 +2418,7 @@ export const mapEditor = definePrimitive({
           return;
         }
         hover(null);
-        // A finger or a pen has no Shift or middle button, so it pans.
+        // A pen has no Shift or middle button, so it pans.
         if (event.pointerType !== "mouse") {
           pan(event);
           return;
@@ -2415,16 +2440,18 @@ export const mapEditor = definePrimitive({
         reportPointer?.(null);
       },
       pointermove(event: PointerEvent) {
+        if (touches.has(event.pointerId)) touches.set(event.pointerId, event);
         if (store.get().moving) holdAlt(event.altKey);
         if (
-          touchPress?.held &&
+          touchPress &&
           event.pointerType === "touch" &&
           press &&
           Math.abs(event.clientX - press.x) +
             Math.abs(event.clientY - press.y) >
             clickSlop
         ) {
-          touchPress.held = false;
+          touchPress = null;
+          ignoreClick = true;
           context.options().onContextTarget?.(null);
         }
         pointer = viewport.toCanvas(event.clientX, event.clientY);
@@ -2455,7 +2482,10 @@ export const mapEditor = definePrimitive({
           ignoreClick = false;
           return;
         }
-        const target = event.target as Element;
+        // Pointer capture sends a tap to the surface even over a handle.
+        const target = (touchPress?.target ?? event.target) as Element;
+        const tap = touchPress;
+        touchPress = null;
         if (target.closest("[data-map-control]")) return;
         const moved =
           press &&
@@ -2465,8 +2495,21 @@ export const mapEditor = definePrimitive({
         const { tool, map, thingKind, viewport: view } = store.get();
         const key =
           target.closest<HTMLElement>("[data-map-key]")?.dataset.mapKey;
-        const point = pressedPoint(event);
         if (moved) return;
+        if (tap && key && tool === "thing" && key.startsWith(thingKeyPrefix)) {
+          change("tool", "select", { reason: "draw" });
+          selectHandle(key, tap.shiftKey);
+          return;
+        }
+        if (tap && key && tool === "select") {
+          if (key.startsWith(doorKeyPrefix))
+            select([], key.slice(doorKeyPrefix.length));
+          else if (key.startsWith(switchKeyPrefix)) select([key]);
+          else if (key !== "camera") selectHandle(key, tap.shiftKey);
+          return;
+        }
+        const point =
+          (key && store.get().positions[key]) || pointFromEvent(event);
         if (tool === "draw") {
           keyboardDrawing = false;
           clickDraw(point);
@@ -2656,6 +2699,7 @@ export const mapEditor = definePrimitive({
         holdKey(event);
       },
       pressPort(event: PointerEvent, key: string, el: HTMLElement) {
+        if (event.pointerType === "touch") return;
         if (event.button !== 0 || getIsSecondaryPress(event)) return;
         if (store.get().tool !== "select") return;
         if (key.startsWith(doorKeyPrefix)) {
@@ -2678,22 +2722,14 @@ export const mapEditor = definePrimitive({
         }
       },
       pressHandle(event: PointerEvent, key: string, el: HTMLElement) {
+        if (event.pointerType === "touch") return;
         if (event.button !== 0 || getIsSecondaryPress(event)) return;
         const { tool } = store.get();
         if (tool === "thing" && key.startsWith(thingKeyPrefix)) {
           change("tool", "select", { reason: "draw" });
         } else if (tool !== "select") return;
-        const { selection } = store.get();
-        if (event.shiftKey) {
-          select(
-            selection.includes(key)
-              ? selection.filter((item) => item !== key)
-              : [...selection, key],
-          );
-          return;
-        }
-        if (!selection.includes(key)) select([key]);
-        move.pointerdown(event, key, el);
+        selectHandle(key, event.shiftKey);
+        if (!event.shiftKey) move.pointerdown(event, key, el);
       },
     };
   },
