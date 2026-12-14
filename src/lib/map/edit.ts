@@ -36,7 +36,7 @@ import {
   wallStart,
 } from "./geometry";
 import { facingOf, getIsInLineOfFire } from "./line-of-fire";
-import { getIsTeleport, lineUsesTag } from "./lines";
+import { endsLevel, getIsTeleport, lineUsesTag } from "./lines";
 import { startBlocker } from "./stuck";
 
 export const gridSize = 8;
@@ -726,23 +726,43 @@ export function setRoomLift(
   return updateSector(map, id, patch);
 }
 
+export interface SwitchChange {
+  door?: string | null;
+  exit?: "exit" | "exit-secret";
+  once?: boolean;
+  texture?: string;
+}
+
 export function updateSwitch(
   map: GameMap,
   id: string,
-  patch: Partial<Omit<MapSwitch, "id">>,
+  { exit, ...patch }: SwitchChange,
 ): GameMap {
+  const item = map.switches.find((entry) => entry.id === id);
+  if (!item) return map;
+  const wall = wallKey(item.from, item.to);
+  const action = map.lines?.[wall]?.action;
+  if (exit) {
+    patch.door = null;
+    map = updateLine(map, wall, {
+      action: { kind: exit, trigger: "switch", repeat: false, tag: 0 },
+      raw: undefined,
+      scrolls: undefined,
+      shut: undefined,
+    });
+  } else if (
+    patch.door !== undefined &&
+    action &&
+    ((!item.door && patch.door === null) ||
+      (action.trigger === "switch" && endsLevel(action.kind)))
+  ) {
+    map = updateLine(map, wall, { action: undefined });
+  }
   return {
     ...map,
-    switches: map.switches.map((item) =>
-      item.id === id ? { ...item, ...patch } : item,
+    switches: map.switches.map((entry) =>
+      entry === item ? { ...item, ...patch } : entry,
     ),
-  };
-}
-
-export function removeSwitch(map: GameMap, id: string): GameMap {
-  return {
-    ...map,
-    switches: map.switches.filter((item) => item.id !== id),
   };
 }
 
@@ -808,6 +828,14 @@ export function addSwitch(
     "switch-",
     map.switches.map((item) => item.id),
   );
+  const key = wallKey(wall.from, wall.to);
+  const line = map.lines?.[key];
+  const cut = (corner: string) => {
+    for (const other of map.switches) {
+      if (other.from === corner) return other.split?.from;
+      if (other.to === corner) return other.split?.to;
+    }
+  };
   const item: MapSwitch = {
     id,
     door,
@@ -815,6 +843,11 @@ export function addSwitch(
     from: wall.from,
     to: wall.to,
     texture: "SW1STRTN",
+    split: {
+      from: cut(wall.from),
+      to: cut(wall.to),
+      action: line?.action,
+    },
   };
   if (length < switchWidth + gridSize) {
     return { id, map: { ...map, switches: [...map.switches, item] } };
@@ -874,8 +907,6 @@ export function addSwitch(
     second = nextId("v", Object.keys(vertices));
     vertices[second] = secondPos;
   }
-  const key = wallKey(wall.from, wall.to);
-  const line = map.lines?.[key];
   const remainder = line && withoutUnset({ ...line, action: undefined });
   const hasBefore = first !== wall.from;
   const hasAfter = second !== wall.to;
@@ -937,7 +968,19 @@ export function addSwitch(
             : sector.wallOverrides,
         };
       }),
-      switches: [...map.switches, { ...item, from: first, to: second }],
+      switches: [
+        ...map.switches,
+        {
+          ...item,
+          from: first,
+          to: second,
+          split: {
+            ...item.split,
+            from: firstPos ?? item.split?.from,
+            to: secondPos ?? item.split?.to,
+          },
+        },
+      ],
     },
   };
 }

@@ -40,7 +40,12 @@ it("names the part the inspector shows when rooms are mixed in", () => {
     meta: "Changes apply to every selected line",
   });
   expect(
-    selectionHeading({ switchDoor: false, things: 0, lines: 0, rooms: 3 }),
+    selectionHeading({
+      switchTarget: "Not connected",
+      things: 0,
+      lines: 0,
+      rooms: 3,
+    }),
   ).toEqual({ title: "Switch", meta: "Not connected" });
   expect(
     selectionHeading({

@@ -88,7 +88,6 @@ import {
   removeDetailLine,
   removeHole,
   removeSector,
-  removeSwitch,
   removeThings,
   roomCenter,
   roomKeyPrefix,
@@ -118,9 +117,10 @@ import {
   lineActionGroups,
   lineActionKinds,
   newLineAction,
+  switchAction,
   triggersFor,
 } from "@/lib/map/lines";
-import { removeCorner } from "@/lib/map/reshape";
+import { removeCorner, removeSwitch } from "@/lib/map/reshape";
 import {
   type RoomLikeness,
   similarRooms,
@@ -1130,7 +1130,7 @@ function SwitchMenu({ id, ...props }: SwitchMenuProps) {
       </SubMenu>
       <Item
         icon={Unlink}
-        disabled={!item.door}
+        disabled={!item.door && !switchAction(map, item)}
         reason="Not connected"
         onSelect={() => onCommit(updateSwitch(map, id, { door: null }))}
       >

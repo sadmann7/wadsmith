@@ -105,6 +105,7 @@ import {
   triggerChoices,
   triggersFor,
 } from "@/lib/map/lines";
+import { removeSwitch } from "@/lib/map/reshape";
 import { blankMap } from "@/lib/map/starter-map";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { describeSurface, paintSurface, surfaceKey } from "@/lib/map/surfaces";
@@ -2721,6 +2722,110 @@ describe("line editing", () => {
     expect(lineOn(map, wall)).toMatchObject({ special: 23, tag: 4 });
   });
 
+  it("points an unwired switch at the Opens field and restores the wall on delete", () => {
+    const wall = wallKey("v10", "v11");
+    const original = updateLine(testMap, wall, { hidden: true });
+    const added = addSwitch(original, defined(freeWallAt(original, wall)), {
+      x: 960,
+      y: 160,
+    });
+    const saved = parseMapFile(serializeMap(added.map));
+    const issue = validateMap(saved).find((entry) => entry.target === added.id);
+    expect(issue?.message).toMatch(/Opens.*End the level|End the level.*Opens/);
+    expect(removeSwitch(saved, added.id)).toEqual(original);
+  });
+
+  it("keeps the original corner when a switch sits at the end of a wall", () => {
+    const wall = defined(freeWallAt(testMap, wallKey("v16", "v2")));
+    const added = addSwitch(testMap, wall, testMap.vertices.v16);
+    expect(removeSwitch(added.map, added.id)).toEqual(testMap);
+  });
+
+  it.each([
+    ["exit", 11],
+    ["exit-secret", 51],
+  ] as const)(
+    "writes a switch %s and clears it on disconnect, rewiring or removal",
+    (exit, special) => {
+      const wall = wallKey("v10", "v11");
+      const added = addSwitch(
+        testMap,
+        defined(freeWallAt(testMap, wall)),
+        { x: 960, y: 160 },
+        "sector-4",
+      );
+      const item = defined(added.map.switches.at(-1));
+      const key = wallKey(item.from, item.to);
+      const map = parseMapFile(
+        serializeMap(updateSwitch(added.map, item.id, { exit })),
+      );
+      expect(map.switches.at(-1)?.door).toBeNull();
+      expect(validateMap(map)).toEqual([]);
+      expect(checkMap(map).map((issue) => issue.id)).not.toContain("no-exit");
+      expect(lineOn(map, key)).toMatchObject({ special, tag: 0 });
+      expect(updateSwitch(map, item.id, { door: null })).toEqual(
+        updateSwitch(added.map, item.id, { door: null }),
+      );
+      expect(updateSwitch(map, item.id, { door: "sector-4" })).toEqual(
+        added.map,
+      );
+      expect(removeSwitch(map, item.id)).toEqual(testMap);
+    },
+  );
+
+  it("restores a snapped diagonal wall but keeps a corner moved after placement", () => {
+    const map = {
+      ...testMap,
+      vertices: { ...testMap.vertices, v10: { x: 1024, y: 136 } },
+    };
+    const wall = defined(freeWallAt(map, wallKey("v9", "v10")));
+    const added = addSwitch(map, wall, { x: 768, y: 36 });
+    expect(
+      removeSwitch(parseMapFile(serializeMap(added.map)), added.id),
+    ).toEqual(map);
+    const item = defined(added.map.switches.at(-1));
+    const moved = {
+      ...added.map,
+      vertices: { ...added.map.vertices, [item.from]: { x: 736, y: -32 } },
+    };
+    expect(removeSwitch(moved, added.id).vertices[item.from]).toEqual({
+      x: 736,
+      y: -32,
+    });
+  });
+
+  it("restores a painted wall's offsets at either end", () => {
+    const key = wallKey("v10", "v11");
+    const map = updateLineSide(testMap, key, "sector-3", {
+      offsetX: 16,
+      offsetY: 8,
+    });
+    for (const point of [map.vertices.v10, map.vertices.v11]) {
+      const added = addSwitch(map, defined(freeWallAt(map, key)), point);
+      expect(removeSwitch(added.map, added.id)).toEqual(map);
+    }
+  });
+
+  it("joins adjacent switch cuts in either deletion order", () => {
+    const first = addSwitch(
+      testMap,
+      defined(freeWallAt(testMap, wallKey("v10", "v11"))),
+      { x: 960, y: 160 },
+    );
+    const end = defined(first.map.switches.at(-1)).to;
+    const second = addSwitch(
+      first.map,
+      defined(freeWallAt(first.map, wallKey(end, "v11"))),
+      first.map.vertices[end],
+    );
+    expect(removeSwitch(removeSwitch(second.map, first.id), second.id)).toEqual(
+      testMap,
+    );
+    expect(removeSwitch(removeSwitch(second.map, second.id), first.id)).toEqual(
+      testMap,
+    );
+  });
+
   it("moves a wall's action onto a switch placed on it", () => {
     const wall = wallKey("v10", "v11");
     const action = lowerFloor({ trigger: "switch", tag: 4 });
@@ -2734,6 +2839,11 @@ describe("line editing", () => {
     );
     expect(halves).toHaveLength(2);
     expect(halves.every((line) => !line.action)).toBe(true);
+    expect(removeSwitch(added.map, added.id)).toEqual(map);
+    const exiting = updateSwitch(added.map, added.id, { exit: "exit" });
+    expect(removeSwitch(exiting, added.id).lines?.[wall]).toEqual({
+      hidden: true,
+    });
   });
 
   it("accepts a switch door opened by a line action", () => {

@@ -13,6 +13,7 @@ import {
   roomDefaults,
   snapPoint,
   splitWall,
+  updateLine,
 } from "./edit";
 import {
   boxOf,
@@ -20,6 +21,7 @@ import {
   cross,
   loopEdges,
   loopPolygon,
+  onSegment,
   pointInPolygon,
   pointInSector,
   sectorAt,
@@ -34,6 +36,7 @@ import {
   wallStart,
 } from "./geometry";
 import { crossing, getIsWithin, joinWalls } from "./join";
+import { lineSpecial } from "./lines";
 
 interface Cycle {
   loop: string[];
@@ -303,11 +306,65 @@ export function joinRooms(
   return { map: pruneUnused(tagged), id };
 }
 
+export function removeSwitch(map: GameMap, id: string): GameMap {
+  const item = map.switches.find((entry) => entry.id === id);
+  if (!item) return map;
+  let next = {
+    ...map,
+    switches: map.switches.filter((entry) => entry !== item),
+  };
+  if (!item.split) return next;
+  const wall = wallKey(item.from, item.to);
+  const original = item.split.action;
+  const action = map.lines?.[wall]?.action;
+  if (
+    action &&
+    (!original ||
+      original.tag !== action.tag ||
+      lineSpecial(original) !== lineSpecial(action))
+  ) {
+    next = updateLine(next, wall, { action: undefined });
+  }
+  const ends = ["from", "to"] as const;
+  // Grid snapping can put the switch slightly off a diagonal wall.
+  const unchanged = ends.every((end) => {
+    const cut = item.split?.[end];
+    const point = map.vertices[item[end]];
+    return !cut || (cut.x === point?.x && cut.y === point.y);
+  });
+  for (const end of ends) {
+    if (!item.split[end]) continue;
+    const corner: string = item[end];
+    const room = next.sectors.find((sector) => sector.id === item.sector);
+    if (!room) break;
+    const edges = sectorEdges(room);
+    const before = edges.find((edge) => edge.to === corner)?.from;
+    const after = edges.find((edge) => edge.from === corner)?.to;
+    if (
+      before &&
+      after &&
+      (unchanged ||
+        onSegment(
+          next.vertices[before],
+          next.vertices[after],
+          next.vertices[corner],
+        ))
+    ) {
+      next = removeCorner(next, corner, "switch") ?? next;
+    }
+  }
+  return next;
+}
+
 // Takes a corner out, joining the two walls that met there into one. Null
 // when more than two walls meet there, a switch hangs on one of them, both
 // carry an action, the joined wall would cross another or cut off another
 // corner, or a room would be left with fewer than three corners.
-export function removeCorner(map: GameMap, id: string): GameMap | null {
+export function removeCorner(
+  map: GameMap,
+  id: string,
+  source: "corner" | "switch" = "corner",
+): GameMap | null {
   if (!map.vertices[id]) return null;
   if (map.switches.some((item) => item.from === id || item.to === id)) {
     return null;
@@ -382,6 +439,7 @@ export function removeCorner(map: GameMap, id: string): GameMap | null {
       const own = pair[start]?.sides?.[sectorId];
       const later = pair[1 - start]?.sides?.[sectorId];
       if (own) sides[sectorId] = own;
+      else if (later && source === "switch") sides[sectorId] = later;
       else if (later) {
         sides[sectorId] = {
           ...later,

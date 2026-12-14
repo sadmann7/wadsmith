@@ -4,7 +4,7 @@ interface Named {
 }
 
 interface SelectionParts {
-  switchDoor?: boolean;
+  switchTarget?: string;
   things: number;
   thing?: Named;
   lines: number;
@@ -20,7 +20,7 @@ export function selectionHeading(parts: SelectionParts) {
 }
 
 function headingTitle(parts: SelectionParts) {
-  if (parts.switchDoor !== undefined) return "Switch";
+  if (parts.switchTarget !== undefined) return "Switch";
   if (parts.things > 1) return `${parts.things} things`;
   if (parts.thing) return parts.thing.name;
   if (parts.lines > 1) return `${parts.lines} lines`;
@@ -32,9 +32,7 @@ function headingTitle(parts: SelectionParts) {
 }
 
 function headingMeta(parts: SelectionParts) {
-  if (parts.switchDoor !== undefined) {
-    return parts.switchDoor ? "Wired to a door" : "Not connected";
-  }
+  if (parts.switchTarget !== undefined) return parts.switchTarget;
   if (parts.things > 1) return "Changes apply to every selected thing";
   if (parts.thing) return parts.thing.meta;
   if (parts.lines > 1) return "Changes apply to every selected line";
