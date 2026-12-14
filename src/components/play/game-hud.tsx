@@ -706,7 +706,7 @@ export function GameHud({
             </button>
           </div>
           {map && status && inLevel && !automap ? (
-            <div className={touch ? "@max-4xl:hidden" : undefined}>
+            <div className={touch ? "@max-4xl:hidden" : "@max-xl:hidden"}>
               <Minimap
                 map={map}
                 status={status}
