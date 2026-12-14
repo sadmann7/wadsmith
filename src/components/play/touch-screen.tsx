@@ -174,7 +174,7 @@ export function TouchScreen({
             <span
               aria-hidden="true"
               data-touch-stick=""
-              className="absolute -translate-1/2 rounded-full border-2 border-muted-foreground bg-void/30"
+              className="absolute -translate-1/2 rounded-full border-2 border-line-strong bg-void/30"
               style={{
                 left: stick.from.x,
                 top: stick.from.y,
@@ -256,7 +256,7 @@ function TouchButton({ action, className, children }: TouchButtonProps) {
     <button
       type="button"
       data-touch-action={action}
-      className={`pointer-events-auto grid touch-none place-items-center rounded-full border-2 border-muted-foreground bg-void/50 p-0 text-base font-semibold text-foreground active:bg-foreground/30 ${className}`}
+      className={`pointer-events-auto grid touch-none place-items-center rounded-full border-2 border-line-strong bg-void/50 p-0 text-base font-semibold text-foreground active:bg-foreground/30 ${className}`}
     >
       {children}
     </button>
