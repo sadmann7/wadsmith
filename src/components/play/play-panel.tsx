@@ -458,11 +458,45 @@ function GameSession({
   const expectingRelease = React.useRef(false);
   const recaptureAfterNote = React.useRef(false);
   const lockTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Once the host is done, guests who haven't reached the end yet are still in
+  // the host's engine.
+  const stillPlaying =
+    coop?.role !== "host"
+      ? []
+      : !finished
+        ? coop
+            .roster()
+            .filter((player) => player.peer !== coop.peer)
+            .map((player) => player.name)
+        : (network?.scores ?? [])
+            .filter((score) => score.peer !== coop.peer)
+            .map((score) => nameOf(coop, score.peer));
+
+  const exitConfirm =
+    coop?.role === "guest"
+      ? !finished && !error
+        ? {
+            title: "Leave the game?",
+            description:
+              "A running game can't be rejoined. To play again, the host opens a new room.",
+            action: "Leave game",
+          }
+        : null
+      : stillPlaying.length > 0
+        ? {
+            title: "End the game for everyone?",
+            description: `${new Intl.ListFormat("en").format(stillPlaying)} ${stillPlaying.length === 1 ? "is" : "are"} still playing, and their game ends too.`,
+            action: "End game",
+          }
+        : null;
+
+  const showExitConfirm = confirmingExit && exitConfirm !== null;
+
   const isTouch = useTouchInput();
   const isUpright = useMediaQuery(phoneUpright);
   const isSideways = useMediaQuery(phoneSideways);
   const [menuWanted, setMenuWanted] = React.useState(false);
-  const hasMenu = isTouch && isSideways && !error && !confirmingExit;
+  const hasMenu = isTouch && isSideways && !error && !showExitConfirm;
   const menuOpen = hasMenu && menuWanted;
   const asksToTurn =
     isTouch &&
@@ -471,7 +505,7 @@ function GameSession({
     !error &&
     !finished &&
     !between &&
-    !confirmingExit;
+    !showExitConfirm;
   const gameHeld =
     noteSpot !== null || holdsGame(capture) || asksToTurn || menuOpen;
   const gameHeldRef = React.useRef(gameHeld);
@@ -939,40 +973,6 @@ function GameSession({
     }
   };
 
-  // Once the host is done, guests who haven't reached the end yet are still in
-  // the host's engine.
-  const stillPlaying =
-    coop?.role !== "host"
-      ? []
-      : !finished
-        ? coop
-            .roster()
-            .filter((player) => player.peer !== coop.peer)
-            .map((player) => player.name)
-        : (network?.scores ?? [])
-            .filter((score) => score.peer !== coop.peer)
-            .map((score) => nameOf(coop, score.peer));
-
-  const exitConfirm =
-    coop?.role === "guest"
-      ? !finished && !error
-        ? {
-            title: "Leave the game?",
-            description:
-              "A running game can't be rejoined. To play again, the host opens a new room.",
-            action: "Leave game",
-          }
-        : null
-      : stillPlaying.length > 0
-        ? {
-            title: "End the game for everyone?",
-            description: `${new Intl.ListFormat("en").format(stillPlaying)} ${stillPlaying.length === 1 ? "is" : "are"} still playing, and their game ends too.`,
-            action: "End game",
-          }
-        : null;
-
-  const showExitConfirm = confirmingExit && exitConfirm !== null;
-
   const requestExit = () => {
     if (exitConfirm) setConfirmingExit(true);
     else onExit();
@@ -980,6 +980,7 @@ function GameSession({
 
   const keepPlaying = () => {
     setConfirmingExit(false);
+    setMenuWanted(false);
     requestAnimationFrame(focusGame);
   };
 
@@ -1152,6 +1153,7 @@ function GameSession({
             onRespawn={respawn}
             onExit={requestExit}
             onOpenNote={openNote}
+            onCancelNote={closeNote}
             onSaveNote={(text) => {
               if (noteSpot) {
                 const { tic, ...point } = noteSpot;
@@ -1274,7 +1276,11 @@ function GameSession({
         </div>
         {asksToTurn ? (
           <TurnPhone
-            onFullscreen={document.fullscreenEnabled ? onEnterFullscreen : null}
+            onFullscreen={
+              document.fullscreenEnabled && !fullscreen
+                ? onEnterFullscreen
+                : null
+            }
             onPlayUpright={onPlayUpright}
           />
         ) : null}

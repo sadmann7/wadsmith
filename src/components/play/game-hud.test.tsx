@@ -383,6 +383,7 @@ function renderHud(
   const hud = (current: GameStatus) => (
     <GameHud
       touch={false}
+      onCancelNote={noop}
       map={map}
       title="Starter map"
       slot="MAP01"

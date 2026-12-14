@@ -395,6 +395,7 @@ interface GameHudProps {
   onRespawn: () => void;
   onExit: () => void;
   onOpenNote: () => void;
+  onCancelNote: () => void;
   onSaveNote: (text: string) => void;
   onEditSpot: () => void;
 }
@@ -430,6 +431,7 @@ export function GameHud({
   onRespawn,
   onExit,
   onOpenNote,
+  onCancelNote,
   onSaveNote,
   onEditSpot,
 }: GameHudProps) {
@@ -634,7 +636,9 @@ export function GameHud({
           </p>
         </section>
       ) : null}
-      {noteOpen ? <NoteForm onSave={onSaveNote} /> : null}
+      {noteOpen ? (
+        <NoteForm onSave={onSaveNote} onCancel={touch ? onCancelNote : null} />
+      ) : null}
       <div className="absolute inset-x-5 bottom-5 flex items-end justify-between gap-4">
         <div className="grid min-w-0 gap-3">
           {noteSaved ? (
@@ -671,7 +675,7 @@ export function GameHud({
           ) : null}
         </div>
         <div
-          className={`flex shrink-0 flex-col items-end gap-2 ${touch ? "@xl:mr-44" : ""}`}
+          className={`flex shrink-0 flex-col items-end gap-2 ${touch ? "@xl:mr-44" : ""} ${touch && noteOpen ? "hidden" : ""}`}
         >
           <div className={canEdit && !automap ? "flex gap-2" : "hidden"}>
             <button
@@ -702,14 +706,16 @@ export function GameHud({
             </button>
           </div>
           {map && status && inLevel && !automap ? (
-            <Minimap
-              map={map}
-              status={status}
-              others={others}
-              skill={skill}
-              mode={deathmatch ? "deathmatch" : coop ? "coop" : "solo"}
-              hidden={hidden}
-            />
+            <div className={touch ? "@max-4xl:hidden" : undefined}>
+              <Minimap
+                map={map}
+                status={status}
+                others={others}
+                skill={skill}
+                mode={deathmatch ? "deathmatch" : coop ? "coop" : "solo"}
+                hidden={hidden}
+              />
+            </div>
           ) : null}
         </div>
       </div>
@@ -1176,9 +1182,11 @@ function Scoreboard({ title, par, status, rows, deathmatch }: ScoreboardProps) {
 
 interface NoteFormProps {
   onSave: (text: string) => void;
+  // A keyboard cancels with Escape instead.
+  onCancel: (() => void) | null;
 }
 
-function NoteForm({ onSave }: NoteFormProps) {
+function NoteForm({ onSave, onCancel }: NoteFormProps) {
   const [text, setText] = React.useState("");
   return (
     <form
@@ -1199,6 +1207,11 @@ function NoteForm({ onSave }: NoteFormProps) {
         value={text}
         onValueChange={setText}
       />
+      {onCancel ? (
+        <Button type="button" onClick={onCancel}>
+          Cancel
+        </Button>
+      ) : null}
       <Button variant="primary" type="submit" disabled={!text.trim()}>
         Save
       </Button>

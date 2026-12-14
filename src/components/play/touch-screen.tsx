@@ -138,6 +138,7 @@ export function TouchScreen({
   return (
     <div
       {...props}
+      data-touch={shown ? "" : undefined}
       data-menu={menu ?? undefined}
       onPointerDown={(event) => {
         if (event.pointerType !== "touch") onPointerDown?.(event);
@@ -156,7 +157,7 @@ export function TouchScreen({
       {children}
       {menu ? (
         <Button
-          className={`absolute left-2 z-30 min-h-[44px] px-4 ${menu === "open" ? "top-14" : "top-2"}`}
+          className={`absolute left-2 z-30 min-h-[44px] px-4 ${menu === "open" ? "top-[104px]" : "top-2"}`}
           aria-expanded={menu === "open"}
           onClick={onMenuToggle}
         >

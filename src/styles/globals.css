@@ -1929,3 +1929,23 @@
     font: 11px var(--font-mono);
   }
 }
+
+/* Outside the layers, so it outranks the top bar's own utilities. */
+.game-stage > header:has(+ [data-menu]) {
+  flex-wrap: wrap;
+  height: auto;
+  padding-block: 8px;
+
+  > .separator {
+    display: none;
+  }
+
+  > :last-child {
+    justify-content: flex-end;
+    width: 100%;
+  }
+}
+
+[data-touch] .game-frame button {
+  min-height: 44px;
+}
