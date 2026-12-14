@@ -13,7 +13,11 @@ export function describeEdit(
     const added = entries.filter((value) => value !== null).length;
     const removed = entries.filter((value) => value === null).length;
     if (added > 0 && removed === 0) {
-      return added === 1 ? "draw room" : "add rooms";
+      if (added > 1) return "add rooms";
+      const [id] = Object.keys(sectorSet);
+      return after.sectors.some((sector) => sector.id === id && sector.door)
+        ? "add door"
+        : "draw room";
     }
     if (removed > 0 && added === 0) {
       return removed === 1 ? "delete room" : "delete rooms";

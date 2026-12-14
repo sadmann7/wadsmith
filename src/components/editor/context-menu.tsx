@@ -136,8 +136,8 @@ import {
   type WallPart,
 } from "@/lib/map/surfaces";
 import { alignWalls } from "@/lib/map/texture-tools";
-import { validateMap } from "@/lib/map/validate";
-import { addWallDoor, noRoomForWallDoor } from "@/lib/map/wall-door";
+import { tooDeepForDoor, validateMap } from "@/lib/map/validate";
+import { addWallDoor, getIsSharedWall } from "@/lib/map/wall-door";
 import {
   type CustomThings,
   thingLabel as labelOfThing,
@@ -826,6 +826,7 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
   const holdsPlayer = map.things.some(
     (thing) => thing.kind === "player" && sectorAt(map, thing) === room,
   );
+  const isTooDeep = !room.door && tooDeepForDoor(map, room) !== null;
   const container = containerOf(map, room);
   const holdsThing = map.things.some((thing) => sectorAt(map, thing) === room);
   const { picked } = props.textures;
@@ -865,8 +866,8 @@ function RoomMenu({ id, ...props }: RoomMenuProps) {
       <Item
         icon={DoorOpen}
         shortcut={props.keys.makeDoor}
-        disabled={!room.door && holdsPlayer}
-        reason="Player starts here"
+        disabled={!room.door && (holdsPlayer || isTooDeep)}
+        reason={holdsPlayer ? "Player starts here" : "Too deep for a door"}
         onSelect={() =>
           onCommit(
             setRoomDoor(map, room.id, room.door ? undefined : defaultDoor, {
@@ -1180,16 +1181,10 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
     grid,
   );
   const middle = splitWall(map, wall, wallMiddle(map, wall), 1);
-  const between =
-    line.back && line.back !== line.front && !detail
-      ? addWallDoor(map, wall, defaultDoor)
-      : null;
-  const door =
-    between && "map" in between && addsNoProblems(map, between.map)
-      ? between
-      : null;
-  const doorRefusal =
-    between && "reason" in between ? between : noRoomForWallDoor;
+  const between = getIsSharedWall(map, wall)
+    ? addWallDoor(map, wall, defaultDoor)
+    : null;
+  const door = between && "map" in between ? between : null;
   // The parts of this side that show a wall texture. The map doesn't say
   // which part of an open wall was pressed, so there it is every part the
   // rooms' heights leave showing.
@@ -1284,7 +1279,7 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
         <Item
           icon={DoorOpen}
           disabled={!door}
-          reason={doorRefusal.brief}
+          reason={"brief" in between ? between.brief : undefined}
           onSelect={() =>
             door && onCommit(door.map, { keys: [], sector: door.id })
           }

@@ -117,6 +117,13 @@ it("makes a door in a wall two rooms share and selects it", async () => {
   expect(selection).toEqual({ keys: [], sector: rooms.at(-1)?.id });
 });
 
+it("won't turn a room too deep for a door into one", async () => {
+  await render(testMap, { x: 700, y: 160 }, []);
+  const door = item("Make door");
+  expect(door?.getAttribute("aria-disabled")).toBe("true");
+  expect(door?.textContent).toContain("Too deep for a door");
+});
+
 it("offers no door on a wall with one room, and says why a shared wall can't take one", async () => {
   await render(testMap, inside, [], {
     kind: "wall",

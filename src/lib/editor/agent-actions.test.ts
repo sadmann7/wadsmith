@@ -508,7 +508,7 @@ describe("agent actions", () => {
       ["addConnectedRoom", ["Room 1", "east", 384]],
     ]);
     expect(() => runAgentAction(map, "makeDoor", ["Room 2"])).toThrow(
-      "Room 2 is 384 deep, too deep for a door. A door is a thin room, 16 to 32 deep, between two rooms. To put one between two rooms, make the door in the wall they share: right-click that wall and choose Make a door, or use addDoor.",
+      "Room 2 is 384 deep, too deep for a door. A door is a thin room between two rooms, usually 16 to 32 deep. Select the wall the two rooms share and use Make a door (addDoor) there.",
     );
     const between = build(map, [["addConnectedRoom", ["Room 2", "east", 64]]]);
     expect(() => runAgentAction(between.map, "makeDoor", ["Room 2"])).toThrow(

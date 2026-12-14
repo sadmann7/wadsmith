@@ -776,8 +776,8 @@ export const agentActions: AgentAction[] = [
     run: (map, args, context) => {
       const door = doorFrom(args, context);
       const sector = findRoom(map, args.room);
-      const depth = sector.door ? null : tooDeepForDoor(map, sector);
-      if (depth !== null) throw new Error(deepDoorRefusal(sector, depth));
+      const refusal = deepDoorNotice(map, [sector]);
+      if (refusal) throw new Error(refusal);
       return { map: setRoomDoor(map, sector.id, door) };
     },
   },
@@ -2438,9 +2438,13 @@ function doorFrom(args: Args, context: CheckContext): DoorSettings {
   return door;
 }
 
-// What a person or an agent is told when a room is too deep to be a door.
-export function deepDoorRefusal(sector: Sector, depth: number) {
-  return `${sector.name} is ${depth} deep, too deep for a door. A door is a thin room, ${doorDepth.min} to ${doorDepth.max} deep, between two rooms. To put one between two rooms, make the door in the wall they share: right-click that wall and choose Make a door, or use addDoor.`;
+// The refusal for the first of these rooms that is too deep to become a door.
+export function deepDoorNotice(map: GameMap, rooms: Sector[]) {
+  for (const room of rooms) {
+    const depth = room.door ? null : tooDeepForDoor(map, room);
+    if (depth !== null) return deepDoorRefusal(room, depth);
+  }
+  return null;
 }
 
 function findSwitchTarget(map: GameMap, value: unknown) {
@@ -2806,6 +2810,10 @@ export function partOffset(args: Args): Point {
     x: number(args, "x", coordinates.min, coordinates.max, 0),
     y: number(args, "y", coordinates.min, coordinates.max, 0),
   };
+}
+
+function deepDoorRefusal(sector: Sector, depth: number) {
+  return `${sector.name} is ${depth} deep, too deep for a door. A door is a thin room between two rooms, usually ${doorDepth.min} to ${doorDepth.max} deep. Select the wall the two rooms share and use Make a door (addDoor) there.`;
 }
 
 function points(args: Args, name: string): Point[] {
