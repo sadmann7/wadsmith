@@ -339,6 +339,7 @@ it("starts a published map on the picked difficulty and remembers it", async () 
   expect(options?.skill).toBe("nightmare");
 
   React.act(() => root?.unmount());
+  options = null;
   expect((await renderPublished()).skill).toBe("nightmare");
 });
 
@@ -385,52 +386,6 @@ it("shows the current level's name beside the episode's title", async () => {
   });
   expect(header()).not.toContain("Starter map");
 });
-
-function skillPicker() {
-  return document.querySelector<HTMLButtonElement>('[aria-label="Difficulty"]');
-}
-
-async function pickSkill(name: string) {
-  React.act(() => defined(skillPicker()).click());
-  const option = defined(
-    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-      (element) => element.textContent?.startsWith(name),
-    ),
-  );
-  await React.act(async () => option.click());
-}
-
-const publishedFiles = {
-  wads: [new Uint8Array()],
-  dehacked: [],
-  complevel: "vanilla" as const,
-  warp: 1,
-};
-
-async function renderPublished() {
-  options = null;
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  React.act(() =>
-    root?.render(
-      <GameView
-        map={null}
-        files={publishedFiles}
-        title="Toxic Outpost"
-        slot="MAP01"
-        par={null}
-        mapNames={{ MAP01: "Starter map" }}
-        lastLevel={2}
-        onExit={() => {}}
-      />,
-    ),
-  );
-  await React.act(async () => {
-    await vi.waitFor(() => expect(options).not.toBeNull());
-  });
-  return defined(options);
-}
 
 function gameCanvas() {
   return defined(document.querySelector("canvas"));
@@ -550,6 +505,51 @@ async function renderSolo(slot = "MAP01", name = "Test", intertext?: string) {
         onExit={() => {}}
         onAddNote={() => {}}
         onEditSpot={() => {}}
+      />,
+    ),
+  );
+  await React.act(async () => {
+    await vi.waitFor(() => expect(options).not.toBeNull());
+  });
+  return defined(options);
+}
+
+function skillPicker() {
+  return document.querySelector<HTMLButtonElement>('[aria-label="Difficulty"]');
+}
+
+async function pickSkill(name: string) {
+  React.act(() => defined(skillPicker()).click());
+  const option = defined(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (element) => element.textContent?.startsWith(name),
+    ),
+  );
+  await React.act(async () => option.click());
+}
+
+const publishedFiles = {
+  wads: [new Uint8Array()],
+  dehacked: [],
+  complevel: "vanilla" as const,
+  warp: 1,
+};
+
+async function renderPublished() {
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  React.act(() =>
+    root?.render(
+      <GameView
+        map={null}
+        files={publishedFiles}
+        title="Toxic Outpost"
+        slot="MAP01"
+        par={null}
+        mapNames={{ MAP01: "Starter map" }}
+        lastLevel={2}
+        onExit={() => {}}
       />,
     ),
   );
