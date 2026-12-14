@@ -22,13 +22,19 @@ import { MapPlan } from "@/components/map-plan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { skillNames } from "@/lib/engine/coop";
+import { doomSkillNames, skillNames } from "@/lib/engine/coop";
 import {
   fromEngine,
   type GameMode,
@@ -54,6 +60,7 @@ import {
   type Screen,
   screenSize,
   type Skill,
+  skills,
 } from "@/lib/engine/runtime";
 import { sectorAt } from "@/lib/map/geometry";
 
@@ -106,6 +113,7 @@ export function formatTime(tics: number) {
 
 interface GameTopBarProps {
   title: string;
+  mapName?: string;
   slot: string;
   par: number | null;
   status: GameStatus | null;
@@ -114,11 +122,12 @@ interface GameTopBarProps {
   coop: "host" | "guest" | null;
   skill: Skill;
   deathmatch: boolean;
-  episode: boolean;
   exit: { to: string | null };
   screen: Screen;
   cheats: Cheats | null;
   crosshair: boolean;
+  onSkillChange?: (skill: Skill) => void;
+  onSkillOpenChange?: (open: boolean) => void;
   onCrosshairChange: (crosshair: boolean) => void;
   onSoundChange: (sound: SoundSettings) => void;
   onScreenChange: (screen: Screen) => void;
@@ -131,6 +140,7 @@ interface GameTopBarProps {
 
 export function GameTopBar({
   title,
+  mapName,
   slot,
   par,
   status,
@@ -139,11 +149,12 @@ export function GameTopBar({
   coop,
   skill,
   deathmatch,
-  episode,
   exit,
   screen,
   cheats,
   crosshair,
+  onSkillChange,
+  onSkillOpenChange,
   onCrosshairChange,
   onSoundChange,
   onScreenChange,
@@ -156,13 +167,7 @@ export function GameTopBar({
   const FullscreenIcon = fullscreen ? Minimize : Maximize;
   const SoundIcon = sound.muted ? VolumeX : Volume2;
   const size = screenSize(screen);
-  const mode = deathmatch
-    ? "Deathmatch"
-    : coop
-      ? "Co-op"
-      : episode
-        ? "Episode"
-        : "Solo";
+  const mode = deathmatch ? "Deathmatch" : coop ? "Co-op" : "Solo";
   return (
     <header className="flex h-[48px] min-w-0 items-center gap-4 border-b border-border bg-card px-3 text-foreground max-[640px]:gap-2">
       <Button
@@ -174,7 +179,7 @@ export function GameTopBar({
         <span>
           Exit
           {exit.to ? (
-            <span className="text-muted-foreground max-[640px]:hidden">
+            <span className="text-muted-foreground max-[900px]:hidden">
               {" "}
               to {exit.to}
             </span>
@@ -191,9 +196,22 @@ export function GameTopBar({
           {slot}
         </span>
         <span className="truncate text-base font-semibold">{title}</span>
-        <span className="shrink-0 rounded-full border border-input px-2 py-0.5 font-mono text-xs tracking-[0.06em] text-foreground uppercase max-[640px]:hidden">
-          {mode} · {skillNames[skill]}
-        </span>
+        {mapName ? (
+          <span className="truncate text-sm text-muted-foreground max-[1100px]:hidden">
+            {mapName}
+          </span>
+        ) : null}
+        {onSkillChange ? (
+          <SkillPicker
+            skill={skill}
+            onChange={onSkillChange}
+            onOpenChange={onSkillOpenChange}
+          />
+        ) : (
+          <span className="shrink-0 rounded-full border border-input px-2 py-0.5 font-mono text-xs tracking-[0.06em] text-foreground uppercase max-[640px]:hidden">
+            {mode} · {skillNames[skill]}
+          </span>
+        )}
       </div>
       <span
         aria-label="Time"
@@ -222,7 +240,7 @@ export function GameTopBar({
         </TopBarButton>
         <Slider
           label="Volume"
-          className="w-24 justify-center max-[640px]:hidden"
+          className="w-24 justify-center max-[900px]:hidden"
           data-game-control=""
           value={sound.volume}
           min={0}
@@ -317,6 +335,39 @@ export function GameTopBar({
         </TopBarButton>
       </div>
     </header>
+  );
+}
+
+interface SkillPickerProps {
+  skill: Skill;
+  onChange: (skill: Skill) => void;
+  onOpenChange?: (open: boolean) => void;
+}
+
+function SkillPicker({ skill, onChange, onOpenChange }: SkillPickerProps) {
+  return (
+    <Select
+      value={skill}
+      onValueChange={(next) => next && onChange(next)}
+      onOpenChange={onOpenChange}
+    >
+      <SelectTrigger
+        aria-label="Difficulty"
+        className="min-h-[30px] shrink-0 px-2 text-sm max-[640px]:hidden"
+      >
+        {doomSkillNames[skill]}
+      </SelectTrigger>
+      <SelectContent>
+        {skills.map((value) => (
+          <SelectItem key={value} value={value} label={doomSkillNames[value]}>
+            <span className="w-36">{doomSkillNames[value]}</span>
+            <span className="flex-1 text-muted-foreground">
+              {skillNames[value]}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { GameMap } from "@/lib/map/types";
+
 import { thingKinds } from "@/lib/map/catalog";
 import { addThing, updateSector } from "@/lib/map/edit";
 import { starterMap } from "@/lib/map/starter-map";
@@ -95,6 +97,45 @@ describe.skipIf(!ready)("generated map in the engine", () => {
     await waitForPlay(fewer);
     expect(fewer.status().totalKills).toBe(total - 1);
   }, 40_000);
+
+  it.each([
+    ["baby", 1, 20],
+    ["easy", 1, 10],
+    ["medium", 2, 10],
+    ["hard", 3, 10],
+    ["nightmare", 3, 20],
+  ] as const)(
+    "spawns %s's monsters and gives its ammo",
+    async (skill, kills, bullets) => {
+      const start = playerAt(openMap, 96, 160, 90);
+      const imp = { kind: "imp", y: 64, angle: 180 } as const;
+      const map: GameMap = {
+        ...start,
+        things: [
+          ...start.things.filter(({ kind }) => kind === "player"),
+          { id: "clip-1", kind: "clip", x: 96, y: 128, angle: 0 },
+          { ...imp, id: "imp-1", x: 576, skills: ["easy"] },
+          { ...imp, id: "imp-2", x: 640, skills: ["medium", "hard"] },
+          { ...imp, id: "imp-3", x: 704, skills: ["medium", "hard"] },
+          { ...imp, id: "imp-4", x: 768, skills: ["hard"] },
+        ],
+      };
+      const game = await launch({
+        wads: [compileMap(map)],
+        dehacked: [],
+        complevel: "vanilla",
+        warp: 1,
+        skill,
+      });
+      await waitForPlay(game);
+      expect(game.status().totalKills).toBe(kills);
+      game.key(true, doomKeys.up);
+      await play(game, 3000, () => game.status().ammo !== 50);
+      game.key(false, doomKeys.up);
+      expect(game.status().ammo).toBe(50 + bullets);
+    },
+    30_000,
+  );
 
   it.each([60, 75, 90, 120, 144, 165, 240, 360])(
     "paces frames and game time on a %i Hz display",
