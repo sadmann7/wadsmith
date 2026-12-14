@@ -5,7 +5,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 
 const savedNotice = createLocalStorage("wadsmith:device-notice");
-// Phones and tablets without a keyboard or mouse can't edit or play.
+// Phones and tablets without a keyboard or mouse can't edit.
 const touchOnlyQuery = "(hover: none) and (pointer: coarse)";
 
 export function useTouchOnly() {
@@ -21,14 +21,14 @@ export function DeviceNotice() {
   return (
     <section
       aria-label="Device requirements"
-      className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-fit items-center gap-2 rounded-[6px] border border-input bg-card p-2 text-foreground shadow-lg"
+      className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-fit items-center gap-2 rounded-[6px] border border-input bg-card p-2 text-foreground shadow-lg"
     >
       <Monitor
         size={16}
         aria-hidden="true"
         className="shrink-0 text-muted-foreground"
       />
-      <p className="m-0 text-sm">Use a keyboard and mouse to edit and play.</p>
+      <p className="m-0 text-sm">Use a keyboard and mouse to edit.</p>
       <Button
         onClick={() => {
           savedNotice.set("1");

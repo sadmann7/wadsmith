@@ -14,6 +14,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useTouchInput } from "@/hooks/use-touch-input";
 import { disconnectPacket, doomSkillNames } from "@/lib/engine/coop";
 import {
   defaultGame,
@@ -63,6 +65,7 @@ import { compileEpisode, type Lump } from "@/lib/wad/compile";
 import { inspectWads } from "@/lib/wad/inspect";
 
 import { ExitConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
+import { isTouchSource, TouchScreen, TurnPhone } from "./touch-screen";
 
 interface SoundSettings {
   volume: number;
@@ -106,6 +109,11 @@ export interface Level {
   intertext?: string;
   lumps?: Lump[] | null;
 }
+
+// TypeScript's DOM types leave out `lock`, which Safari doesn't have.
+type LockableOrientation = ScreenOrientation & {
+  lock?: (orientation: "landscape") => Promise<void>;
+};
 
 interface GameViewProps {
   map: GameMap | null;
@@ -156,6 +164,8 @@ export function GameView({
   lastLevel,
 }: GameViewProps) {
   const stageRef = React.useRef<HTMLElement>(null);
+  const triedFullscreen = React.useRef(false);
+  const [playsUpright, setPlaysUpright] = React.useState(false);
   const [run, setRun] = React.useState(0);
   const [fullscreen, setFullscreen] = React.useState(false);
   const [sound, setSound] = React.useState(loadSound);
@@ -181,6 +191,18 @@ export function GameView({
       if (document.fullscreenElement) void document.exitFullscreen();
     };
   }, []);
+
+  // Not every browser can lock the orientation or go fullscreen, and the game
+  // plays without either.
+  const enterFullscreen = async () => {
+    triedFullscreen.current = true;
+    if (document.fullscreenElement || !document.fullscreenEnabled) return;
+    const orientation = window.screen.orientation as LockableOrientation;
+    try {
+      await stageRef.current?.requestFullscreen({ navigationUI: "hide" });
+      await orientation.lock?.("landscape");
+    } catch {}
+  };
 
   const toggleFullscreen = () => {
     const request = document.fullscreenElement
@@ -228,6 +250,12 @@ export function GameView({
         fullscreen={fullscreen}
         onRestart={() => setRun((value) => value + 1)}
         onToggleFullscreen={toggleFullscreen}
+        onEnterFullscreen={enterFullscreen}
+        onPhoneTouched={() => {
+          if (!triedFullscreen.current) void enterFullscreen();
+        }}
+        playsUpright={playsUpright}
+        onPlayUpright={() => setPlaysUpright(true)}
         onExit={onExit}
         onAddNote={onAddNote}
         onEditSpot={onEditSpot}
@@ -307,6 +335,9 @@ const leftNoticeMs = 5000;
 const escapeGraceMs = 300;
 const mouseFireSource = "mouse";
 const advanceTapMs = 250;
+const phoneUpright = "(orientation: portrait) and (max-width: 600px)";
+// Too short for the top bar, which opens over the game from a menu button.
+const phoneSideways = "(orientation: landscape) and (max-height: 500px)";
 // Doom's netcode holds the level while it waits for a player's moves. A short
 // hold is normal; one this long is worth naming.
 const stallMs = 1000;
@@ -356,6 +387,10 @@ type GameSessionProps = Omit<Level, "map"> & {
   fullscreen: boolean;
   onRestart: () => void;
   onToggleFullscreen: () => void;
+  onEnterFullscreen: () => void;
+  onPhoneTouched: () => void;
+  playsUpright: boolean;
+  onPlayUpright: () => void;
   onExit: () => void;
   onAddNote?: (point: Point, text: string, moment?: NoteMoment) => void;
   onEditSpot?: (spot: PlayerSpot) => void;
@@ -392,6 +427,10 @@ function GameSession({
   fullscreen,
   onRestart,
   onToggleFullscreen,
+  onEnterFullscreen,
+  onPhoneTouched,
+  playsUpright,
+  onPlayUpright,
   onExit,
   onAddNote,
   onEditSpot,
@@ -463,10 +502,60 @@ function GameSession({
   const expectingRelease = React.useRef(false);
   const recaptureAfterNote = React.useRef(false);
   const lockTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Once the host is done, guests who haven't reached the end yet are still in
+  // the host's engine.
+  const stillPlaying =
+    coop?.role !== "host"
+      ? []
+      : !finished
+        ? coop
+            .roster()
+            .filter((player) => player.peer !== coop.peer)
+            .map((player) => player.name)
+        : (network?.scores ?? [])
+            .filter((score) => score.peer !== coop.peer)
+            .map((score) => nameOf(coop, score.peer));
+
+  const exitConfirm =
+    coop?.role === "guest"
+      ? !finished && !error
+        ? {
+            title: "Leave the game?",
+            description:
+              "A running game can't be rejoined. To play again, the host opens a new room.",
+            action: "Leave game",
+          }
+        : null
+      : stillPlaying.length > 0
+        ? {
+            title: "End the game for everyone?",
+            description: `${new Intl.ListFormat("en").format(stillPlaying)} ${stillPlaying.length === 1 ? "is" : "are"} still playing, and their game ends too.`,
+            action: "End game",
+          }
+        : null;
+
+  const showExitConfirm = confirmingExit && exitConfirm !== null;
+
+  const isTouch = useTouchInput();
+  const isUpright = useMediaQuery(phoneUpright);
+  const isSideways = useMediaQuery(phoneSideways);
+  const [menuWanted, setMenuWanted] = React.useState(false);
+  const hasMenu = isTouch && isSideways && !error && !showExitConfirm;
+  const menuOpen = hasMenu && menuWanted;
+  const asksToTurn =
+    isTouch &&
+    isUpright &&
+    !playsUpright &&
+    !error &&
+    !finished &&
+    !between &&
+    !showExitConfirm;
   const gameHeld =
     noteSpot !== null ||
     choosingSkill ||
     nextSkill !== null ||
+    asksToTurn ||
+    menuOpen ||
     holdsGame(capture);
   const gameHeldRef = React.useRef(gameHeld);
   const { width, height } = screenSize(screen);
@@ -803,8 +892,10 @@ function GameSession({
     if (key !== null) gameRef.current?.key(false, key);
   };
 
+  // A touch reports its own end, and tapping a button can take the focus from
+  // the canvas while another thumb still steers.
   const releaseAllKeys = () => {
-    for (const key of heldKeys.current.releaseAll()) {
+    for (const key of heldKeys.current.releaseAll(isTouchSource)) {
       gameRef.current?.key(false, key);
     }
   };
@@ -812,6 +903,7 @@ function GameSession({
   const focusGame = () => canvasRef.current?.focus();
 
   const syncFire = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === "touch") return;
     const firing = mouseFire.current.update(
       capture,
       event.buttons,
@@ -930,40 +1022,6 @@ function GameSession({
     }
   };
 
-  // Once the host is done, guests who haven't reached the end yet are still in
-  // the host's engine.
-  const stillPlaying =
-    coop?.role !== "host"
-      ? []
-      : !finished
-        ? coop
-            .roster()
-            .filter((player) => player.peer !== coop.peer)
-            .map((player) => player.name)
-        : (network?.scores ?? [])
-            .filter((score) => score.peer !== coop.peer)
-            .map((score) => nameOf(coop, score.peer));
-
-  const exitConfirm =
-    coop?.role === "guest"
-      ? !finished && !error
-        ? {
-            title: "Leave the game?",
-            description:
-              "A running game can't be rejoined. To play again, the host opens a new room.",
-            action: "Leave game",
-          }
-        : null
-      : stillPlaying.length > 0
-        ? {
-            title: "End the game for everyone?",
-            description: `${new Intl.ListFormat("en").format(stillPlaying)} ${stillPlaying.length === 1 ? "is" : "are"} still playing, and their game ends too.`,
-            action: "End game",
-          }
-        : null;
-
-  const showExitConfirm = confirmingExit && exitConfirm !== null;
-
   const requestExit = () => {
     if (exitConfirm) setConfirmingExit(true);
     else onExit();
@@ -971,6 +1029,7 @@ function GameSession({
 
   const keepPlaying = () => {
     setConfirmingExit(false);
+    setMenuWanted(false);
     requestAnimationFrame(focusGame);
   };
 
@@ -1053,8 +1112,33 @@ function GameSession({
         onExit={requestExit}
         onControlUsed={focusGame}
       />
-      <div
+      <TouchScreen
         className="game-screen"
+        shown={isTouch}
+        playing={
+          !asksToTurn &&
+          !menuOpen &&
+          !finished &&
+          !between &&
+          !noteSpot &&
+          !error &&
+          !showExitConfirm
+        }
+        menu={hasMenu ? (menuOpen ? "open" : "closed") : null}
+        onMenuToggle={() => setMenuWanted(!menuOpen)}
+        onPress={(source, key) => {
+          setShowHelp(false);
+          pressKey(source, key);
+        }}
+        onRelease={releaseKey}
+        onTurn={(amount) => gameRef.current?.turn(amount)}
+        onTouchEnd={() => {
+          // Picks up a game paused when the mouse was let go.
+          if (lockPending.current) cancelCapture();
+          updateCapture("keyboard");
+          gameRef.current?.resumeAudio();
+          if (isSideways) onPhoneTouched();
+        }}
         onPointerDown={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -1120,6 +1204,7 @@ function GameSession({
             canEdit={canEdit}
             cheats={canEdit ? cheats : null}
             noteOpen={noteSpot !== null}
+            touch={isTouch}
             mouseMode={capture.mode}
             noteSaved={noteSaved}
             leftNotice={leftNotice}
@@ -1129,6 +1214,7 @@ function GameSession({
             onRespawn={respawn}
             onExit={requestExit}
             onOpenNote={openNote}
+            onCancelNote={closeNote}
             onSaveNote={(text) => {
               if (noteSpot) {
                 const { tic, ...point } = noteSpot;
@@ -1181,6 +1267,7 @@ function GameSession({
               }}
               onContextMenu={(event) => event.preventDefault()}
               onPointerDown={(event) => {
+                if (event.pointerType === "touch") return;
                 event.currentTarget.focus();
                 gameRef.current?.resumeAudio();
                 if (event.button === 0 && !noteSpot && !finished) {
@@ -1249,7 +1336,17 @@ function GameSession({
             />
           )}
         </div>
-      </div>
+        {asksToTurn ? (
+          <TurnPhone
+            onFullscreen={
+              document.fullscreenEnabled && !fullscreen
+                ? onEnterFullscreen
+                : null
+            }
+            onPlayUpright={onPlayUpright}
+          />
+        ) : null}
+      </TouchScreen>
       {nextSkill ? (
         <AlertDialog
           open
