@@ -81,6 +81,7 @@ import {
 } from "@/lib/map/geometry";
 import {
   describeLine,
+  endsLevel,
   fitLineAction,
   keyColors,
   keysFor,
@@ -1130,19 +1131,16 @@ export const agentActions: AgentAction[] = [
               : `${label} takes no target room.`,
           );
         }
-        const exit = addExitSwitch(acted, key);
-        if (!exit) return { map: acted };
-        const hasTexture = inGame(switchTextures, context).includes(
-          exitSwitchTexture,
+        const exit = addExitSwitch(
+          acted,
+          key,
+          null,
+          undefined,
+          exitTexture(context),
         );
-        return {
-          map: hasTexture
-            ? exit.map
-            : updateSwitch(exit.map, exit.id, {
-                texture: switchTexture({}, context),
-              }),
-          result: placedSwitch(exit.map, exit.id),
-        };
+        return exit
+          ? { map: exit.map, result: placedSwitch(exit.map, exit.id) }
+          : { map: acted };
       }
       if (args.room === undefined) {
         throw new Error(
@@ -1511,9 +1509,16 @@ export const agentActions: AgentAction[] = [
       }),
     ],
     run: (map, args, context) => {
-      const texture = switchTexture(args, context);
       const once = flag(args, "once");
       const key = findWall(map, args.wall);
+      const action = map.lines?.[key]?.action;
+      const texture =
+        args.texture === undefined &&
+        args.door === undefined &&
+        action &&
+        endsLevel(action.kind)
+          ? exitTexture(context)
+          : switchTexture(args, context);
       const free = freeWallAt(map, key);
       if (!free) {
         throw new Error("A switch needs a solid wall with no switch on it.");
@@ -1527,12 +1532,13 @@ export const agentActions: AgentAction[] = [
         free,
         { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
         door?.id ?? null,
+        undefined,
+        texture,
       );
       return {
-        map: updateSwitch(added.map, added.id, {
-          texture,
-          ...(once ? { once: true } : {}),
-        }),
+        map: once
+          ? updateSwitch(added.map, added.id, { once: true })
+          : added.map,
         result: placedSwitch(added.map, added.id),
       };
     },
@@ -2725,6 +2731,12 @@ function switchTexture(args: Args, context: CheckContext) {
   throw new Error(
     `No switch texture "${value}". The closest are ${closestTo(wanted, known).join(", ")}. listCatalog of walls names the switches the game has.`,
   );
+}
+
+function exitTexture(context: CheckContext) {
+  return inGame(switchTextures, context).includes(exitSwitchTexture)
+    ? exitSwitchTexture
+    : switchTexture({}, context);
 }
 
 type RoomTextures = Pick<

@@ -1291,6 +1291,7 @@ export function EditorScreen({
     const replaced = replaceFound(map, kind, from, to);
     if (replaced.surfaces === 0 || !commit(replaced.map)) return;
     setFoundSelection(null);
+    selectNewSwitches(replaced.map);
     const labelOf = (value: string) => {
       if (kind === "thing") {
         if (value.startsWith("custom:")) {
@@ -2904,6 +2905,12 @@ export function EditorScreen({
     setSurface(null);
     setSelection(ids.map((id) => `${switchKeyPrefix}${id}`));
   };
+  // The walls an edit cut switches into are gone, so the switches take over
+  // the selection.
+  const selectNewSwitches = (next: GameMap) => {
+    const added = next.switches.slice(map.switches.length);
+    if (added.length > 0) selectSwitches(added.map((item) => item.id));
+  };
   React.useLayoutEffect(() => {
     canvasActions.current = {
       onWallSelect: (wallSector, wall, walls, point) => {
@@ -3988,11 +3995,7 @@ export function EditorScreen({
                       }
                       onAction={(kind) => {
                         const next = setWallsAction(map, selectedWalls, kind);
-                        if (!commit(next)) return;
-                        const added = next.switches.slice(map.switches.length);
-                        if (added.length > 0) {
-                          selectSwitches(added.map((item) => item.id));
-                        }
+                        if (commit(next)) selectNewSwitches(next);
                       }}
                       onTag={(tag) =>
                         commit(

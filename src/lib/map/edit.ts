@@ -841,6 +841,7 @@ export function addSwitch(
   point: Point,
   door: string | null = null,
   grid = gridSize,
+  texture?: string,
 ): { map: GameMap; id: string } {
   const a = map.vertices[wall.from];
   const b = map.vertices[wall.to];
@@ -852,7 +853,8 @@ export function addSwitch(
   const key = wallKey(wall.from, wall.to);
   const line = map.lines?.[key];
   const exits = !door && line?.action && endsLevel(line.action.kind);
-  const width = exits ? exitSwitchWidth : switchWidth;
+  const art = texture ?? (exits ? exitSwitchTexture : switchTextures[0]);
+  const width = art === exitSwitchTexture ? exitSwitchWidth : switchWidth;
   const cut = (corner: string) => {
     for (const other of map.switches) {
       if (other.from === corner) return other.split?.from;
@@ -865,7 +867,7 @@ export function addSwitch(
     sector: wall.sector,
     from: wall.from,
     to: wall.to,
-    texture: exits ? exitSwitchTexture : switchTextures[0],
+    texture: art,
     split: {
       from: cut(wall.from),
       to: cut(wall.to),
@@ -1012,6 +1014,7 @@ export function addExitSwitch(
   wall: string,
   point?: Point | null,
   grid?: number,
+  texture?: string,
 ) {
   const action = map.lines?.[wall]?.action;
   if (action?.kind !== "exit" || action.trigger !== "switch") return null;
@@ -1020,7 +1023,7 @@ export function addExitSwitch(
   const a = map.vertices[free.from];
   const b = map.vertices[free.to];
   const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  const added = addSwitch(map, free, point ?? middle, null, grid);
+  const added = addSwitch(map, free, point ?? middle, null, grid, texture);
   return {
     id: added.id,
     map: {

@@ -822,6 +822,23 @@ describe("agent actions", () => {
       names,
     });
     expect(other.map.switches.at(-1)?.texture).toBe("SW1GRAY");
+    expect(widthOf(other)).toBe(64);
+  });
+
+  it("cuts a switch on an exit wall to fit its texture", () => {
+    const secret = runAgentAction(testMap, "setLineAction", [
+      "v1|v6",
+      "exit-secret",
+    ]).map;
+    const added = runAgentAction(secret, "addSwitch", ["v1|v6"]);
+    expect(added.map.switches.at(-1)?.texture).toBe("SW1EXIT");
+    expect(widthOf(added)).toBe(32);
+    const chosen = runAgentAction(secret, "addSwitch", {
+      wall: "v1|v6",
+      texture: "SW1COMP",
+    });
+    expect(chosen.map.switches.at(-1)?.texture).toBe("SW1COMP");
+    expect(widthOf(chosen)).toBe(64);
   });
 
   it("sets flags, a front side and a raw special on a wall", () => {
@@ -1352,6 +1369,12 @@ function build(start: GameMap, steps: [string, unknown[] | object][]) {
     todos.push(outcome.todo);
   }
   return { map, results, todos };
+}
+
+function widthOf({ map }: { map: GameMap }) {
+  const { from, to } = defined(map.switches.at(-1));
+  const [a, b] = [map.vertices[from], map.vertices[to]];
+  return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
 // The same rooms finished with an exit switch on the arena's far wall, which
