@@ -1946,7 +1946,7 @@
       width: 100%;
     }
 
-    [aria-label="Difficulty"] {
+    button[aria-label="Difficulty"] {
       display: inline-flex;
     }
   }
