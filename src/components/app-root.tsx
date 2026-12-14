@@ -35,7 +35,7 @@ export function AppRoot() {
       ) : (
         <EpisodeScreen />
       )}
-      <DeviceNotice />
+      {published || code ? null : <DeviceNotice />}
     </>
   );
 }

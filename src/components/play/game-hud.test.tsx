@@ -382,6 +382,7 @@ function renderHud(
   redraw = (current: GameStatus) => React.act(() => root?.render(hud(current)));
   const hud = (current: GameStatus) => (
     <GameHud
+      touch={false}
       map={map}
       title="Starter map"
       slot="MAP01"

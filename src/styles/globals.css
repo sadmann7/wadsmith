@@ -952,9 +952,25 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     background: var(--color-void);
+    touch-action: none;
+  }
+
+  .game-stage:has(> [data-menu]) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .game-stage > header:has(+ [data-menu]) {
+    position: absolute;
+    z-index: 30;
+    inset: 0 0 auto;
+  }
+
+  .game-stage > header:has(+ [data-menu="closed"]) {
+    visibility: hidden;
   }
 
   .game-screen {
+    position: relative;
     display: grid;
     place-items: center;
     min-height: 0;

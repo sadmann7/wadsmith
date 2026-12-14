@@ -9,6 +9,7 @@ import type { GameStatus } from "@/lib/engine/runtime";
 import { defined } from "@/lib/defined";
 import { defaultGame, type GameInfo, games } from "@/lib/engine/game";
 import { startGameClient } from "@/lib/engine/game-client";
+import { doomKeys } from "@/lib/engine/runtime";
 import { testMap } from "@/lib/map/test-map";
 import { readLumps } from "@/lib/wad/inspect";
 
@@ -42,11 +43,15 @@ type ClientOptions = Parameters<typeof startGameClient>[0];
 let root: Root | null = null;
 let options: ClientOptions | null = null;
 let setCheatsSpy = vi.fn();
+let keySpy = vi.fn();
+let turnSpy = vi.fn();
 let now = 0;
 
 beforeEach(() => {
   window.sessionStorage.clear();
   setCheatsSpy = vi.fn();
+  keySpy = vi.fn();
+  turnSpy = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     {} as CanvasRenderingContext2D,
   );
@@ -57,7 +62,9 @@ beforeEach(() => {
       setHeld: () => {},
       setCheats: setCheatsSpy,
       setSound: () => {},
-      key: () => {},
+      key: keySpy,
+      turn: turnSpy,
+      resumeAudio: () => {},
       receive: () => {},
       launch: () => {},
       stop: () => {},
@@ -120,6 +127,46 @@ it.each(["host", "guest"] as const)(
     expect(waitingText()).toEqual([]);
   },
 );
+
+it("moves, turns and fires by touch, and shows no controls to a mouse", async () => {
+  const client = await renderSolo();
+  React.act(() => client.onStatus(status));
+  expect(touchButton("fire")).toBeNull();
+
+  const screen = defined(document.querySelector(".game-screen"));
+  vi.spyOn(screen, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 800, 400),
+  );
+  touch(screen, "pointerdown", 100, 200);
+  touch(screen, "pointerup", 100, 200);
+  const fire = defined(touchButton("fire"));
+
+  touch(screen, "pointerdown", 100, 200);
+  touch(screen, "pointermove", 100, 170);
+  expect(keySpy.mock.calls).toEqual([[true, doomKeys.up]]);
+
+  touch(fire, "pointerdown", 700, 300, 2);
+  expect(keySpy).toHaveBeenLastCalledWith(true, doomKeys.fire);
+  touch(fire, "pointermove", 720, 300, 2);
+  expect(turnSpy.mock.lastCall?.[0]).toBeGreaterThan(0);
+  touch(fire, "pointerup", 720, 300, 2);
+  await vi.waitFor(() =>
+    expect(keySpy).toHaveBeenLastCalledWith(false, doomKeys.fire),
+  );
+
+  const canvas = defined(document.querySelector("canvas"));
+  React.act(() => canvas.blur());
+  expect(keySpy).not.toHaveBeenCalledWith(false, doomKeys.up);
+  touch(screen, "pointerup", 100, 170);
+  expect(keySpy).toHaveBeenLastCalledWith(false, doomKeys.up);
+
+  React.act(() => {
+    screen.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }),
+    );
+  });
+  expect(touchButton("fire")).toBeNull();
+});
 
 it("names a guest the host waits on while a level is played", async () => {
   const client = await renderCoop("host");
@@ -419,6 +466,25 @@ async function renderCoop(
     await vi.waitFor(() => expect(options).not.toBeNull());
   });
   return defined(options);
+}
+
+function touch(target: Element, type: string, x: number, y: number, id = 1) {
+  React.act(() => {
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: id,
+        pointerType: "touch",
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  });
+}
+
+function touchButton(action: string) {
+  return document.querySelector(`[data-touch-action=${action}]`);
 }
 
 function report(client: ClientOptions, next: GameStatus, state: NetworkState) {

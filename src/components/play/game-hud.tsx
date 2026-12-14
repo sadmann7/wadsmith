@@ -385,6 +385,7 @@ interface GameHudProps {
   canEdit: boolean;
   cheats: Cheats | null;
   noteOpen: boolean;
+  touch: boolean;
   mouseMode: MouseMode;
   noteSaved: boolean;
   leftNotice?: string | null;
@@ -419,6 +420,7 @@ export function GameHud({
   canEdit,
   cheats,
   noteOpen,
+  touch,
   mouseMode,
   noteSaved,
   leftNotice,
@@ -473,8 +475,9 @@ export function GameHud({
     !automap &&
     (mouseMode !== "released" || coop !== null);
   const tabHelp = coop ? "Tab scores" : "Tab automap";
-  const help =
-    mouseMode === "locked"
+  const help = touch
+    ? "Left side moves · Right side turns"
+    : mouseMode === "locked"
       ? `WASD move · E use · Shift run · ${tabHelp} · Esc release mouse`
       : `${mouseMode === "denied" ? "" : "Click to aim with the mouse · "}WASD move · ←→ turn · F fire · Space use · ${tabHelp} · Shift+Tab buttons`;
   return (
@@ -607,7 +610,8 @@ export function GameHud({
           <div className="grid gap-1">
             <h2 className="m-0 text-xl font-semibold">You died</h2>
             <p role="status" className="m-0 text-foreground">
-              Press E to {coop ? "respawn" : "try again"}.
+              {touch ? "Tap Use" : "Press E"} to{" "}
+              {coop ? "respawn" : "try again"}.
             </p>
           </div>
           <Button variant="primary" onClick={onRespawn}>
@@ -664,7 +668,9 @@ export function GameHud({
             </div>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
+        <div
+          className={`flex shrink-0 flex-col items-end gap-2 ${touch ? "@xl:mr-44" : ""}`}
+        >
           <div className={canEdit && !automap ? "flex gap-2" : "hidden"}>
             <button
               type="button"

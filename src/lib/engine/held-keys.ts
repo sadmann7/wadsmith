@@ -27,10 +27,12 @@ export class HeldKeys {
     return [...new Set(this.sources.values())];
   }
 
-  releaseAll() {
-    const released = new Set(this.sources.values());
-    this.sources.clear();
-    return [...released];
+  // Returns the game keys that have just gone up.
+  releaseAll(isKept: (source: string) => boolean = () => false) {
+    return [...this.sources.keys()]
+      .filter((source) => !isKept(source))
+      .map((source) => this.release(source))
+      .filter((key) => key !== null);
   }
 
   private isDown(key: number) {
