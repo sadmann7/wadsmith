@@ -1337,6 +1337,54 @@ describe("map editor drags from inside a room", () => {
     },
   );
 
+  it("clear the last touch target when a map control is held", () => {
+    const onContextTarget = vi.fn();
+    const instance = mapEditor({ id, map: testMap, onContextTarget });
+    rootSurface(instance);
+    instance.api.pointerdown(pointer(440, 140, { pointerType: "touch" }));
+    expect(onContextTarget).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "room" }),
+    );
+    instance.api.pointerdown(
+      pointer(800, 10, { pointerType: "touch", target: mapControl }),
+    );
+    expect(onContextTarget).toHaveBeenLastCalledWith(null);
+  });
+
+  it("settle a touch pinch around its midpoint", () => {
+    const instance = mapEditor({ id, map: testMap });
+    const { el } = rootSurface(instance);
+    instance.api.pointerdown(pointer(100, 160, { pointerType: "touch" }));
+    instance.api.pointerdown(
+      pointer(200, 160, {
+        pointerType: "touch",
+        pointerId: 2,
+        isPrimary: false,
+      }),
+    );
+    const move = pointer(204, 160, {
+      pointerType: "touch",
+      pointerId: 2,
+      isPrimary: false,
+    });
+    instance.api.pointermove(move);
+    el.dispatchEvent(
+      Object.assign(new Event("pointermove"), {
+        clientX: 204,
+        clientY: 160,
+        pointerId: 2,
+      }),
+    );
+    expect(instance.api.viewport.get().zoom).toBeCloseTo(1.04);
+    for (const pointerId of [1, 2])
+      el.dispatchEvent(Object.assign(new Event("pointerup"), { pointerId }));
+    expect(instance.api.viewport.get().zoom).toBe(1);
+    expect(instance.api.viewport.toCanvas(152, 160)).toEqual({
+      x: 150,
+      y: 160,
+    });
+  });
+
   it("select a thing on tap without placing another one", () => {
     const onMapChange = vi.fn();
     const instance = mapEditor({
