@@ -77,7 +77,9 @@ describe("the wadsmith MCP server", () => {
     expect(JSON.parse(added.text)).toEqual({
       result: "medikit-1",
       fixed: [],
-      todo: ["No way to finish the level. Add a line with an exit action."],
+      todo: [
+        "No way to finish the level. Set a wall or a switch to End the level.",
+      ],
     });
     expect(server.map().things.at(-1)).toMatchObject({ kind: "medikit" });
     const bright = call("updateRoom", { room: "Arena", light: 999 });

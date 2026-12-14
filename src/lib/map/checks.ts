@@ -152,7 +152,7 @@ export function mapWarnings(
       id: "no-exit",
       severity: "warning",
       message: "No way to finish the level",
-      detail: "Add a line with an exit action",
+      detail: "Set a wall or a switch to End the level",
     });
   }
   return warnings;

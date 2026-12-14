@@ -18,7 +18,12 @@ import type {
 } from "./types";
 
 import { decodeSectorSpecial, sectorSpecialOf } from "./boom";
-import { defaultDoorTexture, getIsPlayerStart } from "./catalog";
+import {
+  defaultDoorTexture,
+  exitSwitchTexture,
+  getIsPlayerStart,
+  switchTextures,
+} from "./catalog";
 import {
   clearView,
   containerOf,
@@ -48,6 +53,7 @@ export const doorKeyPrefix = "door:";
 export const wallKeyPrefix = "wall:";
 export const roomKeyPrefix = "room:";
 const switchWidth = 64;
+const exitSwitchWidth = 32;
 
 const skyFlat = "F_SKY1";
 
@@ -827,7 +833,8 @@ export function wallNear(map: GameMap, point: Point, reach: number) {
 }
 
 // Switch art is one tile wide, so a long wall gets a short section cut out of
-// it for the switch instead of repeating the art along its whole length.
+// it for the switch instead of repeating the art along its whole length. On a
+// wall that ends the level, that section is an exit switch.
 export function addSwitch(
   map: GameMap,
   wall: FreeWall,
@@ -844,6 +851,8 @@ export function addSwitch(
   );
   const key = wallKey(wall.from, wall.to);
   const line = map.lines?.[key];
+  const exits = !door && line?.action && endsLevel(line.action.kind);
+  const width = exits ? exitSwitchWidth : switchWidth;
   const cut = (corner: string) => {
     for (const other of map.switches) {
       if (other.from === corner) return other.split?.from;
@@ -856,31 +865,28 @@ export function addSwitch(
     sector: wall.sector,
     from: wall.from,
     to: wall.to,
-    texture: "SW1STRTN",
+    texture: exits ? exitSwitchTexture : switchTextures[0],
     split: {
       from: cut(wall.from),
       to: cut(wall.to),
       action: line?.action,
     },
   };
-  if (length < switchWidth + gridSize) {
+  if (length < width + gridSize) {
     return { id, map: { ...map, switches: [...map.switches, item] } };
   }
 
   const unit = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
   const rawAlong = (point.x - a.x) * unit.x + (point.y - a.y) * unit.y;
-  const along = Math.max(
-    switchWidth / 2,
-    Math.min(length - switchWidth / 2, rawAlong),
-  );
-  let startDist = along - switchWidth / 2;
-  let endDist = along + switchWidth / 2;
+  const along = Math.max(width / 2, Math.min(length - width / 2, rawAlong));
+  let startDist = along - width / 2;
+  let endDist = along + width / 2;
   if (startDist < gridSize) {
     startDist = 0;
-    endDist = switchWidth;
+    endDist = width;
   } else if (length - endDist < gridSize) {
     endDist = length;
-    startDist = length - switchWidth;
+    startDist = length - width;
   }
   const step = Math.min(grid, gridSize);
   const snapOnWall = (distance: number) => {
@@ -995,6 +1001,35 @@ export function addSwitch(
           },
         },
       ],
+    },
+  };
+}
+
+// Puts a switch on a plain wall just set to end the level, so the player can
+// see where the exit is. Removing the switch takes the exit with it.
+export function addExitSwitch(
+  map: GameMap,
+  wall: string,
+  point?: Point | null,
+  grid?: number,
+) {
+  const action = map.lines?.[wall]?.action;
+  if (action?.kind !== "exit" || action.trigger !== "switch") return null;
+  const free = freeWallAt(map, wall);
+  if (!free) return null;
+  const a = map.vertices[free.from];
+  const b = map.vertices[free.to];
+  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const added = addSwitch(map, free, point ?? middle, null, grid);
+  return {
+    id: added.id,
+    map: {
+      ...added.map,
+      switches: added.map.switches.map((item) =>
+        item.id === added.id
+          ? { ...item, split: { ...item.split, action: undefined } }
+          : item,
+      ),
     },
   };
 }

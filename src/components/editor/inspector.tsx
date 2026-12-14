@@ -101,6 +101,7 @@ import { containerOf } from "@/lib/map/geometry";
 import {
   actionForSpecial,
   describeLine,
+  endsLevel,
   fitLineAction,
   getIsLineActionKind,
   keyColors,
@@ -873,7 +874,10 @@ export function LineInspector({
                 }
               }}
             />
-            {onAddSwitch && !action && !settings.scrolls && !generalized ? (
+            {onAddSwitch &&
+            (!action || endsLevel(action.kind)) &&
+            !settings.scrolls &&
+            !generalized ? (
               <Button className="self-start" onClick={onAddSwitch}>
                 Add a switch
               </Button>

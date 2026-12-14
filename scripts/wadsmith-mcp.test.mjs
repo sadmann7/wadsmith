@@ -40,7 +40,7 @@ describe("the wadsmith MCP server over standard input and output", () => {
     });
     expect(start.todo).toEqual([
       "Place a player start.",
-      "No way to finish the level. Add a line with an exit action.",
+      "No way to finish the level. Set a wall or a switch to End the level.",
     ]);
     await call("addThing", { kind: "player", x: 64, y: 128 });
     const door = await call("addConnectedRoom", {

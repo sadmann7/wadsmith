@@ -56,7 +56,10 @@ export const switchTextures = [
   "SW1METAL",
   "SW1STON1",
   "SW1COMP",
+  "SW1EXIT",
 ] as const;
+
+export const exitSwitchTexture = "SW1EXIT";
 
 export const doorTrackTexture = "DOORTRAK";
 

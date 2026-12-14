@@ -19,6 +19,7 @@ import { mapBalance } from "@/lib/map/balance";
 import { sectorSpecialPatch } from "@/lib/map/boom";
 import {
   doorTextures,
+  exitSwitchTexture,
   getIsPlayerStart,
   keyDoorTextures,
   sectorEffects,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/map/checks";
 import {
   addDetail,
+  addExitSwitch,
   addNote,
   addRoomOnSide,
   addSwitch,
@@ -1061,7 +1063,7 @@ export const agentActions: AgentAction[] = [
   {
     name: "setLineAction",
     description:
-      "Gives a wall an action, like a lift, a remote door, a teleporter or the level's exit. Actions that move a room need the room as their target. To lock a whole door, give makeDoor a key instead. To lock one side, give the wall in front of the door the kind door-raise with the trigger door and a key.",
+      "Gives a wall an action, like a lift, a remote door, a teleporter or the level's exit. The kind exit puts an exit switch on a solid wall, which splits the wall, so it answers with the switch's id and the wall it now has. Actions that move a room need the room as their target. To lock a whole door, give makeDoor a key instead. To lock one side, give the wall in front of the door the kind door-raise with the trigger door and a key.",
     params: [
       wall,
       {
@@ -1093,7 +1095,7 @@ export const agentActions: AgentAction[] = [
         description: "Whether it works more than once.",
       }),
     ],
-    run: (map, args) => {
+    run: (map, args, context) => {
       const key = findWall(map, args.wall);
       const kind = choice(args, "kind", lineActionKinds);
       const line = describeLine(map, key, "");
@@ -1128,7 +1130,19 @@ export const agentActions: AgentAction[] = [
               : `${label} takes no target room.`,
           );
         }
-        return { map: acted };
+        const exit = addExitSwitch(acted, key);
+        if (!exit) return { map: acted };
+        const hasTexture = inGame(switchTextures, context).includes(
+          exitSwitchTexture,
+        );
+        return {
+          map: hasTexture
+            ? exit.map
+            : updateSwitch(exit.map, exit.id, {
+                texture: switchTexture({}, context),
+              }),
+          result: placedSwitch(exit.map, exit.id),
+        };
       }
       if (args.room === undefined) {
         throw new Error(

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { GameMap, LineActionKind } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
+import { runAgentAction } from "@/lib/editor/agent-actions";
 import { thingCatalog } from "@/lib/map/catalog";
 import { addSwitchInRoom, updateSwitch } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
@@ -135,6 +136,12 @@ describe.skipIf(!ready)("switch exits in the engine", () => {
     },
     30_000,
   );
+
+  it("ends the level from the switch an exit puts on a wall", async () => {
+    const { map } = runAgentAction(testMap, "setLineAction", ["v1|v6", "exit"]);
+    expect(map.switches.at(-1)?.texture).toBe("SW1EXIT");
+    expect(await ticsToFinish(map, "exit switch")).toBeGreaterThan(0);
+  }, 30_000);
 });
 
 async function ticsToFinish(map: GameMap, label: string) {
