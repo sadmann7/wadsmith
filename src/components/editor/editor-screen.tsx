@@ -188,7 +188,12 @@ import {
   wallKey,
   wallOwners,
 } from "@/lib/map/geometry";
-import { describeLine, getIsTeleport, lineActions } from "@/lib/map/lines";
+import {
+  describeLine,
+  getIsTeleport,
+  lineActions,
+  switchTarget,
+} from "@/lib/map/lines";
 import { lineLinks, type MapLink, sectorLinks } from "@/lib/map/links";
 import { gradient, gradientEnds, type SurfaceLook } from "@/lib/map/look";
 import {
@@ -2482,7 +2487,9 @@ export function EditorScreen({
     else void runAgent("addConnectedRoom", [sector.id, action, 192]);
   };
   const { title: selectionTitle, meta: selectionMeta } = selectionHeading({
-    switchDoor: selectedSwitch ? Boolean(selectedSwitch.door) : undefined,
+    switchTarget: selectedSwitch
+      ? switchTarget(map, selectedSwitch)
+      : undefined,
     things: selectedThings.length,
     thing: thing
       ? { name: thingLabel(thing, customThings), meta: thingMeta }

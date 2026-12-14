@@ -8,11 +8,12 @@ import type { GameMap, KeyColor, Thing } from "./types";
 
 import { mapBalance } from "./balance";
 import { deathmatchStarts, thingCatalog } from "./catalog";
-import { removeSwitch, removeThings, updateLine, updateSector } from "./edit";
+import { removeThings, updateLine, updateSector } from "./edit";
 import { sectorAt } from "./geometry";
 import { findTouches, joinTouch } from "./join";
 import { getIsInLineOfFire } from "./line-of-fire";
 import { endsLevel, fitLineAction, triggersFor } from "./lines";
+import { removeSwitch } from "./reshape";
 import { storageProblem } from "./storage";
 import { findStuckThings } from "./stuck";
 import {

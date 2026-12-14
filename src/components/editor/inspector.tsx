@@ -94,6 +94,7 @@ import {
   liftLowestNeighbor,
   type RoomNumber,
   sectorTouchesSecret,
+  type SwitchChange,
   withDoorOpener,
 } from "@/lib/map/edit";
 import { containerOf } from "@/lib/map/geometry";
@@ -112,6 +113,7 @@ import {
   lineSpecial,
   lineUsesTag,
   newLineAction,
+  switchAction,
   switchSpecial,
   triggerLabel,
   triggerOptions,
@@ -1389,7 +1391,7 @@ interface SwitchInspectorProps {
   doors: Sector[];
   assets: SceneAssets;
   light: number;
-  onChange: (patch: Partial<MapSwitch>) => void;
+  onChange: (patch: SwitchChange) => void;
 }
 
 export function SwitchInspector({
@@ -1403,18 +1405,41 @@ export function SwitchInspector({
   const target = item.door
     ? doors.find((door) => door.id === item.door)
     : undefined;
+  const action = switchAction(map, item);
+  const exit =
+    action?.trigger === "switch" &&
+    (action.kind === "exit" || action.kind === "exit-secret")
+      ? action.kind
+      : null;
   const special = target ? switchSpecial(target, item) : null;
   const writtenTag = target ? (compiledSectorTags(map).get(target.id) ?? 0) : 0;
   return (
     <div className="flex flex-col gap-2.5">
       <ChoiceField
         label="Opens"
-        value={item.door ?? "none"}
+        value={
+          item.door
+            ? `room:${item.door}`
+            : (exit ?? (action ? "action" : "none"))
+        }
         items={[
           { value: "none", label: "Nothing" },
-          ...doors.map((door) => ({ value: door.id, label: door.name })),
+          { value: "exit", label: lineActions.exit.label },
+          { value: "exit-secret", label: "Secret exit" },
+          ...(action && !exit
+            ? [{ value: "action", label: lineActions[action.kind].label }]
+            : []),
+          ...doors.map((door) => ({
+            value: `room:${door.id}`,
+            label: door.name,
+          })),
         ]}
-        onChange={(door) => onChange({ door: door === "none" ? null : door })}
+        onChange={(value) => {
+          if (value === "exit" || value === "exit-secret")
+            onChange({ exit: value });
+          else if (value !== "action")
+            onChange({ door: value === "none" ? null : value.slice(5) });
+        }}
       />
       {special !== null ? (
         <>

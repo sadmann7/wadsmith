@@ -34,7 +34,7 @@ export function NewMapPanel({ map, corners, drawing }: NewMapPanelProps) {
     },
     {
       title: "Add an exit",
-      hint: "Optional, a line with an exit action",
+      hint: "Optional, use a switch or a line with an exit action",
       done: getHasExit(map),
       optional: true,
     },

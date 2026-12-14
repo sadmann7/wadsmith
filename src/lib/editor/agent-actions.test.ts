@@ -709,6 +709,7 @@ describe("agent actions", () => {
     const placed = defined(added.map.switches.find((item) => item.id === id));
     expect(wall).toBe(wallKey(placed.from, placed.to));
     expect(wall).not.toBe("v1|v6");
+    expect(added.todo.join(" ")).toContain("setLineAction");
     const raised = runAgentAction(added.map, "setLineAction", [
       wall,
       "floor-raise-next",
@@ -719,6 +720,9 @@ describe("agent actions", () => {
       kind: "floor-raise-next",
       trigger: "switch",
     });
+    const removed = runAgentAction(raised.map, "removeSwitch", [id]);
+    expect(removed.map.lines?.["v1|v6"]?.action).toBeUndefined();
+    expect(removed.map.vertices).toEqual(testMap.vertices);
   });
 
   it("sets flags, a front side and a raw special on a wall", () => {

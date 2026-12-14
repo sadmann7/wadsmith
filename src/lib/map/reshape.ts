@@ -11,8 +11,10 @@ import {
   nextSectorNumber,
   pruneUnused,
   roomDefaults,
+  setLine,
   snapPoint,
   splitWall,
+  updateLine,
 } from "./edit";
 import {
   boxOf,
@@ -28,12 +30,14 @@ import {
   sectorPolygon,
   segmentsIntersect,
   signedArea,
+  switchWall,
   wallKey,
   wallOwners,
   wallRooms,
   wallStart,
 } from "./geometry";
 import { crossing, getIsWithin, joinWalls } from "./join";
+import { lineSpecial } from "./lines";
 
 interface Cycle {
   loop: string[];
@@ -303,11 +307,52 @@ export function joinRooms(
   return { map: pruneUnused(tagged), id };
 }
 
+export function removeSwitch(map: GameMap, id: string): GameMap {
+  const item = map.switches.find((entry) => entry.id === id);
+  if (!item) return map;
+  let next = {
+    ...map,
+    switches: map.switches.filter((entry) => entry !== item),
+  };
+  if (!item.split) return next;
+  const wall = wallKey(item.from, item.to);
+  const original = item.split.action;
+  const action = map.lines?.[wall]?.action;
+  if (
+    action &&
+    (!original ||
+      original.tag !== action.tag ||
+      lineSpecial(original) !== lineSpecial(action))
+  ) {
+    next = updateLine(next, wall, { action: undefined });
+  }
+  if (!switchWall(next, item)) return next;
+  const cuts = [];
+  if (item.split.from !== undefined) cuts.push(item.from);
+  if (item.split.to !== undefined) cuts.push(item.to);
+
+  // Only an inherited action belongs on the full wall. Face settings stay local.
+  const kept = next.lines?.[wall]?.action;
+  let joined: GameMap = setLine(
+    next,
+    wall,
+    kept ? { action: kept } : undefined,
+  );
+  for (const corner of cuts) {
+    joined = removeCorner(joined, corner, "switch") ?? joined;
+  }
+  return cuts.some((corner) => !joined.vertices[corner]) ? joined : next;
+}
+
 // Takes a corner out, joining the two walls that met there into one. Null
 // when more than two walls meet there, a switch hangs on one of them, both
 // carry an action, the joined wall would cross another or cut off another
 // corner, or a room would be left with fewer than three corners.
-export function removeCorner(map: GameMap, id: string): GameMap | null {
+export function removeCorner(
+  map: GameMap,
+  id: string,
+  source: "corner" | "switch" = "corner",
+): GameMap | null {
   if (!map.vertices[id]) return null;
   if (map.switches.some((item) => item.from === id || item.to === id)) {
     return null;
@@ -367,7 +412,14 @@ export function removeCorner(map: GameMap, id: string): GameMap | null {
     if (
       (first?.action ?? first?.raw) &&
       (second?.action ?? second?.raw) &&
-      (tagOnly(first) === null || tagOnly(first) !== tagOnly(second))
+      (tagOnly(first) === null || tagOnly(first) !== tagOnly(second)) &&
+      !(
+        source === "switch" &&
+        first.raw &&
+        second.raw &&
+        first.raw.special === second.raw.special &&
+        first.raw.tag === second.raw.tag
+      )
     ) {
       return null;
     }
@@ -382,6 +434,7 @@ export function removeCorner(map: GameMap, id: string): GameMap | null {
       const own = pair[start]?.sides?.[sectorId];
       const later = pair[1 - start]?.sides?.[sectorId];
       if (own) sides[sectorId] = own;
+      else if (later && source === "switch") sides[sectorId] = later;
       else if (later) {
         sides[sectorId] = {
           ...later,
