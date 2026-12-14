@@ -1,6 +1,12 @@
 import type { DoorSettings, GameMap, Point, Sector } from "./types";
 
-import { nextId, nextSectorNumber, snap, splitWall } from "./edit";
+import {
+  nextId,
+  nextSectorNumber,
+  snap,
+  splitWall,
+  updateSector,
+} from "./edit";
 import {
   loopEdges,
   pointInPolygon,
@@ -11,6 +17,7 @@ import {
   wallOwners,
   wallRooms,
 } from "./geometry";
+import { newProblems } from "./validate";
 
 // A door put in a wall is this wide where the wall has the length, and the
 // wall grows this thick to hold it. A stretch of wall at least `frame` long
@@ -49,8 +56,6 @@ const refusals = {
   },
 } satisfies Record<string, WallDoorRefusal>;
 
-export const noRoomForWallDoor = refusals.crowded;
-
 interface End {
   corner: string;
   neighbor: string;
@@ -79,11 +84,8 @@ export function addWallDoor(
   wall: string,
   door: DoorSettings,
 ): WallDoor {
+  if (!getIsSharedWall(map, wall)) return refusals.alone;
   const rooms = wallRooms(map, wall);
-  const sides = wallOwners(map).get(wall) ?? [];
-  if (rooms.length !== 2 || rooms[0] === rooms[1] || sides.length !== 2) {
-    return refusals.alone;
-  }
   if (rooms.some((room) => room.door)) {
     return refusals.door;
   }
@@ -94,11 +96,26 @@ export function addWallDoor(
   ]
     .filter((plan) => plan !== null)
     .toSorted((a, b) => slidesOf(b) - slidesOf(a) || b.area - a.area || 0);
+  // A key or a switch the door still waits for is the caller's to finish, so
+  // the shape is checked with a door that needs neither.
+  const plain: DoorSettings = {
+    opensBy: "use",
+    closes: true,
+    texture: door.texture,
+  };
   for (const plan of plans) {
-    const built = build(map, wall, plan, door);
-    if (built) return built;
+    const built = build(map, wall, plan, plain);
+    if (!built || newProblems(map, built.map).length > 0) continue;
+    return { id: built.id, map: updateSector(built.map, built.id, { door }) };
   }
   return refused[0] ?? refusals.crowded;
+}
+
+// Whether two rooms each draw this wall as a side of their own.
+export function getIsSharedWall(map: GameMap, wall: string) {
+  const rooms = wallRooms(map, wall);
+  const sides = wallOwners(map).get(wall) ?? [];
+  return rooms.length === 2 && rooms[0] !== rooms[1] && sides.length === 2;
 }
 
 function slidesOf({ from, to }: Plan) {
@@ -151,6 +168,14 @@ function planFor(
     high - low <= wallDoor.width + 2 * wallDoor.frame
       ? [low, high]
       : [centered, centered + wallDoor.width];
+  const reach = (point: Point, corner: Point) =>
+    Math.abs((point.x - corner.x) * along.x + (point.y - corner.y) * along.y);
+  if (
+    (span[0] > 0 && reach(from.point, start) >= span[0]) ||
+    (span[1] < length && reach(to.point, end) >= length - span[1])
+  ) {
+    return null;
+  }
   const strip = [start, end, to.point, from.point];
   if (map.things.some((thing) => getIsWithin(thing, strip))) {
     refused.unshift(refusals.things);

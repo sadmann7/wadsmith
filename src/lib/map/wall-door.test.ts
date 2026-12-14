@@ -180,6 +180,24 @@ describe("a door in the wall two rooms share", () => {
     expect(validateMap(map)).toEqual([]);
   });
 
+  it("uses the other room when a side wall leaves the corner too sharply", () => {
+    const sharp = rooms(
+      [
+        { x: 384, y: 0 },
+        { x: 384, y: 168 },
+        { x: -400, y: 168 },
+        { x: -400, y: 60 },
+        { x: 344, y: 60 },
+      ],
+      box(384, 0, 768, 168),
+    );
+    const { map, id } = made(sharp, wallAt(sharp, [384, 0], [384, 168]));
+    expect(outline(map, id).toSorted()).toEqual(
+      ["384,16", "384,144", "400,16", "400,144"].toSorted(),
+    );
+    expect(validateMap(map)).toEqual([]);
+  });
+
   it("keeps the paint on the wall that moved back, and drops the old wall's settings", () => {
     const painted: GameMap = {
       ...updateLine(sideBySide, shared, { blocksEnemies: true }),
