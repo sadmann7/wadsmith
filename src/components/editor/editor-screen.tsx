@@ -110,6 +110,7 @@ import {
   targetForKeys,
   targetForSurface,
   viewOfTarget,
+  wallMiddle,
 } from "@/lib/editor/map-target";
 import {
   clearPlaytest,
@@ -141,6 +142,7 @@ import {
   storageCheck,
 } from "@/lib/map/checks";
 import {
+  addExitSwitch,
   addNote,
   addPlayerStarts,
   addSwitch,
@@ -1289,6 +1291,7 @@ export function EditorScreen({
     const replaced = replaceFound(map, kind, from, to);
     if (replaced.surfaces === 0 || !commit(replaced.map)) return;
     setFoundSelection(null);
+    selectNewSwitches(replaced.map);
     const labelOf = (value: string) => {
       if (kind === "thing") {
         if (value.startsWith("custom:")) {
@@ -2895,6 +2898,19 @@ export function EditorScreen({
   const wallClickRef = React.useRef<{ wall: string; point: Point } | null>(
     null,
   );
+  const clickedOn = (wall: string) =>
+    wallClickRef.current?.wall === wall ? wallClickRef.current.point : null;
+  const selectSwitches = (ids: string[]) => {
+    wallClickRef.current = null;
+    setSurface(null);
+    setSelection(ids.map((id) => `${switchKeyPrefix}${id}`));
+  };
+  // The walls an edit cut switches into are gone, so the switches take over
+  // the selection.
+  const selectNewSwitches = (next: GameMap) => {
+    const added = next.switches.slice(map.switches.length);
+    if (added.length > 0) selectSwitches(added.map((item) => item.id));
+  };
   React.useLayoutEffect(() => {
     canvasActions.current = {
       onWallSelect: (wallSector, wall, walls, point) => {
@@ -3977,9 +3993,10 @@ export function EditorScreen({
                           }),
                         )
                       }
-                      onAction={(kind) =>
-                        commit(setWallsAction(map, selectedWalls, kind))
-                      }
+                      onAction={(kind) => {
+                        const next = setWallsAction(map, selectedWalls, kind);
+                        if (commit(next)) selectNewSwitches(next);
+                      }}
                       onTag={(tag) =>
                         commit(
                           setWallsTag(map, selectedWalls, tag),
@@ -4003,26 +4020,15 @@ export function EditorScreen({
                       onAddSwitch={
                         freeWall
                           ? () => {
-                              const clicked =
-                                wallClickRef.current?.wall === line.wall
-                                  ? wallClickRef.current.point
-                                  : null;
-                              const a = map.vertices[freeWall.from];
-                              const b = map.vertices[freeWall.to];
                               const added = addSwitch(
                                 map,
                                 freeWall,
-                                clicked ?? {
-                                  x: (a.x + b.x) / 2,
-                                  y: (a.y + b.y) / 2,
-                                },
+                                clickedOn(line.wall) ??
+                                  wallMiddle(map, line.wall),
                                 null,
                                 grid,
                               );
-                              if (!commit(added.map)) return;
-                              wallClickRef.current = null;
-                              setSurface(null);
-                              setSelection([`${switchKeyPrefix}${added.id}`]);
+                              if (commit(added.map)) selectSwitches([added.id]);
                             }
                           : undefined
                       }
@@ -4065,6 +4071,19 @@ export function EditorScreen({
                       }
                       onLineChange={(patch) => {
                         const next = updateLine(map, line.wall, patch);
+                        const exit =
+                          line.settings.action?.kind === "exit"
+                            ? null
+                            : addExitSwitch(
+                                next,
+                                line.wall,
+                                clickedOn(line.wall),
+                                grid,
+                              );
+                        if (exit) {
+                          if (commit(exit.map)) selectSwitches([exit.id]);
+                          return;
+                        }
                         commit(
                           getIsTeleport(line.settings.action?.kind)
                             ? next

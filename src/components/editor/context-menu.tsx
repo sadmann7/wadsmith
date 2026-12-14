@@ -73,6 +73,7 @@ import { thingIcons } from "@/lib/editor/thing-icons";
 import { getIsGeneralized } from "@/lib/map/boom";
 import { swappableKinds, thingCatalog } from "@/lib/map/catalog";
 import {
+  addExitSwitch,
   addRoomOnSide,
   addSwitch,
   addThing,
@@ -1226,6 +1227,14 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
       raw: undefined,
       shut: undefined,
     });
+    const exit = addExitSwitch(acted, wall, target.point, grid);
+    if (exit) {
+      onCommit(exit.map, {
+        keys: [`${switchKeyPrefix}${exit.id}`],
+        sector: null,
+      });
+      return;
+    }
     onCommit(getIsTeleport(action?.kind) ? acted : landTeleport(acted, wall));
   };
 

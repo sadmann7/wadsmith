@@ -185,6 +185,15 @@ describe("aiming several walls", () => {
     expect(describeWalls(exits, padWalls).action).toBe("exit");
     expect(setLinesTarget(exits, padWalls, landing.id)).toBe(exits);
   });
+
+  it("puts an exit switch on each solid wall that ends the level", () => {
+    const exits = setWallsAction(testMap, walls, "exit");
+    const added = exits.switches.slice(testMap.switches.length);
+    expect(added.map((item) => item.texture)).toEqual(["SW1EXIT", "SW1EXIT"]);
+    expect(Object.keys(defined(exits.lines)).toSorted()).toEqual(
+      added.map((item) => wallKey(item.from, item.to)).toSorted(),
+    );
+  });
 });
 
 describe("room numbers and tags", () => {

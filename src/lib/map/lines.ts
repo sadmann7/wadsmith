@@ -42,6 +42,8 @@ type ActionGroup =
 
 interface ActionDefinition {
   label: string;
+  // Another name people look for, shown after the label in lists.
+  alias?: string;
   group: ActionGroup;
   target?: string;
   triggers: Partial<Record<LineTrigger, Specials>>;
@@ -260,6 +262,7 @@ export const lineActions: Record<LineActionKind, ActionDefinition> = {
   },
   exit: {
     label: "End the level",
+    alias: "exit",
     group: "Level",
     triggers: { switch: { once: 11 }, walk: { once: 52 } },
   },
@@ -368,12 +371,14 @@ export function lineActionGroups(kinds: LineActionKind[]) {
     const items = kinds
       .filter((kind) => lineActions[kind].group === group)
       .map((kind) => {
-        const { label } = lineActions[kind];
+        const { label, alias } = lineActions[kind];
         const rest = label.replace(/^[A-Z][a-z]+: /, "");
+        const short =
+          rest === label ? label : rest[0].toUpperCase() + rest.slice(1);
         return {
           value: kind,
           label,
-          short: rest === label ? label : rest[0].toUpperCase() + rest.slice(1),
+          short: alias ? `${short} (${alias})` : short,
         };
       });
     return items.length > 0 ? [{ label: group, items }] : [];

@@ -8,7 +8,7 @@ import type {
   Sector,
 } from "./types";
 
-import { landTeleport } from "./edit";
+import { addExitSwitch, landTeleport } from "./edit";
 import { wallKey, wallOwners, wallPartTexture } from "./geometry";
 import {
   describeLine,
@@ -508,6 +508,12 @@ export function setWallsAction(
   }
   if (!changed) return map;
   const next: GameMap = { ...map, lines: cleanObject(nextLines) };
+  if (kind === "exit") {
+    return walls.reduce(
+      (exits, wall) => addExitSwitch(exits, wall)?.map ?? exits,
+      next,
+    );
+  }
   return newTeleports.reduce(
     (landed, wall) => landTeleport(landed, wall),
     next,

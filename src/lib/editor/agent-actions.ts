@@ -19,6 +19,7 @@ import { mapBalance } from "@/lib/map/balance";
 import { sectorSpecialPatch } from "@/lib/map/boom";
 import {
   doorTextures,
+  exitSwitchTexture,
   getIsPlayerStart,
   keyDoorTextures,
   sectorEffects,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/map/checks";
 import {
   addDetail,
+  addExitSwitch,
   addNote,
   addRoomOnSide,
   addSwitch,
@@ -79,6 +81,7 @@ import {
 } from "@/lib/map/geometry";
 import {
   describeLine,
+  endsLevel,
   fitLineAction,
   keyColors,
   keysFor,
@@ -1061,7 +1064,7 @@ export const agentActions: AgentAction[] = [
   {
     name: "setLineAction",
     description:
-      "Gives a wall an action, like a lift, a remote door, a teleporter or the level's exit. Actions that move a room need the room as their target. To lock a whole door, give makeDoor a key instead. To lock one side, give the wall in front of the door the kind door-raise with the trigger door and a key.",
+      "Gives a wall an action, like a lift, a remote door, a teleporter or the level's exit. The kind exit puts an exit switch on a solid wall, which splits the wall, so it answers with the switch's id and the wall it now has. Actions that move a room need the room as their target. To lock a whole door, give makeDoor a key instead. To lock one side, give the wall in front of the door the kind door-raise with the trigger door and a key.",
     params: [
       wall,
       {
@@ -1093,7 +1096,7 @@ export const agentActions: AgentAction[] = [
         description: "Whether it works more than once.",
       }),
     ],
-    run: (map, args) => {
+    run: (map, args, context) => {
       const key = findWall(map, args.wall);
       const kind = choice(args, "kind", lineActionKinds);
       const line = describeLine(map, key, "");
@@ -1128,7 +1131,16 @@ export const agentActions: AgentAction[] = [
               : `${label} takes no target room.`,
           );
         }
-        return { map: acted };
+        const exit = addExitSwitch(
+          acted,
+          key,
+          null,
+          undefined,
+          exitTexture(context),
+        );
+        return exit
+          ? { map: exit.map, result: placedSwitch(exit.map, exit.id) }
+          : { map: acted };
       }
       if (args.room === undefined) {
         throw new Error(
@@ -1497,9 +1509,16 @@ export const agentActions: AgentAction[] = [
       }),
     ],
     run: (map, args, context) => {
-      const texture = switchTexture(args, context);
       const once = flag(args, "once");
       const key = findWall(map, args.wall);
+      const action = map.lines?.[key]?.action;
+      const texture =
+        args.texture === undefined &&
+        args.door === undefined &&
+        action &&
+        endsLevel(action.kind)
+          ? exitTexture(context)
+          : switchTexture(args, context);
       const free = freeWallAt(map, key);
       if (!free) {
         throw new Error("A switch needs a solid wall with no switch on it.");
@@ -1513,12 +1532,13 @@ export const agentActions: AgentAction[] = [
         free,
         { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
         door?.id ?? null,
+        undefined,
+        texture,
       );
       return {
-        map: updateSwitch(added.map, added.id, {
-          texture,
-          ...(once ? { once: true } : {}),
-        }),
+        map: once
+          ? updateSwitch(added.map, added.id, { once: true })
+          : added.map,
         result: placedSwitch(added.map, added.id),
       };
     },
@@ -2711,6 +2731,11 @@ function switchTexture(args: Args, context: CheckContext) {
   throw new Error(
     `No switch texture "${value}". The closest are ${closestTo(wanted, known).join(", ")}. listCatalog of walls names the switches the game has.`,
   );
+}
+
+function exitTexture(context: CheckContext) {
+  const known = inGame(switchTextures, context);
+  return known.find((name) => name === exitSwitchTexture) ?? known[0];
 }
 
 type RoomTextures = Pick<

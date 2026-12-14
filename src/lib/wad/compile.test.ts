@@ -39,6 +39,7 @@ import {
 import { buildChecks, checkMap, fixIssue, issueText } from "@/lib/map/checks";
 import {
   addDetail,
+  addExitSwitch,
   addPlayerStarts,
   addRoom,
   addRoomOnSide,
@@ -2776,6 +2777,71 @@ describe("line editing", () => {
     },
   );
 
+  const endLevel = (map: GameMap, wall: string) =>
+    updateLine(map, wall, {
+      action: { kind: "exit", trigger: "switch", repeat: false, tag: 0 },
+    });
+
+  it("puts an exit switch on a long wall that ends the level", () => {
+    const wall = wallKey("v10", "v11");
+    const { map, id } = defined(
+      addExitSwitch(endLevel(testMap, wall), wall, { x: 960, y: 160 }),
+    );
+    const item = defined(map.switches.find((entry) => entry.id === id));
+    const key = wallKey(item.from, item.to);
+    const [from, to] = [map.vertices[item.from], map.vertices[item.to]];
+    expect(Math.hypot(to.x - from.x, to.y - from.y)).toBe(32);
+    expect(item.texture).toBe("SW1EXIT");
+    expect(Object.values(defined(map.lines))).toEqual([
+      defined(map.lines)[key],
+    ]);
+    expect(validateMap(map)).toEqual([]);
+    expect(lineOn(map, key).special).toBe(11);
+    expect(removeSwitch(map, id)).toEqual(testMap);
+  });
+
+  it("turns a switch-sized wall into the exit switch whole", () => {
+    const wall = wallKey("v10", "v11");
+    const split = defined(
+      addExitSwitch(endLevel(testMap, wall), wall, { x: 960, y: 160 }),
+    );
+    const item = defined(split.map.switches.at(-1));
+    const key = wallKey(item.from, item.to);
+    const plain = { ...split.map, switches: testMap.switches };
+    const swapped = defined(addExitSwitch(plain, key));
+    expect(swapped.map.vertices).toEqual(plain.vertices);
+    expect(swapped.map.switches.at(-1)).toMatchObject({
+      from: item.from,
+      to: item.to,
+      texture: "SW1EXIT",
+    });
+    expect(removeSwitch(swapped.map, swapped.id).lines?.[key]).toBeUndefined();
+  });
+
+  it("leaves open walls, walk-over exits and placed switches alone", () => {
+    const open = endLevel(testMap, openWall);
+    expect(addExitSwitch(open, openWall)).toBeNull();
+    const wall = wallKey("v10", "v11");
+    const walked = updateLine(testMap, wall, {
+      action: { kind: "exit", trigger: "walk", repeat: false, tag: 0 },
+    });
+    expect(addExitSwitch(walked, wall)).toBeNull();
+    const placed = defined(addExitSwitch(endLevel(testMap, wall), wall));
+    const item = defined(placed.map.switches.at(-1));
+    expect(addExitSwitch(placed.map, wallKey(item.from, item.to))).toBeNull();
+  });
+
+  it("adds an exit switch to a wall that already ended the level", () => {
+    const wall = wallKey("v10", "v11");
+    const map = endLevel(testMap, wall);
+    const added = addSwitch(map, defined(freeWallAt(map, wall)), {
+      x: 960,
+      y: 160,
+    });
+    expect(added.map.switches.at(-1)?.texture).toBe("SW1EXIT");
+    expect(removeSwitch(added.map, added.id)).toEqual(map);
+  });
+
   it("restores a snapped diagonal wall but keeps a corner moved after placement", () => {
     const map = {
       ...testMap,
@@ -3902,6 +3968,10 @@ describe("map check", () => {
       "Lights",
       "Level",
     ]);
+    expect(defined(groups.at(-1)).items[0]).toMatchObject({
+      label: "End the level",
+      short: "End the level (exit)",
+    });
     const floors = defined(groups.find((group) => group.label === "Floors"));
     expect(floors.items[0]).toMatchObject({
       label: "Floor: lower to lowest nearby floor",

@@ -370,7 +370,7 @@ describe("agent actions", () => {
   it("lists a missing exit and player start after every edit", () => {
     const { todos } = firstRooms();
     const noExit =
-      "No way to finish the level. Add a line with an exit action.";
+      "No way to finish the level. Set a wall or a switch to End the level.";
     expect(todos[0]).toEqual(["Place a player start.", noExit]);
     for (const todo of todos.slice(1)) expect(todo).toContain(noExit);
     const done = agentMap();
@@ -445,7 +445,7 @@ describe("agent actions", () => {
       "Arena door",
     ]);
     expect(wired.todo).toEqual([
-      "No way to finish the level. Add a line with an exit action.",
+      "No way to finish the level. Set a wall or a switch to End the level.",
     ]);
     expect(wired.map.switches).toHaveLength(1);
     const placed = wired.map.switches[0];
@@ -791,6 +791,58 @@ describe("agent actions", () => {
     const removed = runAgentAction(raised.map, "removeSwitch", [id]);
     expect(removed.map.lines?.["v1|v6"]?.action).toBeUndefined();
     expect(removed.map.vertices).toEqual(testMap.vertices);
+  });
+
+  it("puts an exit switch on the wall that ends the level", () => {
+    const noExit =
+      "No way to finish the level. Set a wall or a switch to End the level.";
+    const lit = runAgentAction(testMap, "updateRoom", {
+      room: "Corridor",
+      light: 96,
+    });
+    expect(lit.todo).toContain(noExit);
+    const ended = runAgentAction(testMap, "setLineAction", ["v1|v6", "exit"]);
+    expect(ended.todo).not.toContain(noExit);
+    const placed = defined(ended.map.switches.at(-1));
+    const wall = wallKey(placed.from, placed.to);
+    expect(ended.result).toEqual({ switch: placed.id, wall });
+    expect(placed.texture).toBe("SW1EXIT");
+    expect(Object.keys(ended.map.lines ?? {})).toContain(wall);
+    expect(ended.map.lines?.["v1|v6"]).toBeUndefined();
+    const walls = ["SW1GRAY", "STARTAN3"];
+    const names = {
+      walls,
+      textures: walls,
+      flats: ["FLOOR4_8", "CEIL3_5"],
+      middles: [],
+      custom: [],
+    };
+    const bare = { ...testMap, sectors: testMap.sectors, switches: [] };
+    const other = runAgentAction(bare, "setLineAction", ["v1|v6", "exit"], {
+      names,
+    });
+    expect(other.map.switches.at(-1)?.texture).toBe("SW1GRAY");
+    expect(widthOf(other)).toBe(64);
+    const walkOver = runAgentAction(bare, "setLineAction", ["v3|v4", "exit"], {
+      names: { ...names, walls: ["STARTAN3"], textures: ["STARTAN3"] },
+    });
+    expect(walkOver.map.lines?.["v3|v4"]?.action?.kind).toBe("exit");
+  });
+
+  it("cuts a switch on an exit wall to fit its texture", () => {
+    const secret = runAgentAction(testMap, "setLineAction", [
+      "v1|v6",
+      "exit-secret",
+    ]).map;
+    const added = runAgentAction(secret, "addSwitch", ["v1|v6"]);
+    expect(added.map.switches.at(-1)?.texture).toBe("SW1EXIT");
+    expect(widthOf(added)).toBe(32);
+    const chosen = runAgentAction(secret, "addSwitch", {
+      wall: "v1|v6",
+      texture: "SW1COMP",
+    });
+    expect(chosen.map.switches.at(-1)?.texture).toBe("SW1COMP");
+    expect(widthOf(chosen)).toBe(64);
   });
 
   it("sets flags, a front side and a raw special on a wall", () => {
@@ -1321,6 +1373,12 @@ function build(start: GameMap, steps: [string, unknown[] | object][]) {
     todos.push(outcome.todo);
   }
   return { map, results, todos };
+}
+
+function widthOf({ map }: { map: GameMap }) {
+  const { from, to } = defined(map.switches.at(-1));
+  const [a, b] = [map.vertices[from], map.vertices[to]];
+  return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
 // The same rooms finished with an exit switch on the arena's far wall, which
