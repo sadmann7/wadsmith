@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   addRoom,
   addThing,
+  defaultDoor,
   removeThing,
   setRoomDoor,
   setRoomWalls,
@@ -12,6 +13,7 @@ import {
   updateThing,
 } from "@/lib/map/edit";
 import { testMap } from "@/lib/map/test-map";
+import { addWallDoor } from "@/lib/map/wall-door";
 
 import { describeEdit } from "./edit-label";
 
@@ -62,6 +64,8 @@ describe("describeEdit", () => {
         ]).map,
       ),
     ).toBe("draw room");
+    const withDoor = addWallDoor(testMap, "v3|v4", defaultDoor);
+    expect("map" in withDoor && labelOf(withDoor.map)).toBe("add door");
     expect(labelOf(addThing(testMap, "imp", { x: 64, y: 64 }).map)).toBe(
       "place thing",
     );

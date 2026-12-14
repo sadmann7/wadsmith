@@ -95,6 +95,56 @@ it("explains why disabled room actions are unavailable", async () => {
   expect(east?.textContent).toContain("Blocked by another room");
 });
 
+it("makes a door in a wall two rooms share and selects it", async () => {
+  const { onCommit } = await render(testMap, inside, [], {
+    kind: "wall",
+    sector: "sector-1",
+    wall: "v3|v4",
+    point: { x: 384, y: 160 },
+  });
+  click("Make a door");
+  const [next, selection] = onCommit.mock.calls[0] ?? [];
+  const rooms = (next as GameMap).sectors;
+  expect(rooms.map((room) => room.name)).toEqual([
+    "Start room",
+    "Corridor",
+    "Arena",
+    "Arena door",
+    "Door 1",
+  ]);
+  expect(rooms.at(-1)?.door).toBeDefined();
+  expect(rooms.slice(0, 2).every((room) => !room.door)).toBe(true);
+  expect(selection).toEqual({ keys: [], sector: rooms.at(-1)?.id });
+});
+
+it("won't turn a room too deep for a door into one", async () => {
+  await render(testMap, { x: 700, y: 160 }, []);
+  const door = item("Make door");
+  expect(door?.getAttribute("aria-disabled")).toBe("true");
+  expect(door?.textContent).toContain("Too deep for a door");
+});
+
+it("offers no door on a wall with one room, and says why a shared wall can't take one", async () => {
+  await render(testMap, inside, [], {
+    kind: "wall",
+    sector: "sector-1",
+    wall: "v1|v6",
+    point: { x: 0, y: 160 },
+  });
+  expect(item("Make a door")).toBeUndefined();
+  React.act(() => root?.unmount());
+  document.body.replaceChildren();
+  await render(testMap, inside, [], {
+    kind: "wall",
+    sector: "sector-2",
+    wall: "v13|v14",
+    point: { x: 496, y: 160 },
+  });
+  const door = item("Make a door");
+  expect(door?.getAttribute("aria-disabled")).toBe("true");
+  expect(door?.textContent).toContain("Next to a door");
+});
+
 it("explains why a player 2 start cannot change type", async () => {
   const withStart2: GameMap = {
     ...testMap,

@@ -84,7 +84,7 @@ import { usePlusKey } from "@/hooks/use-plus-key";
 import { useThingPanel } from "@/hooks/use-thing-panel";
 import { useVanillaLimits } from "@/hooks/use-vanilla-limits";
 import { actForPerson, agentSession } from "@/lib/editor/agent";
-import { agentStepSummary } from "@/lib/editor/agent-actions";
+import { agentStepSummary, deepDoorNotice } from "@/lib/editor/agent-actions";
 import { getHasAgentCard, idleAgentSession } from "@/lib/editor/agent-session";
 import {
   dropFragment,
@@ -242,6 +242,7 @@ import {
 } from "@/lib/map/texture-tools";
 import { flatUse, wallUse } from "@/lib/map/textures";
 import { newProblems } from "@/lib/map/validate";
+import { addWallDoor, getIsSharedWall } from "@/lib/map/wall-door";
 import {
   curveWalls,
   flipWalls,
@@ -1648,8 +1649,14 @@ export function EditorScreen({
     return true;
   });
 
+  const getIsDeepDoorRefused = (rooms: Sector[]) => {
+    const refusal = deepDoorNotice(map, rooms);
+    if (refusal) setNotice(refusal);
+    return refusal !== null;
+  };
   const toggleDoors = () => {
     const making = selectedRooms.some((room) => !room.door);
+    if (making && getIsDeepDoorRefused(selectedRooms)) return;
     commitTool(
       selectedRooms.reduce(
         (next, room) =>
@@ -1823,6 +1830,11 @@ export function EditorScreen({
       ? describeLine(map, selectedWall.wall, selectedWall.sector)
       : null;
   const freeWall = line ? freeWallAt(map, line.wall) : null;
+  const wallTakesDoor =
+    line !== null &&
+    getIsSharedWall(map, line.wall) &&
+    !line.front.door &&
+    !line.back?.door;
   const alignedMap = line
     ? alignWalls(
         map,
@@ -4014,6 +4026,28 @@ export function EditorScreen({
                             }
                           : undefined
                       }
+                      onMakeDoor={
+                        wallTakesDoor
+                          ? () => {
+                              const added = addWallDoor(
+                                map,
+                                line.wall,
+                                defaultDoor,
+                              );
+                              if ("reason" in added) {
+                                setNotice(added.reason);
+                                return;
+                              }
+                              if (!commit(added.map)) return;
+                              setNotice("");
+                              applyMenuSelection({
+                                keys: [],
+                                sector: added.id,
+                              });
+                              returnFocus();
+                            }
+                          : undefined
+                      }
                       onSelectSide={(side) =>
                         selectSurface(
                           surfaceKey({ ...selectedWall, sector: side }),
@@ -4099,6 +4133,9 @@ export function EditorScreen({
                         )
                       }
                       onDoor={(change) =>
+                        !(
+                          change === true && getIsDeepDoorRefused(selectedRooms)
+                        ) &&
                         commit(
                           selectedRooms.reduce((next, room) => {
                             if (change === true) {
@@ -4154,6 +4191,11 @@ export function EditorScreen({
                       sector={sector}
                       assets={assets}
                       onChange={(patch) =>
+                        !(
+                          "door" in patch &&
+                          patch.door &&
+                          getIsDeepDoorRefused([sector])
+                        ) &&
                         commit(
                           "door" in patch
                             ? patch.door &&
@@ -4410,7 +4452,9 @@ export function EditorScreen({
           if (open && target) selectTarget(target);
         }}
         onCommit={(next, selected) => {
-          if (commit(next) && selected) applyMenuSelection(selected);
+          if (!commit(next)) return;
+          setNotice("");
+          if (selected) applyMenuSelection(selected);
         }}
         onSelect={applyMenuSelection}
         onMoveCamera={(point) => camera.moveTo(map, point)}

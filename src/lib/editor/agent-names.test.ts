@@ -91,6 +91,7 @@ const uses: Record<Kind, Use[]> = {
       }),
     ],
     ["makeDoor", (name) => ({ room: "Arena door", texture: name })],
+    ["addDoor", (name) => ({ wall: "v3|v4", texture: name })],
     [
       "replaceTexture",
       (name, own) => ({ from: own.wallTexture, to: name, kind: "wall" }),
