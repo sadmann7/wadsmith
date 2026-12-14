@@ -926,7 +926,7 @@ function validateDoors(
       if (!map.lines?.[wallKey(item.from, item.to)]?.action) {
         add(
           "switch-unwired",
-          "connect it to a door, lift, or give it an action.",
+          "under Opens, choose End the level, a door, or a lift.",
         );
       }
     } else {

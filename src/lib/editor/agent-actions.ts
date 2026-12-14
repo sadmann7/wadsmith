@@ -52,7 +52,6 @@ import {
   removeHole,
   removeNote,
   removeSector,
-  removeSwitch,
   removeThing,
   roomCenter,
   type RoomSide,
@@ -96,6 +95,7 @@ import {
   drawRoom,
   joinRooms,
   removeCorner,
+  removeSwitch,
 } from "@/lib/map/reshape";
 import { storageProblem, unsavedEdit, wordLimit } from "@/lib/map/storage";
 import { describeSurface, paintSurface } from "@/lib/map/surfaces";
@@ -2211,9 +2211,12 @@ function misplaced(map: GameMap): MapIssue[] {
 function problems(issues: MapIssue[]) {
   return [
     ...new Set(
-      issues.map(({ message, detail }) =>
-        detail ? `${message} ${detail}` : message,
-      ),
+      issues.map(({ id, message, detail, target }) => {
+        if (id.startsWith("switch-unwired:")) {
+          return `Switch ${target}: use connectSwitch or setLineAction on its wall.`;
+        }
+        return detail ? `${message} ${detail}` : message;
+      }),
     ),
   ];
 }

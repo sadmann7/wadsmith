@@ -603,6 +603,23 @@ export function liftRoomSpecial(
   );
 }
 
+export function switchAction(map: GameMap, item: MapSwitch) {
+  if (item.door) return;
+  return map.lines?.[wallKey(item.from, item.to)]?.action;
+}
+
+export function switchTarget(map: GameMap, item: MapSwitch) {
+  if (item.door) {
+    const room = map.sectors.find((entry) => entry.id === item.door);
+    return room?.lift ? "Wired to a lift" : "Wired to a door";
+  }
+  const action = switchAction(map, item);
+  if (!action) return "Not connected";
+  return action.kind === "exit-secret"
+    ? "Secret exit"
+    : lineActions[action.kind].label;
+}
+
 export function switchSpecial(target: Sector, item: MapSwitch) {
   if (target.door) return switchDoorSpecial(target.door, !item.once);
   if (!target.lift) return null;

@@ -70,7 +70,6 @@ import {
   freeWallNear,
   gridSize,
   positionsOf,
-  removeSwitch,
   roomCenter,
   roomKeyPrefix,
   shiftRooms,
@@ -101,7 +100,12 @@ import {
   wallKey,
   wallOwners,
 } from "@/lib/map/geometry";
-import { drawLines, drawRoom, removeCorner } from "@/lib/map/reshape";
+import {
+  drawLines,
+  drawRoom,
+  removeCorner,
+  removeSwitch,
+} from "@/lib/map/reshape";
 import { type DrawShape, gridCells, shapeCorners } from "@/lib/map/shapes";
 
 interface ZoomDetails {

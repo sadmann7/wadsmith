@@ -4,10 +4,12 @@ import type { GameMap, LineActionKind } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { thingCatalog } from "@/lib/map/catalog";
+import { addSwitchInRoom, updateSwitch } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
 import { theBasics } from "@/lib/map/featured/the-basics";
 import { pointInPolygon, wallKey, wallOwners } from "@/lib/map/geometry";
 import { starterMap } from "@/lib/map/starter-map";
+import { testMap } from "@/lib/map/test-map";
 import { compileEpisode } from "@/lib/wad/compile";
 
 import { type DoomGame, doomKeys } from "./runtime";
@@ -123,21 +125,16 @@ describe.skipIf(!ready)("floor and ceiling actions in the engine", () => {
   );
 });
 
-describe.skipIf(!ready)("a secret exit in the engine", () => {
-  it("ends the level", async () => {
-    const secret: GameMap = {
-      ...starterMap,
-      lines: Object.fromEntries(
-        Object.entries(starterMap.lines ?? {}).map(([wall, line]) => [
-          wall,
-          line.action?.kind === "exit"
-            ? { ...line, action: { ...line.action, kind: "exit-secret" } }
-            : line,
-        ]),
-      ),
-    };
-    expect(await ticsToFinish(secret, "exit switch")).toBeGreaterThan(0);
-  }, 30_000);
+describe.skipIf(!ready)("switch exits in the engine", () => {
+  it.each(["exit", "exit-secret"] as const)(
+    "ends the level when the player presses a new %s switch",
+    async (exit) => {
+      const added = defined(addSwitchInRoom(testMap, "sector-3", null));
+      const map = updateSwitch(added.map, added.id, { exit });
+      expect(await ticsToFinish(map, "exit switch")).toBeGreaterThan(0);
+    },
+    30_000,
+  );
 });
 
 async function ticsToFinish(map: GameMap, label: string) {

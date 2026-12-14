@@ -479,6 +479,8 @@ function parseSwitch(
   ) {
     fail(`${label} points at something missing.`);
   }
+  const split =
+    item.split === undefined ? undefined : record(item.split, label);
   if (item.once !== undefined && typeof item.once !== "boolean") {
     fail(`${label}'s once setting is not valid.`);
   }
@@ -490,6 +492,21 @@ function parseSwitch(
     door,
     texture: texture(item.texture, null, label),
     ...(item.once ? { once: true } : {}),
+    ...(split
+      ? {
+          split: {
+            ...(split.from === undefined
+              ? {}
+              : { from: integer(split.from, Number.MAX_SAFE_INTEGER, label) }),
+            ...(split.to === undefined
+              ? {}
+              : { to: integer(split.to, Number.MAX_SAFE_INTEGER, label) }),
+            ...(split.action === undefined
+              ? {}
+              : { action: parseLineAction(split.action, label) }),
+          },
+        }
+      : {}),
   };
 }
 

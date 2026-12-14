@@ -304,6 +304,7 @@ export interface MapSwitch {
   texture: string;
   door: string | null;
   once?: boolean;
+  split?: { from?: number; to?: number; action?: LineAction };
 }
 
 // When in a playtest a note was left: the run's id and the level's time in

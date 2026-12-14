@@ -9,7 +9,7 @@
 - **Lines:** choose **Draw line** and click points inside a room, then click the last one again or press Enter. A line has the room on both sides, so it can hold a see-through middle texture or a walk-over action. Right-click it to delete it.
 - **Grid:** the grid menu in the status bar picks a size from 1 to 64 and turns snapping off. Press [ and ] to halve or double it and G to toggle snapping.
 - **Place:** pick a thing and click inside a room.
-- **Switch:** click a solid wall to add a switch, then drag from it to a door.
+- **Switch:** click a solid wall to add a switch. Under **Opens**, choose a door, a lift, **End the level**, or **Secret exit**. You can also drag from the switch to a door or lift.
 - **Doors:** draw a thin room between two rooms and turn on **Door** in the inspector. It can open with the use key or a switch, and close again or stay open. Each line into the door can keep the door shut on its side, open it its own way or wear its own face, and **Use on the whole door** paints every face again.
 - **Edit modes:** press V, L, S or T to work with vertices, lines, sectors or things.
 - **Multi-select:** Shift-click adds a corner, a thing or a whole room to the selection, and Shift-drag selects every corner and thing in a box. In sector mode, drag a selected room to move everything selected with it.
