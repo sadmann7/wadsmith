@@ -322,7 +322,6 @@ it("keeps the 16:9 and 2× visible labels in their accessible names", () => {
         coop={null}
         skill="medium"
         deathmatch={false}
-        episode={false}
         exit={{ to: "editor" }}
         screen={{ widescreen: true, resolution: "high" }}
         cheats={{ god: false, noclip: false }}

@@ -122,7 +122,6 @@ interface GameTopBarProps {
   coop: "host" | "guest" | null;
   skill: Skill;
   deathmatch: boolean;
-  episode: boolean;
   exit: { to: string | null };
   screen: Screen;
   cheats: Cheats | null;
@@ -150,7 +149,6 @@ export function GameTopBar({
   coop,
   skill,
   deathmatch,
-  episode,
   exit,
   screen,
   cheats,
@@ -169,13 +167,7 @@ export function GameTopBar({
   const FullscreenIcon = fullscreen ? Minimize : Maximize;
   const SoundIcon = sound.muted ? VolumeX : Volume2;
   const size = screenSize(screen);
-  const mode = deathmatch
-    ? "Deathmatch"
-    : coop
-      ? "Co-op"
-      : episode
-        ? "Episode"
-        : "Solo";
+  const mode = deathmatch ? "Deathmatch" : coop ? "Co-op" : "Solo";
   return (
     <header className="flex h-[48px] min-w-0 items-center gap-4 border-b border-border bg-card px-3 text-foreground max-[640px]:gap-2">
       <Button
@@ -187,7 +179,7 @@ export function GameTopBar({
         <span>
           Exit
           {exit.to ? (
-            <span className="text-muted-foreground max-[640px]:hidden">
+            <span className="text-muted-foreground max-[900px]:hidden">
               {" "}
               to {exit.to}
             </span>
@@ -205,7 +197,7 @@ export function GameTopBar({
         </span>
         <span className="truncate text-base font-semibold">{title}</span>
         {mapName ? (
-          <span className="truncate text-sm text-muted-foreground max-[640px]:hidden">
+          <span className="truncate text-sm text-muted-foreground max-[900px]:hidden">
             {mapName}
           </span>
         ) : null}
@@ -248,7 +240,7 @@ export function GameTopBar({
         </TopBarButton>
         <Slider
           label="Volume"
-          className="w-24 justify-center max-[640px]:hidden"
+          className="w-24 justify-center max-[800px]:hidden"
           data-game-control=""
           value={sound.volume}
           min={0}
@@ -361,15 +353,15 @@ function SkillPicker({ skill, onChange, onOpenChange }: SkillPickerProps) {
     >
       <SelectTrigger
         aria-label="Difficulty"
-        className="min-h-[30px] shrink-0 px-2 text-sm"
+        className="min-h-[30px] shrink-0 px-2 text-sm max-[640px]:hidden"
       >
         {doomSkillNames[skill]}
       </SelectTrigger>
       <SelectContent>
         {skills.map((value) => (
           <SelectItem key={value} value={value} label={doomSkillNames[value]}>
-            {doomSkillNames[value]}
-            <span className="ms-auto ps-4 text-muted-foreground">
+            <span className="w-36">{doomSkillNames[value]}</span>
+            <span className="flex-1 text-muted-foreground">
               {skillNames[value]}
             </span>
           </SelectItem>

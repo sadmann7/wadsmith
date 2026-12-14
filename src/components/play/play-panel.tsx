@@ -1027,7 +1027,6 @@ function GameSession({
         coop={coop?.role ?? null}
         skill={skill}
         deathmatch={coop?.mode === "deathmatch"}
-        episode={episode !== null}
         exit={gameExit}
         screen={screen}
         cheats={canEdit ? cheats : null}
@@ -1036,7 +1035,12 @@ function GameSession({
         onSkillOpenChange={(open) => {
           setChoosingSkill(open);
           // Left on the picker, the game's keys would type in it instead.
-          if (!open) requestAnimationFrame(focusGame);
+          if (open) return;
+          requestAnimationFrame(() => {
+            if (!document.activeElement?.closest("[role=alertdialog]")) {
+              focusGame();
+            }
+          });
         }}
         onCrosshairChange={onCrosshairChange}
         onSoundChange={onSoundChange}
