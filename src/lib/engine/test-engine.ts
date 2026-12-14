@@ -18,6 +18,7 @@ import {
   type GameFiles,
   keysByCode,
   type Screen,
+  type Skill,
   startDoom,
 } from "./runtime";
 
@@ -34,7 +35,7 @@ export function stopGames() {
 export const engineWarnings: string[] = [];
 
 export async function launch(
-  map: GameMap | Uint8Array | GameFiles,
+  map: GameMap | Uint8Array | (GameFiles & { skill?: Skill }),
   sampleRate: number | null = null,
   events?: GameEvents,
   screen?: Screen,

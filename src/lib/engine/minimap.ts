@@ -1,4 +1,10 @@
-import type { GameMap, KeyColor, Point, Thing } from "@/lib/map/types";
+import type {
+  GameMap,
+  KeyColor,
+  Point,
+  Thing,
+  ThingSkill,
+} from "@/lib/map/types";
 
 import { keyThings } from "@/lib/map/catalog";
 import { isDoorSecret } from "@/lib/map/edit";
@@ -325,8 +331,15 @@ export function showsCrosshair({
 // Doom never spawns a key in deathmatch.
 function spawnsIn(thing: Thing, skill: Skill, mode: GameMode) {
   if (mode === "deathmatch") return false;
-  if (thing.skills && !thing.skills.includes(skill)) return false;
+  if (thing.skills && !thing.skills.includes(thingSkill(skill))) return false;
   return mode === "solo" ? !thing.multiplayer : !thing.notCoop;
+}
+
+// Doom places things for three skills: the easiest shares Easy's and Nightmare
+// shares Hard's.
+function thingSkill(skill: Skill): ThingSkill {
+  if (skill === "baby") return "easy";
+  return skill === "nightmare" ? "hard" : skill;
 }
 
 // Bits as the engine reports them: the three keycards, then the three skull

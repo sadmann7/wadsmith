@@ -51,9 +51,19 @@ export const modeHelp: Record<NetworkMode, string> = {
 };
 
 export const skillNames: Record<Skill, string> = {
+  baby: "Easiest",
   easy: "Easy",
   medium: "Medium",
   hard: "Hard",
+  nightmare: "Hardest",
+};
+
+export const doomSkillNames: Record<Skill, string> = {
+  baby: "I'm too young to die",
+  easy: "Hey, not too rough",
+  medium: "Hurt me plenty",
+  hard: "Ultra-Violence",
+  nightmare: "Nightmare!",
 };
 
 export const linkLabels: Record<LinkState, string> = {

@@ -22,13 +22,19 @@ import { MapPlan } from "@/components/map-plan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { skillNames } from "@/lib/engine/coop";
+import { doomSkillNames, skillNames } from "@/lib/engine/coop";
 import {
   fromEngine,
   type GameMode,
@@ -54,6 +60,7 @@ import {
   type Screen,
   screenSize,
   type Skill,
+  skills,
 } from "@/lib/engine/runtime";
 import { sectorAt } from "@/lib/map/geometry";
 
@@ -106,6 +113,7 @@ export function formatTime(tics: number) {
 
 interface GameTopBarProps {
   title: string;
+  mapName?: string;
   slot: string;
   par: number | null;
   status: GameStatus | null;
@@ -119,6 +127,8 @@ interface GameTopBarProps {
   screen: Screen;
   cheats: Cheats | null;
   crosshair: boolean;
+  onSkillChange?: (skill: Skill) => void;
+  onSkillOpenChange?: (open: boolean) => void;
   onCrosshairChange: (crosshair: boolean) => void;
   onSoundChange: (sound: SoundSettings) => void;
   onScreenChange: (screen: Screen) => void;
@@ -131,6 +141,7 @@ interface GameTopBarProps {
 
 export function GameTopBar({
   title,
+  mapName,
   slot,
   par,
   status,
@@ -144,6 +155,8 @@ export function GameTopBar({
   screen,
   cheats,
   crosshair,
+  onSkillChange,
+  onSkillOpenChange,
   onCrosshairChange,
   onSoundChange,
   onScreenChange,
@@ -191,9 +204,22 @@ export function GameTopBar({
           {slot}
         </span>
         <span className="truncate text-base font-semibold">{title}</span>
-        <span className="shrink-0 rounded-full border border-input px-2 py-0.5 font-mono text-xs tracking-[0.06em] text-foreground uppercase max-[640px]:hidden">
-          {mode} · {skillNames[skill]}
-        </span>
+        {mapName ? (
+          <span className="truncate text-sm text-muted-foreground max-[640px]:hidden">
+            {mapName}
+          </span>
+        ) : null}
+        {onSkillChange ? (
+          <SkillPicker
+            skill={skill}
+            onChange={onSkillChange}
+            onOpenChange={onSkillOpenChange}
+          />
+        ) : (
+          <span className="shrink-0 rounded-full border border-input px-2 py-0.5 font-mono text-xs tracking-[0.06em] text-foreground uppercase max-[640px]:hidden">
+            {mode} · {skillNames[skill]}
+          </span>
+        )}
       </div>
       <span
         aria-label="Time"
@@ -317,6 +343,39 @@ export function GameTopBar({
         </TopBarButton>
       </div>
     </header>
+  );
+}
+
+interface SkillPickerProps {
+  skill: Skill;
+  onChange: (skill: Skill) => void;
+  onOpenChange?: (open: boolean) => void;
+}
+
+function SkillPicker({ skill, onChange, onOpenChange }: SkillPickerProps) {
+  return (
+    <Select
+      value={skill}
+      onValueChange={(next) => next && onChange(next)}
+      onOpenChange={onOpenChange}
+    >
+      <SelectTrigger
+        aria-label="Difficulty"
+        className="min-h-[30px] shrink-0 px-2 text-sm"
+      >
+        {doomSkillNames[skill]}
+      </SelectTrigger>
+      <SelectContent>
+        {skills.map((value) => (
+          <SelectItem key={value} value={value} label={doomSkillNames[value]}>
+            {doomSkillNames[value]}
+            <span className="ms-auto ps-4 text-muted-foreground">
+              {skillNames[value]}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -709,21 +768,21 @@ export function GameHud({
   );
 }
 
-interface ExitConfirmProps {
+interface GameConfirmProps {
   title: string;
   description: string;
   action: string;
   onKeepPlaying: () => void;
-  onExit: () => void;
+  onConfirm: () => void;
 }
 
-export function ExitConfirm({
+export function GameConfirm({
   title,
   description,
   action,
   onKeepPlaying,
-  onExit,
-}: ExitConfirmProps) {
+  onConfirm,
+}: GameConfirmProps) {
   const keepPlaying = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => keepPlaying.current?.focus(), []);
@@ -731,15 +790,15 @@ export function ExitConfirm({
   return (
     <section
       role="alertdialog"
-      aria-labelledby="exit-confirm-title"
-      aria-describedby="exit-confirm-body"
+      aria-labelledby="game-confirm-title"
+      aria-describedby="game-confirm-body"
       className={`${panelClass} absolute top-3 left-3 z-30 grid w-[min(320px,calc(100%-24px))] gap-3.5 border border-input p-4 shadow-lg`}
     >
       <div className="grid gap-1.5">
-        <h2 id="exit-confirm-title" className="m-0 text-base font-semibold">
+        <h2 id="game-confirm-title" className="m-0 text-base font-semibold">
           {title}
         </h2>
-        <p id="exit-confirm-body" className="m-0 text-sm text-foreground">
+        <p id="game-confirm-body" className="m-0 text-sm text-foreground">
           {description}
         </p>
       </div>
@@ -747,7 +806,7 @@ export function ExitConfirm({
         <Button ref={keepPlaying} onClick={onKeepPlaying}>
           Keep playing
         </Button>
-        <Button variant="destructive" onClick={onExit}>
+        <Button variant="destructive" onClick={onConfirm}>
           {action}
         </Button>
       </div>

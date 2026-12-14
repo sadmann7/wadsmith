@@ -46,6 +46,7 @@ let now = 0;
 
 beforeEach(() => {
   window.sessionStorage.clear();
+  window.localStorage.clear();
   setCheatsSpy = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     {} as CanvasRenderingContext2D,
@@ -330,6 +331,106 @@ it("compiles a Doom 1 playtest in the episode slot and warps to it", async () =>
   const lumps = readLumps({ name: "map.wad", data: client.files.wads[0] });
   expect(lumps[0]?.name).toBe("E2M1");
 });
+
+it("starts a published map on the picked difficulty and remembers it", async () => {
+  expect((await renderPublished()).skill).toBe("medium");
+  await pickSkill("Nightmare!");
+  expect(exitConfirm()).toBeNull();
+  expect(options?.skill).toBe("nightmare");
+
+  React.act(() => root?.unmount());
+  expect((await renderPublished()).skill).toBe("nightmare");
+});
+
+it("asks before a new difficulty ends a run", async () => {
+  await renderPublished();
+  React.act(() => {
+    gameCanvas().dispatchEvent(
+      new KeyboardEvent("keydown", { code: "KeyW", bubbles: true }),
+    );
+  });
+  await pickSkill("Ultra-Violence");
+  expect(options?.skill).toBe("medium");
+  expect(exitConfirm()?.textContent).toContain(
+    'The game starts over on "Ultra-Violence"',
+  );
+  pressEscape();
+  expect(exitConfirm()).toBeNull();
+
+  await pickSkill("Ultra-Violence");
+  React.act(() => button("Start over").click());
+  await vi.waitFor(() => expect(options?.skill).toBe("hard"));
+  expect(exitConfirm()).toBeNull();
+});
+
+it("shows the difficulty without a picker in co-op and the editor's playtest", async () => {
+  window.localStorage.setItem("wadsmith:skill", "nightmare");
+  expect((await renderSolo()).skill).toBe("medium");
+  expect(skillPicker()).toBeNull();
+  React.act(() => root?.unmount());
+  options = null;
+  expect((await renderCoop("host")).skill).toBe("medium");
+  expect(skillPicker()).toBeNull();
+});
+
+it("shows the current level's name beside the episode's title", async () => {
+  const client = await renderPublished();
+  const header = () => document.querySelector("header")?.textContent;
+  React.act(() => {
+    client.onStatus(status);
+  });
+  expect(header()).toContain("MAP01Toxic OutpostStarter map");
+  React.act(() => {
+    client.onStatus({ ...status, map: 2 });
+  });
+  expect(header()).not.toContain("Starter map");
+});
+
+function skillPicker() {
+  return document.querySelector<HTMLButtonElement>('[aria-label="Difficulty"]');
+}
+
+async function pickSkill(name: string) {
+  React.act(() => defined(skillPicker()).click());
+  const option = defined(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (element) => element.textContent?.startsWith(name),
+    ),
+  );
+  await React.act(async () => option.click());
+}
+
+const publishedFiles = {
+  wads: [new Uint8Array()],
+  dehacked: [],
+  complevel: "vanilla" as const,
+  warp: 1,
+};
+
+async function renderPublished() {
+  options = null;
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  React.act(() =>
+    root?.render(
+      <GameView
+        map={null}
+        files={publishedFiles}
+        title="Toxic Outpost"
+        slot="MAP01"
+        par={null}
+        mapNames={{ MAP01: "Starter map" }}
+        lastLevel={2}
+        onExit={() => {}}
+      />,
+    ),
+  );
+  await React.act(async () => {
+    await vi.waitFor(() => expect(options).not.toBeNull());
+  });
+  return defined(options);
+}
 
 function gameCanvas() {
   return defined(document.querySelector("canvas"));

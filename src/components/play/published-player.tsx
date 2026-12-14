@@ -103,6 +103,11 @@ export function PublishedPlayer({ id }: PublishedPlayerProps) {
       }
       slot={details.maps[0]?.slot ?? "MAP01"}
       par={null}
+      mapNames={Object.fromEntries(
+        details.maps
+          .filter(({ name }) => name !== details.title)
+          .map(({ slot, name }) => [slot, name]),
+      )}
       lastLevel={last}
       exit="maps"
       onExit={() => location.assign("/maps")}

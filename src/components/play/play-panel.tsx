@@ -6,7 +6,7 @@ import type { PlaytestRun } from "@/lib/map/playtest";
 import type { GameMap, NoteMoment, Point } from "@/lib/map/types";
 
 import { Alert } from "@/components/ui/alert";
-import { disconnectPacket } from "@/lib/engine/coop";
+import { disconnectPacket, doomSkillNames } from "@/lib/engine/coop";
 import {
   defaultGame,
   endsGame,
@@ -48,12 +48,13 @@ import {
   type Screen,
   screenSize,
   type Skill,
+  skills,
 } from "@/lib/engine/runtime";
 import { RunRecorder } from "@/lib/engine/trail";
 import { compileEpisode, type Lump } from "@/lib/wad/compile";
 import { inspectWads } from "@/lib/wad/inspect";
 
-import { ExitConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
+import { GameConfirm, GameHud, GameTopBar, type ScoreRow } from "./game-hud";
 
 interface SoundSettings {
   volume: number;
@@ -64,6 +65,7 @@ const savedSound = createLocalStorage("wadsmith:sound");
 const savedResolution = createLocalStorage("wadsmith:resolution");
 const savedWidescreen = createLocalStorage("wadsmith:widescreen");
 const savedCrosshair = createLocalStorage("wadsmith:crosshair");
+const savedSkill = createLocalStorage("wadsmith:skill");
 const sessionCheatsKey = "wadsmith:cheats";
 
 export type PlayerSpot = Point & { angle: number };
@@ -115,7 +117,10 @@ interface GameViewProps {
   coop?: CoopSession | null;
   episode?: Level[] | null;
   exit?: GameExit;
+  // Starts a loaded WAD on this skill instead of the last one picked.
   skill?: Skill;
+  // Names of the loaded files' levels by slot, to show beside the title.
+  mapNames?: Record<string, string>;
   // With loaded files, the level the game ends after, as the engine numbers
   // it, so it doesn't run on into the game's own levels.
   lastLevel?: number;
@@ -138,7 +143,8 @@ export function GameView({
   coop = null,
   episode = null,
   exit = "editor",
-  skill = "medium",
+  skill: startSkill,
+  mapNames,
   lastLevel,
 }: GameViewProps) {
   const stageRef = React.useRef<HTMLElement>(null);
@@ -150,6 +156,14 @@ export function GameView({
   const [crosshair, setCrosshair] = React.useState(
     () => savedCrosshair.get() !== "off",
   );
+  const [pickedSkill, setPickedSkill] = React.useState(
+    () => startSkill ?? loadSkill(),
+  );
+  const canEdit = !coop && !episode && Boolean(map && onAddNote && onEditSpot);
+  // A room's host sets its skill for everyone, and the editor's Balance card
+  // describes playtests on Medium.
+  const canPickSkill = !coop && !canEdit;
+  const skill = coop?.skill ?? (canPickSkill ? pickedSkill : "medium");
 
   React.useEffect(() => {
     const update = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -172,7 +186,7 @@ export function GameView({
   return (
     <section ref={stageRef} className="game-stage" aria-label="Game">
       <GameSession
-        key={`${run}-${screen.resolution}-${screen.widescreen}`}
+        key={`${run}-${screen.resolution}-${screen.widescreen}-${skill}`}
         map={map}
         lumps={lumps}
         files={files}
@@ -212,7 +226,17 @@ export function GameView({
         onRun={onRun}
         coop={coop}
         exit={exit}
+        canEdit={canEdit}
         skill={skill}
+        onSkillChange={
+          canPickSkill
+            ? (next) => {
+                setPickedSkill(next);
+                savedSkill.set(next);
+              }
+            : undefined
+        }
+        mapNames={mapNames}
         lastLevel={lastLevel}
       />
     </section>
@@ -240,6 +264,11 @@ function loadScreen(): Screen {
     resolution: savedResolution.get() === "classic" ? "classic" : "high",
     widescreen: savedWidescreen.get() !== "off",
   };
+}
+
+function loadSkill(): Skill {
+  const saved = savedSkill.get();
+  return skills.find((skill) => skill === saved) ?? "medium";
 }
 
 function loadSessionCheats(): Cheats {
@@ -326,7 +355,10 @@ type GameSessionProps = Omit<Level, "map"> & {
   onRun?: (run: PlaytestRun) => void;
   coop: CoopSession | null;
   exit: GameExit;
+  canEdit: boolean;
   skill: Skill;
+  onSkillChange?: (skill: Skill) => void;
+  mapNames?: Record<string, string>;
   lastLevel?: number;
 };
 
@@ -358,10 +390,12 @@ function GameSession({
   onRun,
   coop,
   exit,
+  canEdit,
   skill,
+  onSkillChange,
+  mapNames,
   lastLevel,
 }: GameSessionProps) {
-  const canEdit = !coop && !episode && Boolean(map && onAddNote && onEditSpot);
   // Only the editor's own solo playtest takes cheats, never a co-op room or a
   // published map.
   const cheats = canEdit ? chosenCheats : noCheats;
@@ -405,6 +439,8 @@ function GameSession({
   const [coopStarted, setCoopStarted] = React.useState(false);
   const [scoresOpen, setScoresOpen] = React.useState(false);
   const [confirmingExit, setConfirmingExit] = React.useState(false);
+  const [choosingSkill, setChoosingSkill] = React.useState(false);
+  const [nextSkill, setNextSkill] = React.useState<Skill | null>(null);
   const [stall, setStall] = React.useState<{ peers: number[]; since: number }>({
     peers: [],
     since: 0,
@@ -419,7 +455,11 @@ function GameSession({
   const expectingRelease = React.useRef(false);
   const recaptureAfterNote = React.useRef(false);
   const lockTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-  const gameHeld = noteSpot !== null || holdsGame(capture);
+  const gameHeld =
+    noteSpot !== null ||
+    choosingSkill ||
+    nextSkill !== null ||
+    holdsGame(capture);
   const gameHeldRef = React.useRef(gameHeld);
   const { width, height } = screenSize(screen);
 
@@ -545,7 +585,7 @@ function GameSession({
           },
           sound: soundRef.current,
           screen,
-          skill: coop?.skill ?? skill,
+          skill,
           // A host serving guests at the end would otherwise show the map
           // after the one played.
           onFrame: (pixels) => {
@@ -923,11 +963,18 @@ function GameSession({
 
   const keepPlaying = () => {
     setConfirmingExit(false);
+    setNextSkill(null);
     requestAnimationFrame(focusGame);
   };
 
+  const pickSkill = (next: Skill) => {
+    // The help hides at the player's first move, so until then no run is lost.
+    if (showHelp || finished || error) onSkillChange?.(next);
+    else setNextSkill(next);
+  };
+
   const onShortcut = React.useEffectEvent((event: KeyboardEvent) => {
-    if (showExitConfirm) {
+    if (showExitConfirm || nextSkill) {
       if (event.code === "Escape" && !event.repeat) {
         event.preventDefault();
         keepPlaying();
@@ -971,19 +1018,26 @@ function GameSession({
     <>
       <GameTopBar
         title={level.title}
+        mapName={mapNames?.[level.slot]}
         slot={level.slot}
         par={level.par}
         status={status}
         sound={sound}
         fullscreen={fullscreen}
         coop={coop?.role ?? null}
-        skill={coop?.skill ?? skill}
+        skill={skill}
         deathmatch={coop?.mode === "deathmatch"}
         episode={episode !== null}
         exit={gameExit}
         screen={screen}
         cheats={canEdit ? cheats : null}
         crosshair={crosshair}
+        onSkillChange={onSkillChange && pickSkill}
+        onSkillOpenChange={(open) => {
+          setChoosingSkill(open);
+          // Left on the picker, the game's keys would type in it instead.
+          if (!open) requestAnimationFrame(focusGame);
+        }}
         onCrosshairChange={onCrosshairChange}
         onSoundChange={onSoundChange}
         onScreenChange={onScreenChange}
@@ -1035,7 +1089,7 @@ function GameSession({
             fullscreen={fullscreen}
             showHelp={showHelp && !noteSpot && !noteSaved}
             crosshair={crosshair}
-            skill={coop?.skill ?? skill}
+            skill={skill}
             coop={coop?.role ?? null}
             deathmatch={coop?.mode === "deathmatch"}
             scores={
@@ -1086,10 +1140,19 @@ function GameSession({
             onEditSpot={editSpot}
           />
           {confirmingExit && exitConfirm ? (
-            <ExitConfirm
+            <GameConfirm
               {...exitConfirm}
               onKeepPlaying={keepPlaying}
-              onExit={onExit}
+              onConfirm={onExit}
+            />
+          ) : null}
+          {nextSkill ? (
+            <GameConfirm
+              title="Change the difficulty?"
+              description={`The game starts over on "${doomSkillNames[nextSkill]}", and this run is lost.`}
+              action="Start over"
+              onKeepPlaying={keepPlaying}
+              onConfirm={() => onSkillChange?.(nextSkill)}
             />
           ) : null}
           {coop && !error && !finished && !coopStarted ? (

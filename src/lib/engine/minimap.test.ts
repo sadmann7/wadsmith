@@ -316,6 +316,10 @@ describe("keys", () => {
     });
     const hardOnly = keyed({ skills: ["hard"] });
     expect(minimapKeys(hardOnly, 0, solo)).toEqual([]);
+    expect(minimapKeys(hardOnly, 0, { ...solo, skill: "baby" })).toEqual([]);
+    expect(
+      minimapKeys(hardOnly, 0, { ...solo, skill: "nightmare" }),
+    ).toHaveLength(1);
     expect(minimapKeys(hardOnly, 0, { ...solo, skill: "hard" })).toHaveLength(
       1,
     );
