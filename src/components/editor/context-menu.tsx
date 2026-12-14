@@ -463,7 +463,10 @@ function SubMenu({
         {label}
         {disabled && reason ? <DisabledReason reason={reason} /> : null}
       </MenuSubTrigger>
-      <MenuSubContent className="z-30 w-max max-w-96 min-w-44" sideOffset={4}>
+      <MenuSubContent
+        className="z-30 w-max max-w-[min(24rem,var(--available-width))] min-w-[min(11rem,var(--available-width))]"
+        sideOffset={4}
+      >
         {children}
       </MenuSubContent>
     </MenuSub>
