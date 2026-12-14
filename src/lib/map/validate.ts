@@ -957,9 +957,11 @@ function measureDoorDepth(
   }
   const rooms = [...sides.values()];
   let depth = 0;
+  let faced = false;
   for (let first = 0; first < rooms.length; first += 1) {
     for (let second = first + 1; second < rooms.length; second += 1) {
       if (!facesApart(rooms[first], rooms[second])) continue;
+      faced = true;
       const gap = Math.min(
         wallReach(rooms[first], rooms[second]),
         wallReach(rooms[second], rooms[first]),
@@ -967,7 +969,19 @@ function measureDoorDepth(
       depth = Math.max(depth, gap);
     }
   }
-  return depth;
+  if (faced || rooms.length === 0) return depth;
+  // With no room on its far side, a door is as deep as it reaches back from
+  // the walls it shares.
+  const outline = loopEdges(sector.vertices).map(
+    ({ from, to }): [Point, Point] => [map.vertices[from], map.vertices[to]],
+  );
+  return wallReach(outline, rooms.flat());
+}
+
+// How deep a room is when that is too deep for it to work as a door.
+export function tooDeepForDoor(map: GameMap, sector: Sector) {
+  const depth = measureDoorDepth(map, sector, wallOwners(map));
+  return depth > deepDoor ? Math.ceil(depth) : null;
 }
 
 function facesApart(first: [Point, Point][], second: [Point, Point][]) {

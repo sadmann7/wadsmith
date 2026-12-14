@@ -598,6 +598,7 @@ interface LineInspectorProps {
   onSideChange: (patch: LineSide) => void;
   onTargetChange: (sector: string | null) => void;
   onAddSwitch?: () => void;
+  onMakeDoor?: () => void;
   // Unset while the walls beside this one already carry its texture on.
   onAlign?: () => void;
 }
@@ -613,6 +614,7 @@ export function LineInspector({
   onSideChange,
   onTargetChange,
   onAddSwitch,
+  onMakeDoor,
   onAlign,
 }: LineInspectorProps) {
   const line = describeLine(map, wall, sector);
@@ -874,6 +876,11 @@ export function LineInspector({
             {onAddSwitch && !action && !settings.scrolls && !generalized ? (
               <Button className="self-start" onClick={onAddSwitch}>
                 Add a switch
+              </Button>
+            ) : null}
+            {onMakeDoor ? (
+              <Button className="self-start" onClick={onMakeDoor}>
+                Make a door
               </Button>
             ) : null}
             {opensDoor && !action && !generalized ? (

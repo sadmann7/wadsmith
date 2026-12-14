@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { GameMap, LineAction } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
+import { runAgentAction } from "@/lib/editor/agent-actions";
 import { thingCatalog } from "@/lib/map/catalog";
 import {
   addSwitchInRoom,
@@ -54,6 +55,52 @@ describe.skipIf(!ready)("doors and line actions in the engine", () => {
     await play(game, 2000);
     expect(game.sectorCeiling(doorIndex)).toBe(92);
   }, 30_000);
+
+  it("opens a door put in the wall two rooms share, from either room", async () => {
+    const rooms: [string, unknown[] | Record<string, unknown>][] = [
+      [
+        "addRoom",
+        {
+          corners: [
+            { x: 0, y: 0 },
+            { x: 384, y: 0 },
+            { x: 384, y: 384 },
+            { x: 0, y: 384 },
+          ],
+        },
+      ],
+      ["addThing", ["player", 64, 64]],
+      ["addConnectedRoom", ["Room 1", "east", 384]],
+    ];
+    const blank: GameMap = {
+      vertices: {},
+      sectors: [],
+      things: [],
+      switches: [],
+    };
+    const open = rooms.reduce(
+      (map, [action, args]) => runAgentAction(map, action, args).map,
+      blank,
+    );
+    const [, north, south] = open.sectors[0].vertices;
+    const { map, result } = runAgentAction(open, "addDoor", [
+      wallKey(north, south),
+    ]);
+    const door = map.sectors.findIndex((sector) => sector.id === result);
+    expect(inspectMap(map).errors).toEqual([]);
+    for (const [x, angle] of [
+      [336, 0],
+      [432, 180],
+    ]) {
+      const game = await launch(playerAt(map, x, 192, angle));
+      await waitForPlay(game);
+      expect(game.sectorCeiling(door)).toBe(0);
+      await pressUse(game);
+      await play(game, 2000);
+      expect(game.sectorCeiling(door)).toBe(124);
+      game.stop();
+    }
+  }, 60_000);
 
   it("ignores the use key on a switch-only door", async () => {
     const game = await launch(playerAt(testMap, 450, 160, 0));

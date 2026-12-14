@@ -242,6 +242,7 @@ import {
 } from "@/lib/map/texture-tools";
 import { flatUse, wallUse } from "@/lib/map/textures";
 import { newProblems } from "@/lib/map/validate";
+import { addWallDoor, noRoomForWallDoor } from "@/lib/map/wall-door";
 import {
   curveWalls,
   flipWalls,
@@ -4014,6 +4015,32 @@ export function EditorScreen({
                             }
                           : undefined
                       }
+                      onMakeDoor={
+                        line.back &&
+                        line.back !== line.front &&
+                        !line.front.door &&
+                        !line.back.door
+                          ? () => {
+                              const added = addWallDoor(
+                                map,
+                                line.wall,
+                                defaultDoor,
+                              );
+                              if ("reason" in added) {
+                                setNotice(added.reason);
+                                return;
+                              }
+                              if (
+                                commitTool(added.map, noRoomForWallDoor.reason)
+                              ) {
+                                applyMenuSelection({
+                                  keys: [],
+                                  sector: added.id,
+                                });
+                              }
+                            }
+                          : undefined
+                      }
                       onSelectSide={(side) =>
                         selectSurface(
                           surfaceKey({ ...selectedWall, sector: side }),
@@ -4410,7 +4437,9 @@ export function EditorScreen({
           if (open && target) selectTarget(target);
         }}
         onCommit={(next, selected) => {
-          if (commit(next) && selected) applyMenuSelection(selected);
+          if (!commit(next)) return;
+          setNotice("");
+          if (selected) applyMenuSelection(selected);
         }}
         onSelect={applyMenuSelection}
         onMoveCamera={(point) => camera.moveTo(map, point)}

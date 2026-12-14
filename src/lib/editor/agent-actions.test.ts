@@ -11,6 +11,7 @@ import {
 } from "@/lib/engine/test-engine";
 import { arenaMap } from "@/lib/map/arena-map";
 import { checkMap } from "@/lib/map/checks";
+import { defaultDoor, setRoomDoor } from "@/lib/map/edit";
 import { wallKey } from "@/lib/map/geometry";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { testMap } from "@/lib/map/test-map";
@@ -489,6 +490,73 @@ describe("agent actions", () => {
     expect(map.sectors[1].door?.opensBy).toBe("switch");
     expect(map.switches).toHaveLength(1);
     expect(map.switches[0].door).toBe(map.sectors[1].id);
+  });
+
+  it("refuses to turn a room too deep for a door into one, and names the wall action", () => {
+    const { map } = build(blank, [
+      [
+        "addRoom",
+        [
+          [
+            { x: 0, y: 0 },
+            { x: 384, y: 0 },
+            { x: 384, y: 384 },
+            { x: 0, y: 384 },
+          ],
+        ],
+      ],
+      ["addConnectedRoom", ["Room 1", "east", 384]],
+    ]);
+    expect(() => runAgentAction(map, "makeDoor", ["Room 2"])).toThrow(
+      "Room 2 is 384 deep, too deep for a door. A door is a thin room, 16 to 32 deep, between two rooms. To put one between two rooms, make the door in the wall they share: right-click that wall and choose Make a door, or use addDoor.",
+    );
+    const between = build(map, [["addConnectedRoom", ["Room 2", "east", 64]]]);
+    expect(() => runAgentAction(between.map, "makeDoor", ["Room 2"])).toThrow(
+      /Room 2 is 384 deep/,
+    );
+    const deep = setRoomDoor(map, "sector-2", defaultDoor);
+    expect(
+      runAgentAction(deep, "makeDoor", { room: "Room 2", fast: true }).map
+        .sectors[1].door?.fast,
+    ).toBe(true);
+  });
+
+  it("puts a door in the wall two rooms share and leaves both rooms as they were", () => {
+    const { map } = build(blank, [
+      [
+        "addRoom",
+        [
+          [
+            { x: 0, y: 0 },
+            { x: 384, y: 0 },
+            { x: 384, y: 384 },
+            { x: 0, y: 384 },
+          ],
+        ],
+      ],
+      ["addThing", ["player", 64, 64]],
+      ["addConnectedRoom", ["Room 1", "east", 384]],
+    ]);
+    const wall = `${map.sectors[0].vertices[1]}|${map.sectors[0].vertices[2]}`;
+    const added = runAgentAction(map, "addDoor", { wall, key: "red" });
+    expect(added.map.sectors.map((sector) => sector.name)).toEqual([
+      "Room 1",
+      "Room 2",
+      "Door 1",
+    ]);
+    expect(added.result).toBe(added.map.sectors[2].id);
+    expect(added.map.sectors[2].door).toMatchObject({
+      opensBy: "use",
+      key: "red",
+      texture: "DOORRED",
+    });
+    expect(added.todo.join(" ")).toMatch(/place the red key/);
+    expect(added.todo.join(" ")).not.toMatch(/deep/);
+    expect(() =>
+      runAgentAction(map, "addDoor", [
+        `${map.sectors[0].vertices[0]}|${map.sectors[0].vertices[1]}`,
+      ]),
+    ).toThrow("A door goes in a wall that two rooms share.");
   });
 
   it("defaults keyed doors to key textures and accepts the secret flag", () => {

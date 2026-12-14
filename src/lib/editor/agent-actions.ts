@@ -103,11 +103,14 @@ import { countTexture, replaceTexture } from "@/lib/map/texture-tools";
 import { freedoomNames } from "@/lib/map/textures";
 import {
   type CheckContext,
+  doorDepth,
   doorKey,
   inspectMap,
   inspectStanding,
   type MapIssue,
+  tooDeepForDoor,
 } from "@/lib/map/validate";
+import { addWallDoor, wallDoor } from "@/lib/map/wall-door";
 import {
   type CustomThings,
   customThingWarnings,
@@ -295,6 +298,45 @@ const thingKindParam: AgentParam = {
   description:
     "The thing. listCatalog of things names them, and custom takes a type.",
 };
+
+const doorParams: AgentParam[] = [
+  optional({
+    name: "opensBy",
+    type: "string",
+    description: "How it opens. Pressed when left out.",
+    choices: ["use", "switch"],
+  }),
+  optional({
+    name: "closes",
+    type: "boolean",
+    description:
+      "Whether it shuts again. A pressed door does when left out, and a switch door doesn't.",
+  }),
+  optional({
+    name: "fast",
+    type: "boolean",
+    description: "Opens at the fast doors' speed.",
+  }),
+  optional({
+    name: "texture",
+    type: "string",
+    description:
+      "The texture on the door's face, one of the doors listCatalog of walls names, or the wall's own to hide a secret door. The first door when left out.",
+  }),
+  optional({
+    name: "key",
+    type: "string",
+    description:
+      "The key a pressed door needs. Place that key too. None when left out.",
+    choices: keyColors,
+  }),
+  optional({
+    name: "secret",
+    type: "boolean",
+    description:
+      "Whether the door looks solid on the automap. On by default next to a secret room.",
+  }),
+];
 
 const pageLimit = 50;
 
@@ -729,74 +771,31 @@ export const agentActions: AgentAction[] = [
   },
   {
     name: "makeDoor",
-    description:
-      "Turns a thin room between two rooms into a door. It opens when pressed, locked behind a key if given one, or from a switch added with addDoorSwitch.",
+    description: `Turns a thin room between two rooms into a door. A room too deep for a door is refused. For rooms that share a wall with no room between them, use addDoor. It opens when pressed, locked behind a key if given one, or from a switch added with addDoorSwitch.`,
+    params: [room("The room to turn into a door."), ...doorParams],
+    run: (map, args, context) => {
+      const door = doorFrom(args, context);
+      const sector = findRoom(map, args.room);
+      const depth = sector.door ? null : tooDeepForDoor(map, sector);
+      if (depth !== null) throw new Error(deepDoorRefusal(sector, depth));
+      return { map: setRoomDoor(map, sector.id, door) };
+    },
+  },
+  {
+    name: "addDoor",
+    description: `Puts a door in a wall two rooms share. The wall grows ${wallDoor.depth} thick on one room's side, and a door up to ${wallDoor.width} wide fills its middle, or all of a short wall. Both rooms keep their names and looks. Answers with the door's id, which the other door actions take.`,
     params: [
-      room("The room to turn into a door."),
-      optional({
-        name: "opensBy",
-        type: "string",
-        description: "How it opens. Pressed when left out.",
-        choices: ["use", "switch"],
-      }),
-      optional({
-        name: "closes",
-        type: "boolean",
-        description:
-          "Whether it shuts again. A pressed door does when left out, and a switch door doesn't.",
-      }),
-      optional({
-        name: "fast",
-        type: "boolean",
-        description: "Opens at the fast doors' speed.",
-      }),
-      optional({
-        name: "texture",
-        type: "string",
-        description:
-          "The texture on the door's face, one of the doors listCatalog of walls names, or the wall's own to hide a secret door. The first door when left out.",
-      }),
-      optional({
-        name: "key",
-        type: "string",
-        description:
-          "The key a pressed door needs. Place that key too. None when left out.",
-        choices: keyColors,
-      }),
-      optional({
-        name: "secret",
-        type: "boolean",
-        description:
-          "Whether the door looks solid on the automap. On by default next to a secret room.",
-      }),
+      {
+        ...wall,
+        description: `The wall the two rooms share, as its two corner ids joined by "|", like "v1|v2". describeRoom lists a room's walls.`,
+      },
+      ...doorParams,
     ],
     run: (map, args, context) => {
-      const opensBy = choice(args, "opensBy", ["use", "switch"], "use");
-      const key =
-        args.key !== undefined ? choice(args, "key", keyColors) : undefined;
-      const secret = flag(args, "secret");
-      const keyTexture = key ? keyDoorTextures[key] : undefined;
-      const available = context.names ?? freedoomNames;
-      const defaultTexture =
-        keyTexture && available.textures.includes(keyTexture)
-          ? keyTexture
-          : doorTexture(context);
-      const door: DoorSettings = {
-        ...defaultDoor,
-        opensBy,
-        ...(key !== undefined && { key }),
-        closes: flag(args, "closes") ?? opensBy === "use",
-        ...(flag(args, "fast") && { fast: true }),
-        ...(secret !== undefined && { secret }),
-        texture:
-          args.texture === undefined
-            ? defaultTexture
-            : textureName(args, "texture", "wall", context),
-      };
-      if (door.key && door.opensBy === "switch") {
-        throw new Error("A door opened by a switch can't need a key.");
-      }
-      return { map: setRoomDoor(map, findRoom(map, args.room).id, door) };
+      const door = doorFrom(args, context);
+      const added = addWallDoor(map, findWall(map, args.wall), door);
+      if ("reason" in added) throw new Error(added.reason);
+      return { map: added.map, result: added.id };
     },
   },
   {
@@ -2408,6 +2407,40 @@ function findLift(map: GameMap, value: unknown) {
   const sector = findRoom(map, value);
   if (!sector.lift) throw new Error(`${sector.name} is not a lift.`);
   return sector;
+}
+
+function doorFrom(args: Args, context: CheckContext): DoorSettings {
+  const opensBy = choice(args, "opensBy", ["use", "switch"], "use");
+  const key =
+    args.key !== undefined ? choice(args, "key", keyColors) : undefined;
+  const secret = flag(args, "secret");
+  const keyTexture = key ? keyDoorTextures[key] : undefined;
+  const available = context.names ?? freedoomNames;
+  const defaultTexture =
+    keyTexture && available.textures.includes(keyTexture)
+      ? keyTexture
+      : doorTexture(context);
+  const door: DoorSettings = {
+    ...defaultDoor,
+    opensBy,
+    ...(key !== undefined && { key }),
+    closes: flag(args, "closes") ?? opensBy === "use",
+    ...(flag(args, "fast") && { fast: true }),
+    ...(secret !== undefined && { secret }),
+    texture:
+      args.texture === undefined
+        ? defaultTexture
+        : textureName(args, "texture", "wall", context),
+  };
+  if (door.key && door.opensBy === "switch") {
+    throw new Error("A door opened by a switch can't need a key.");
+  }
+  return door;
+}
+
+// What a person or an agent is told when a room is too deep to be a door.
+export function deepDoorRefusal(sector: Sector, depth: number) {
+  return `${sector.name} is ${depth} deep, too deep for a door. A door is a thin room, ${doorDepth.min} to ${doorDepth.max} deep, between two rooms. To put one between two rooms, make the door in the wall they share: right-click that wall and choose Make a door, or use addDoor.`;
 }
 
 function findSwitchTarget(map: GameMap, value: unknown) {

@@ -137,6 +137,7 @@ import {
 } from "@/lib/map/surfaces";
 import { alignWalls } from "@/lib/map/texture-tools";
 import { validateMap } from "@/lib/map/validate";
+import { addWallDoor, noRoomForWallDoor } from "@/lib/map/wall-door";
 import {
   type CustomThings,
   thingLabel as labelOfThing,
@@ -1179,6 +1180,16 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
     grid,
   );
   const middle = splitWall(map, wall, wallMiddle(map, wall), 1);
+  const between =
+    line.back && line.back !== line.front && !detail
+      ? addWallDoor(map, wall, defaultDoor)
+      : null;
+  const door =
+    between && "map" in between && addsNoProblems(map, between.map)
+      ? between
+      : null;
+  const doorRefusal =
+    between && "reason" in between ? between : noRoomForWallDoor;
   // The parts of this side that show a wall texture. The map doesn't say
   // which part of an open wall was pressed, so there it is every part the
   // rooms' heights leave showing.
@@ -1269,6 +1280,18 @@ function WallMenu({ sector, wall, ...props }: WallMenuProps) {
       >
         Split in the middle
       </Item>
+      {between ? (
+        <Item
+          icon={DoorOpen}
+          disabled={!door}
+          reason={doorRefusal.brief}
+          onSelect={() =>
+            door && onCommit(door.map, { keys: [], sector: door.id })
+          }
+        >
+          Make a door
+        </Item>
+      ) : null}
       <Item icon={Shapes} onSelect={() => props.edit.onCurve(wall)}>
         Curve…
       </Item>
