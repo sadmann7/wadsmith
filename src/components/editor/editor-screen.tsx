@@ -2177,13 +2177,14 @@ export function EditorScreen({
         }
         onSelectedChange={selectSurface}
         onDelete={() => {
-          const switches = map.switches.filter((item) =>
-            selection.includes(`${switchKeyPrefix}${item.id}`),
-          );
-          if (switches.length === 0) return false;
-          const next = switches.reduce(
-            (current, item) => removeSwitch(current, item.id),
-            map,
+          if (!selectedSwitch) return false;
+          const next = removeParts(
+            map.switches
+              .filter((item) =>
+                selection.includes(`${switchKeyPrefix}${item.id}`),
+              )
+              .reduce((current, item) => removeSwitch(current, item.id), map),
+            { sectors: [], things: selectedThings.map((item) => item.id) },
           );
           if (!commit(next)) return false;
           setSelection([]);
