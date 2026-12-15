@@ -584,7 +584,7 @@ function shortcutGroups(keymap: Keymap): Group[] {
           does: "Turn the selected thing left or right",
         },
         { keys: [gesture("alt", "arrows")], does: "Nudge the selected thing" },
-        { keys: [backspace], does: "Delete the selected thing" },
+        { keys: [backspace], does: "Delete the selected thing or switch" },
         {
           keys: [key("Enter")],
           does: "Place the chosen thing in front of you",
