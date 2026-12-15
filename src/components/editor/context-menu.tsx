@@ -450,12 +450,24 @@ function SubMenu({
   reason,
   children,
 }: SubMenuProps) {
+  const content = React.useRef<HTMLDivElement>(null);
+  const getHasFocus = () =>
+    !!content.current?.contains(content.current.ownerDocument.activeElement);
   return (
     <MenuSub>
       <MenuSubTrigger
         className={itemClass}
         disabled={disabled}
         title={disabled ? reason : undefined}
+        onClick={(event) => {
+          if (event.detail === 0) return;
+          requestAnimationFrame(() => {
+            if (content.current?.isConnected) content.current.focus();
+          });
+        }}
+        onPointerMove={(event) => {
+          if (getHasFocus()) event.preventDefault();
+        }}
       >
         <MenuItemIcon className={iconClass}>
           <Icon size={14} />
@@ -464,6 +476,7 @@ function SubMenu({
         {disabled && reason ? <DisabledReason reason={reason} /> : null}
       </MenuSubTrigger>
       <MenuSubContent
+        ref={content}
         className="z-30 w-max max-w-[min(24rem,var(--available-width))] min-w-[min(11rem,var(--available-width))]"
         sideOffset={4}
       >
