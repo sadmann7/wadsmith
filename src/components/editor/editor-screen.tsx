@@ -2178,14 +2178,14 @@ export function EditorScreen({
         }
         onSelectedChange={selectSurface}
         onDelete={() => {
-          // The active room here is where the last surface was clicked, not
-          // a room picked to delete.
-          const next = removeSelection(
-            map,
-            selection,
-            null,
-            editMode === "vertices",
+          // The 3D view shows only things and switches as selected, and its
+          // active room is where a surface was last clicked.
+          const isShown = selection.every(
+            (key) =>
+              key.startsWith(switchKeyPrefix) || key.startsWith(thingKeyPrefix),
           );
+          if (!isShown) return false;
+          const next = removeSelection(map, selection, null, false);
           if (next === map || !commit(next)) return false;
           setSelection([]);
           setActiveSector(null);
