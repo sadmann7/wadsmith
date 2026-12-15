@@ -212,6 +212,7 @@ import {
   type SavedPlaytest,
 } from "@/lib/map/playtest";
 import { rebaseEdit } from "@/lib/map/rebase-edit";
+import { removeSelection } from "@/lib/map/remove-selection";
 import { joinRooms } from "@/lib/map/reshape";
 import { type DrawShape, polygonSides } from "@/lib/map/shapes";
 import {
@@ -2176,6 +2177,20 @@ export function EditorScreen({
           commit(next, sceneGroups[details.reason])
         }
         onSelectedChange={selectSurface}
+        onDelete={() => {
+          // The 3D view shows only things and switches as selected, and its
+          // active room is where a surface was last clicked.
+          const isShown = selection.every(
+            (key) =>
+              key.startsWith(switchKeyPrefix) || key.startsWith(thingKeyPrefix),
+          );
+          if (!isShown) return false;
+          const next = removeSelection(map, selection, null, false);
+          if (next === map || !commit(next)) return false;
+          setSelection([]);
+          setActiveSector(null);
+          return true;
+        }}
         view={sceneView}
         onViewChange={setSceneView}
         nudgeTextures={isNudgingTextures}

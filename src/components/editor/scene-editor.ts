@@ -133,6 +133,9 @@ interface SceneOptions {
     selected: string | null,
     details: ChangeDetails<"press" | "key">,
   ) => void;
+  // Removes what the page has selected and the view doesn't, like a switch,
+  // and says whether anything went.
+  onDelete?: () => boolean;
   // How the view moves and draws, kept by the page so it outlasts the view.
   view?: SceneView;
   onViewChange?: (view: SceneView) => void;
@@ -213,6 +216,7 @@ const sceneEditor = definePrimitive({
     grid: "number",
     onMapChange: "callback",
     onSelectedChange: "callback",
+    onDelete: "callback",
     view: "value",
     onViewChange: "callback",
     nudgeTextures: "boolean",
@@ -1418,6 +1422,12 @@ const sceneEditor = definePrimitive({
             event,
           });
           select(null, "key");
+        } else if (
+          !thing &&
+          (event.key === "Delete" || event.key === "Backspace") &&
+          context.options().onDelete?.()
+        ) {
+          event.preventDefault();
         } else if (!command && walkKeys.test(event.code)) {
           event.preventDefault();
           held.add(event.code);

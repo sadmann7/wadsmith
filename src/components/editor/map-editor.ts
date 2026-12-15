@@ -60,7 +60,6 @@ import {
   zoomedView,
   zoomStep,
 } from "@/lib/editor/zoom";
-import { getIsPlayerStart } from "@/lib/map/catalog";
 import { dropRooms, planRoomDrop, type RoomDrop } from "@/lib/map/drop";
 import {
   addSwitch,
@@ -82,12 +81,7 @@ import {
   wallKeyPrefix,
   wallNear,
 } from "@/lib/map/edit";
-import {
-  partKeys,
-  pickedRooms,
-  removeParts,
-  selectedParts,
-} from "@/lib/map/fragment";
+import { partKeys, pickedRooms, selectedParts } from "@/lib/map/fragment";
 import {
   type Box,
   boxOf,
@@ -100,12 +94,8 @@ import {
   wallKey,
   wallOwners,
 } from "@/lib/map/geometry";
-import {
-  drawLines,
-  drawRoom,
-  removeCorner,
-  removeSwitch,
-} from "@/lib/map/reshape";
+import { removeSelection } from "@/lib/map/remove-selection";
+import { drawLines, drawRoom } from "@/lib/map/reshape";
 import { type DrawShape, gridCells, shapeCorners } from "@/lib/map/shapes";
 
 interface ZoomDetails {
@@ -1479,48 +1469,12 @@ export const mapEditor = definePrimitive({
     };
 
     const deleteSelection = () => {
-      const { map, selection } = store.get();
-      const switches = selection
-        .filter((key) => key.startsWith(switchKeyPrefix))
-        .map((key) => key.slice(switchKeyPrefix.length));
-      const parts = pickedParts();
-      // A player start outlives its room, so the checks can ask for a new
-      // place for it.
-      const things = parts.things.filter((id) => {
-        const kind = map.things.find((thing) => thing.id === id)?.kind;
-        return (
-          selection.includes(`${thingKeyPrefix}${id}`) ||
-          (kind !== undefined && !getIsPlayerStart(kind))
-        );
-      });
-      // In corner mode, corners picked on their own, not as part of a whole
-      // room, come out of their walls.
-      const roomCorners = new Set(
-        map.sectors
-          .filter((sector) => parts.sectors.includes(sector.id))
-          .flatMap(sectorVertices),
-      );
-      const corners =
-        store.get().editMode === "vertices"
-          ? selection.filter(
-              (key) => map.vertices[key] && !roomCorners.has(key),
-            )
-          : [];
-      if (
-        things.length === 0 &&
-        switches.length === 0 &&
-        parts.sectors.length === 0 &&
-        corners.length === 0
-      ) {
-        return false;
-      }
-      const removed = removeParts(switches.reduce(removeSwitch, map), {
-        sectors: parts.sectors,
-        things,
-      });
-      const next = corners.reduce(
-        (current, id) => removeCorner(current, id) ?? current,
-        removed,
+      const { map, selection, editMode } = store.get();
+      const next = removeSelection(
+        map,
+        selection,
+        pickedRoom(),
+        editMode === "vertices",
       );
       if (next === map) return false;
       change("map", next, { reason: "delete" });
