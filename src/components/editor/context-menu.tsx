@@ -1090,11 +1090,11 @@ interface ThingItemProps {
 function ThingItem({ entry, onPlace }: ThingItemProps) {
   return (
     <MenuItem
-      className={`${itemClass} [overflow-wrap:anywhere]`}
+      className={`${itemClass} items-start py-1 [overflow-wrap:anywhere]`}
       onSelect={() => onPlace(entry.pick)}
     >
       <MenuItemIcon
-        className="flex w-3.5 shrink-0 justify-center"
+        className="flex h-lh w-3.5 shrink-0 items-center justify-center"
         style={{ color: entry.color }}
       >
         <entry.icon size={14} />
