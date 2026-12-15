@@ -1064,22 +1064,15 @@ function PlaceMenu({
         </>
       ) : null}
       {thingGroups(entries).map((group) => (
-        <MenuSub key={group.value}>
-          <MenuSubTrigger className={itemClass}>
-            <MenuItemIcon className={iconClass}>
-              {React.createElement(groupIcons[group.value], { size: 14 })}
-            </MenuItemIcon>
-            {group.label}
-          </MenuSubTrigger>
-          <MenuSubContent
-            className="z-30 w-max max-w-[min(18rem,var(--available-width))] min-w-[min(11rem,var(--available-width))]"
-            sideOffset={4}
-          >
-            {group.entries.map((entry) => (
-              <ThingItem key={entry.key} entry={entry} onPlace={place} />
-            ))}
-          </MenuSubContent>
-        </MenuSub>
+        <SubMenu
+          key={group.value}
+          icon={groupIcons[group.value]}
+          label={group.label}
+        >
+          {group.entries.map((entry) => (
+            <ThingItem key={entry.key} entry={entry} onPlace={place} />
+          ))}
+        </SubMenu>
       ))}
       <Rule />
       <Item icon={Search} onSelect={things.onBrowse}>
@@ -1103,7 +1096,7 @@ function ThingItem({ entry, onPlace }: ThingItemProps) {
       >
         <entry.icon size={14} />
       </MenuItemIcon>
-      <span className="min-w-0 truncate">{entry.label}</span>
+      {entry.label}
     </MenuItem>
   );
 }
