@@ -212,7 +212,7 @@ import {
   type SavedPlaytest,
 } from "@/lib/map/playtest";
 import { rebaseEdit } from "@/lib/map/rebase-edit";
-import { joinRooms } from "@/lib/map/reshape";
+import { joinRooms, removeSwitch } from "@/lib/map/reshape";
 import { type DrawShape, polygonSides } from "@/lib/map/shapes";
 import {
   type FindKind,
@@ -2176,6 +2176,20 @@ export function EditorScreen({
           commit(next, sceneGroups[details.reason])
         }
         onSelectedChange={selectSurface}
+        onDelete={() => {
+          const switches = map.switches.filter((item) =>
+            selection.includes(`${switchKeyPrefix}${item.id}`),
+          );
+          if (switches.length === 0) return false;
+          const next = switches.reduce(
+            (current, item) => removeSwitch(current, item.id),
+            map,
+          );
+          if (!commit(next)) return false;
+          setSelection([]);
+          setActiveSector(null);
+          return true;
+        }}
         view={sceneView}
         onViewChange={setSceneView}
         nudgeTextures={isNudgingTextures}
