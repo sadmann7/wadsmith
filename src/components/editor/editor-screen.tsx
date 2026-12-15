@@ -212,7 +212,8 @@ import {
   type SavedPlaytest,
 } from "@/lib/map/playtest";
 import { rebaseEdit } from "@/lib/map/rebase-edit";
-import { joinRooms, removeSwitch } from "@/lib/map/reshape";
+import { removeSelection } from "@/lib/map/remove-selection";
+import { joinRooms } from "@/lib/map/reshape";
 import { type DrawShape, polygonSides } from "@/lib/map/shapes";
 import {
   type FindKind,
@@ -2177,16 +2178,15 @@ export function EditorScreen({
         }
         onSelectedChange={selectSurface}
         onDelete={() => {
-          if (!selectedSwitch) return false;
-          const next = removeParts(
-            map.switches
-              .filter((item) =>
-                selection.includes(`${switchKeyPrefix}${item.id}`),
-              )
-              .reduce((current, item) => removeSwitch(current, item.id), map),
-            { sectors: [], things: selectedThings.map((item) => item.id) },
+          // The active room here is where the last surface was clicked, not
+          // a room picked to delete.
+          const next = removeSelection(
+            map,
+            selection,
+            null,
+            editMode === "vertices",
           );
-          if (!commit(next)) return false;
+          if (next === map || !commit(next)) return false;
           setSelection([]);
           setActiveSector(null);
           return true;
