@@ -1089,7 +1089,10 @@ interface ThingItemProps {
 
 function ThingItem({ entry, onPlace }: ThingItemProps) {
   return (
-    <MenuItem className={itemClass} onSelect={() => onPlace(entry.pick)}>
+    <MenuItem
+      className={`${itemClass} [overflow-wrap:anywhere]`}
+      onSelect={() => onPlace(entry.pick)}
+    >
       <MenuItemIcon
         className="flex w-3.5 shrink-0 justify-center"
         style={{ color: entry.color }}
