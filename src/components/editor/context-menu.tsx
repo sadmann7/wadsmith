@@ -461,8 +461,10 @@ function SubMenu({
         title={disabled ? reason : undefined}
         onClick={(event) => {
           if (event.detail === 0) return;
+          const trigger = event.currentTarget;
           requestAnimationFrame(() => {
-            if (content.current?.isConnected) content.current.focus();
+            if (trigger.getAttribute("aria-expanded") !== "true") return;
+            content.current?.focus({ preventScroll: true });
           });
         }}
         onPointerMove={(event) => {
