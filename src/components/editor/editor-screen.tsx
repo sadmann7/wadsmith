@@ -4028,7 +4028,11 @@ export function EditorScreen({
                                 null,
                                 grid,
                               );
-                              if (commit(added.map)) selectSwitches([added.id]);
+                              if (!commit(added.map)) return;
+                              selectSwitches([added.id]);
+                              focusPane(
+                                visibleLayout === "scene" ? "scene" : "map",
+                              );
                             }
                           : undefined
                       }
