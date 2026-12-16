@@ -40,6 +40,24 @@ it("places a thing from a group and makes it the one placed next", async () => {
   expect(selection).toEqual({ keys: [`thing:${added?.id}`], sector: null });
 });
 
+it("opens submenus below their item on phones", async () => {
+  const matchMedia = vi.spyOn(window, "matchMedia");
+  onTestFinished(() => matchMedia.mockRestore());
+  matchMedia.mockImplementation(
+    (query) =>
+      ({
+        matches: query === "(max-width: 639px)",
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList,
+  );
+  await render(testMap, inside, [{ kind: "imp" }]);
+  open("Place thing");
+  await React.act(() => new Promise(requestAnimationFrame));
+  expect(submenuOf("Place thing")?.getAttribute("data-side")).toBe("bottom");
+});
+
 it("lists the last used thing first, then the recent ones", async () => {
   await render(testMap, inside, [
     { kind: "demon" },
@@ -166,24 +184,6 @@ it("lets typing find an item in a submenu opened by a click", async () => {
   expect(submenu?.querySelector("[data-highlighted]")?.textContent).toBe(
     "Enemies",
   );
-});
-
-it("opens submenus below their item on phones", async () => {
-  const matchMedia = vi.spyOn(window, "matchMedia");
-  onTestFinished(() => matchMedia.mockRestore());
-  matchMedia.mockImplementation(
-    (query) =>
-      ({
-        matches: query === "(max-width: 639px)",
-        media: query,
-        addEventListener() {},
-        removeEventListener() {},
-      }) as unknown as MediaQueryList,
-  );
-  await render(testMap, inside, [{ kind: "imp" }]);
-  open("Place thing");
-  await React.act(() => new Promise(requestAnimationFrame));
-  expect(submenuOf("Place thing")?.getAttribute("data-side")).toBe("bottom");
 });
 
 it("explains why a player 2 start cannot change type", async () => {
