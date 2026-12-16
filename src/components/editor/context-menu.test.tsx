@@ -145,6 +145,29 @@ it("offers no door on a wall with one room, and says why a shared wall can't tak
   expect(door?.textContent).toContain("Next to a door");
 });
 
+it("lets typing find an item in a submenu opened by a click", async () => {
+  await render(testMap, inside, [{ kind: "imp" }]);
+  const trigger = item("Place thing");
+  React.act(() => {
+    trigger?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+    );
+  });
+  await React.act(() => new Promise(requestAnimationFrame));
+  const submenu = submenuOf("Place thing");
+  expect(submenu?.contains(document.activeElement)).toBe(true);
+  for (const key of "ene") {
+    React.act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+  }
+  expect(submenu?.querySelector("[data-highlighted]")?.textContent).toBe(
+    "Enemies",
+  );
+});
+
 it("explains why a player 2 start cannot change type", async () => {
   const withStart2: GameMap = {
     ...testMap,
