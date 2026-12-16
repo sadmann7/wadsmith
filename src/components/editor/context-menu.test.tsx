@@ -2,7 +2,7 @@
 import { createMenuController } from "@ui-sdk/react/menu";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 
 import type { GameMap, Point } from "@/lib/map/types";
 
@@ -166,6 +166,24 @@ it("lets typing find an item in a submenu opened by a click", async () => {
   expect(submenu?.querySelector("[data-highlighted]")?.textContent).toBe(
     "Enemies",
   );
+});
+
+it("opens submenus below their item on phones", async () => {
+  const matchMedia = vi.spyOn(window, "matchMedia");
+  onTestFinished(() => matchMedia.mockRestore());
+  matchMedia.mockImplementation(
+    (query) =>
+      ({
+        matches: query === "(max-width: 639px)",
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList,
+  );
+  await render(testMap, inside, [{ kind: "imp" }]);
+  open("Place thing");
+  await React.act(() => new Promise(requestAnimationFrame));
+  expect(submenuOf("Place thing")?.getAttribute("data-side")).toBe("bottom");
 });
 
 it("explains why a player 2 start cannot change type", async () => {

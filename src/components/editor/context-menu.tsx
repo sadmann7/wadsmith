@@ -62,6 +62,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@/components/ui/menu";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   getCanStand,
   type MapTarget,
@@ -443,6 +444,8 @@ interface SubMenuProps {
   children: React.ReactNode;
 }
 
+const phoneQuery = "(max-width: 639px)";
+
 function SubMenu({
   icon: Icon,
   label,
@@ -451,6 +454,7 @@ function SubMenu({
   children,
 }: SubMenuProps) {
   const content = React.useRef<HTMLDivElement>(null);
+  const isPhone = useMediaQuery(phoneQuery);
   const getHasFocus = () =>
     !!content.current?.contains(content.current.ownerDocument.activeElement);
   return (
@@ -480,6 +484,7 @@ function SubMenu({
       <MenuSubContent
         ref={content}
         className="z-30 w-max max-w-[min(24rem,var(--available-width))] min-w-[min(11rem,var(--available-width))]"
+        side={isPhone ? "bottom" : undefined}
         sideOffset={4}
       >
         {children}
