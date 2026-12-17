@@ -445,11 +445,14 @@ export const agentActions: AgentAction[] = [
       const query = args.name === undefined ? "" : text(args, "name");
       // The bridge turns text that is exactly a room's name into its id.
       const named = map.sectors.find((sector) => sector.id === query);
-      const words = (named?.name || query).toLowerCase();
+      const words = [query, named?.name || query].map((item) =>
+        item.toLowerCase(),
+      );
       const rooms = map.sectors
         .filter(
           (sector) =>
-            sector === named || sector.name.toLowerCase().includes(words),
+            sector === named ||
+            words.some((item) => sector.name.toLowerCase().includes(item)),
         )
         .map((sector) => roomSummary(map, sector));
       if (args.x !== undefined && args.y !== undefined) {

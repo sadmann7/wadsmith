@@ -1280,6 +1280,15 @@ describe("agent actions", () => {
     expect(names("door")).toEqual(["Arena door"]);
     expect(names("sector-4")).toEqual(["Arena door"]);
     expect(names("Lobby")).toEqual([]);
+    const renamed = {
+      ...testMap,
+      sectors: testMap.sectors.map((sector) =>
+        sector.id === "sector-1" ? { ...sector, name: "sector-4" } : sector,
+      ),
+    };
+    expect(
+      runAgentAction(renamed, "listRooms", ["sector-4"]).result,
+    ).toMatchObject({ items: [{ name: "sector-4" }, { name: "Arena door" }] });
   });
 
   it("says when a page asked for more than it gives", () => {
