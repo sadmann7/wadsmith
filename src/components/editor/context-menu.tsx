@@ -457,6 +457,7 @@ function SubMenu({
   const content = React.useRef<HTMLDivElement>(null);
   const isPhone = useMediaQuery(phoneQuery);
   const [submenu] = React.useState(() => createMenuController());
+  const pressType = React.useRef<string | null>(null);
   const getHasFocus = () =>
     !!content.current?.contains(content.current.ownerDocument.activeElement);
   return (
@@ -468,7 +469,7 @@ function SubMenu({
         onClick={(event) => {
           if (event.detail === 0) return;
           const trigger = event.currentTarget;
-          if (isPhone && submenu.isOpen()) {
+          if (isPhone && pressType.current === "touch" && submenu.isOpen()) {
             event.preventDefault();
             submenu.close({
               reason: "trigger-press",
@@ -481,6 +482,9 @@ function SubMenu({
             if (trigger.getAttribute("aria-expanded") !== "true") return;
             content.current?.focus({ preventScroll: true });
           });
+        }}
+        onPointerDown={(event) => {
+          pressType.current = event.pointerType;
         }}
         onPointerMove={(event) => {
           if (getHasFocus()) event.preventDefault();

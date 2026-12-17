@@ -52,29 +52,35 @@ it("closes a submenu when its item is tapped again on phones", async () => {
   mockPhone();
   await render(testMap, inside, [{ kind: "imp" }]);
   const trigger = item("Place thing");
-  for (let i = 0; i < 2; i++) {
-    React.act(() => {
-      trigger?.dispatchEvent(
-        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
-      );
-    });
-    await React.act(() => new Promise(requestAnimationFrame));
-  }
+  for (let i = 0; i < 2; i++) await press(trigger, "touch");
   expect(trigger?.getAttribute("aria-expanded")).not.toBe("true");
   expect(document.activeElement).toBe(trigger);
 });
 
-it("keeps a submenu open when its item is clicked again on wide screens", async () => {
+it("keeps a hover-opened submenu open when clicked with a mouse on a narrow window", async () => {
+  mockPhone();
   await render(testMap, inside, [{ kind: "imp" }]);
   const trigger = item("Place thing");
-  for (let i = 0; i < 2; i++) {
-    React.act(() => {
-      trigger?.dispatchEvent(
-        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
-      );
-    });
-    await React.act(() => new Promise(requestAnimationFrame));
-  }
+  React.act(() => {
+    trigger?.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerType: "mouse",
+        clientX: 10,
+        clientY: 10,
+      }),
+    );
+  });
+  await React.act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+  await press(trigger, "mouse");
+  expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+});
+
+it("keeps a submenu open when its item is tapped again on wide screens", async () => {
+  await render(testMap, inside, [{ kind: "imp" }]);
+  const trigger = item("Place thing");
+  for (let i = 0; i < 2; i++) await press(trigger, "touch");
   expect(trigger?.getAttribute("aria-expanded")).toBe("true");
 });
 
@@ -368,4 +374,16 @@ function mockPhone() {
         removeEventListener() {},
       }) as unknown as MediaQueryList,
   );
+}
+
+async function press(target: Element | null | undefined, pointerType: string) {
+  React.act(() => {
+    target?.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, pointerType }),
+    );
+    target?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+    );
+  });
+  await React.act(() => new Promise(requestAnimationFrame));
 }
