@@ -1,4 +1,4 @@
-import type { Complevel, GameMap, LineSettings } from "./types";
+import type { Complevel, GameMap, LineSettings, Thing } from "./types";
 
 export const complevels: Complevel[] = ["vanilla", "boom", "mbf", "mbf21"];
 
@@ -55,4 +55,28 @@ export function thingLevel(type: number): Complevel {
   if (type === mbfHelperDog) return "mbf";
   if (boomThings.has(type)) return "boom";
   return "vanilla";
+}
+
+export function thingFlagsLevel(
+  thing: Pick<Thing, "friendly" | "notCoop" | "notDeathmatch">,
+): Complevel {
+  if (thing.friendly) return "mbf";
+  if (thing.notCoop || thing.notDeathmatch) return "boom";
+  return "vanilla";
+}
+
+const thingNotDeathmatch = 0x0020;
+const thingNotCoop = 0x0040;
+const thingFriendly = 0x0080;
+// Boom and MBF ignore the flags past vanilla's on a thing with this bit set,
+// which old editors left behind with junk in the other bits.
+const thingReserved = 0x0100;
+
+export function thingFlags(flags: number) {
+  const kept = flags & thingReserved ? 0 : flags;
+  return {
+    notDeathmatch: Boolean(kept & thingNotDeathmatch),
+    notCoop: Boolean(kept & thingNotCoop),
+    friendly: Boolean(kept & thingFriendly),
+  };
 }

@@ -1,7 +1,8 @@
 import type { ActionChange } from "@/lib/map/hexen-actions";
-import type { Point } from "@/lib/map/types";
+import type { Complevel, Point } from "@/lib/map/types";
 
 import { getIsMapLump } from "@/lib/engine/game";
+import { complevels } from "@/lib/map/complevel";
 
 import { type GameFile, readLumps, WadFileError } from "./inspect";
 import { readTextmap, type UdmfImport } from "./udmf";
@@ -51,6 +52,8 @@ export interface DoomMap {
   sectors: DoomSector[];
   things: DoomThing[];
   title?: string;
+  // What the WAD's COMPLVL lump asks for.
+  complevel?: Complevel;
   udmf?: UdmfImport;
 }
 
@@ -62,6 +65,7 @@ export function readMaps(files: GameFile[]): DoomMap[] {
   const titles = new Map<string, string>();
   for (const file of files) {
     const lumps = readLumps(file);
+    const complevel = declaredLevel(file.name, lumps);
     for (const [index, lump] of lumps.entries()) {
       if (lump.name === "DEHACKED" || lump.name === "UMAPINFO") {
         for (const [slot, title] of readTitles(lump.name, lump.data)) {
@@ -70,10 +74,8 @@ export function readMaps(files: GameFile[]): DoomMap[] {
       }
       if (!getIsMapLump(lump.name)) continue;
       if (lumps[index + 1]?.name === "TEXTMAP") {
-        maps.set(
-          lump.name,
-          readUdmfMap(lump.name, file.name, lumps[index + 1].data),
-        );
+        const map = readUdmfMap(lump.name, file.name, lumps[index + 1].data);
+        maps.set(lump.name, complevel ? { ...map, complevel } : map);
         continue;
       }
       const parts = new Map<string, Uint8Array>();
@@ -86,7 +88,8 @@ export function readMaps(files: GameFile[]): DoomMap[] {
           `${lump.name} in ${file.name} is a Hexen-format map, which the editor can't open.`,
         );
       }
-      maps.set(lump.name, parseMap(lump.name, parts));
+      const map = parseMap(lump.name, parts);
+      maps.set(lump.name, complevel ? { ...map, complevel } : map);
     }
   }
   if (maps.size === 0) {
@@ -97,6 +100,23 @@ export function readMaps(files: GameFile[]): DoomMap[] {
       titles.has(map.slot) ? { ...map, title: titles.get(map.slot) } : map,
     )
     .toSorted((a, b) => a.slot.localeCompare(b.slot));
+}
+
+function declaredLevel(
+  fileName: string,
+  lumps: { name: string; data: Uint8Array }[],
+) {
+  const lump = lumps.findLast((entry) => entry.name === "COMPLVL");
+  if (!lump) return undefined;
+  const named = text
+    .decode(lump.data)
+    .replaceAll("\0", "")
+    .trim()
+    .toLowerCase();
+  if ((complevels as string[]).includes(named)) return named as Complevel;
+  throw new WadFileError(
+    `${fileName} has a COMPLVL lump that asks for "${named.slice(0, 16)}", which isn't a compatibility level. Change it to vanilla, boom, mbf or mbf21.`,
+  );
 }
 
 const utf8 = new TextDecoder();
