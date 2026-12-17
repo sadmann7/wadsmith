@@ -1,6 +1,7 @@
 import type { Dependency } from "@/lib/episodes/dependencies";
 import type { EpisodeMap } from "@/lib/episodes/episode-data";
-import type { LossRow } from "@/lib/wad/import-losses";
+
+import { importedRows, type LossRow } from "@/lib/wad/import-losses";
 
 interface LossListProps {
   title: string;
@@ -19,9 +20,9 @@ export function LossList({ title, note, rows }: LossListProps) {
         <p className="m-0 text-sm text-muted-foreground">{note}</p>
       ) : null}
       <dl className="m-0 grid gap-2">
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <div
-            key={row.label}
+            key={index}
             className="grid grid-cols-[140px_minmax(0,1fr)] gap-3 text-sm"
           >
             <dt className="text-foreground">{row.label}</dt>
@@ -48,14 +49,18 @@ export function importedNote(file: string) {
   return `Lost when it was imported from ${file}, so the WAD built from it doesn't have them either.`;
 }
 
-export function ImportedLosses({ maps }: { maps: EpisodeMap[] }) {
+interface ImportedLossesProps {
+  maps: EpisodeMap[];
+}
+
+export function ImportedLosses({ maps }: ImportedLossesProps) {
   return maps.map((entry) =>
     entry.imported ? (
       <LossList
         key={entry.id}
         title={`Not in the WAD: ${entry.slot}`}
         note={importedNote(entry.imported.file)}
-        rows={entry.imported.losses}
+        rows={importedRows(entry.imported, entry)}
       />
     ) : null,
   );

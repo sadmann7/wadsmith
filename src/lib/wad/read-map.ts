@@ -128,8 +128,8 @@ function readUdmfMap(slot: string, fileName: string, data: Uint8Array) {
   }
 }
 
-const levelString = /^\s*HUSTR_(\d+)\s*=\s*(.*?)\s*$/gim;
 const levelInfo = /^\s*map\s+(MAP\d\d|E\dM\d)\s*\{([^}]*)\}/gim;
+const levelString = /^\s*HUSTR_(\d+)\s*=\s*(.*?)\s*$/gim;
 const levelName = /^\s*levelname\s*=\s*"([^"]*)"/im;
 
 function readTitles(lumpName: string, data: Uint8Array) {
@@ -153,6 +153,12 @@ function readTitles(lumpName: string, data: Uint8Array) {
   return titles;
 }
 
+// Titles often repeat the slot, as in "MAP01: Entryway".
+function titleOf(slot: string, value: string) {
+  const title = value.replace(/^(MAP\d\d|level \d+)\s*:\s*/i, "").trim();
+  return title && title.toUpperCase() !== slot ? title : null;
+}
+
 const infoKey = /^\s*([A-Za-z_]\w*)\s*=/gm;
 
 function readLevelInfo(data: Uint8Array) {
@@ -173,12 +179,6 @@ function readLevelInfo(data: Uint8Array) {
     levels.push([slot.toUpperCase(), fields]);
   }
   return levels;
-}
-
-// Titles often repeat the slot, as in "MAP01: Entryway".
-function titleOf(slot: string, value: string) {
-  const title = value.replace(/^(MAP\d\d|level \d+)\s*:\s*/i, "").trim();
-  return title && title.toUpperCase() !== slot ? title : null;
 }
 
 const noSide = 0xffff;

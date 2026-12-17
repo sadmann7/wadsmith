@@ -30,7 +30,6 @@ import {
 import * as React from "react";
 
 import type { ProblemScope } from "@/lib/editor/selection-problems";
-import type { ImportedFrom } from "@/lib/episodes/episode-data";
 import type { LivePeer } from "@/lib/episodes/live";
 import type {
   GameMap,
@@ -41,6 +40,7 @@ import type {
   ThingCategory,
   ThingKind,
 } from "@/lib/map/types";
+import type { ImportedFrom } from "@/lib/wad/import-losses";
 
 import { useTouchOnly } from "@/components/device-notice";
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
@@ -4650,6 +4650,7 @@ export function EditorScreen({
           context={context}
           limits={limits}
           imported={imported}
+          level={{ par, music, sky }}
           onBuild={(fileName) => {
             try {
               downloadWad(

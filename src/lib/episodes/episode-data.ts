@@ -1,7 +1,7 @@
 import type { CheckedIssue } from "@/lib/map/checks";
 import type { Complevel, GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
-import type { LossRow } from "@/lib/wad/import-losses";
+import type { ImportedFrom, LossRow } from "@/lib/wad/import-losses";
 
 import { defined } from "@/lib/defined";
 import {
@@ -46,11 +46,6 @@ export interface EpisodeMap {
   // What importing it from a WAD left out or changed, which a build can't
   // bring back.
   imported?: ImportedFrom;
-}
-
-export interface ImportedFrom {
-  file: string;
-  losses: LossRow[];
 }
 
 export type LevelDetails = Partial<
@@ -548,21 +543,6 @@ export function parseEpisodeBackup(text: string) {
   return { episode, maps };
 }
 
-function importedField(value: unknown): ImportedFrom | undefined {
-  const { file, losses } = (value ?? {}) as Partial<ImportedFrom>;
-  if (typeof file !== "string" || !Array.isArray(losses)) return undefined;
-  const rows = losses.filter(
-    (row): row is LossRow =>
-      typeof row?.label === "string" && typeof row?.detail === "string",
-  );
-  return rows.length > 0
-    ? {
-        file: file.slice(0, maxNameLength),
-        losses: rows.map(({ label, detail }) => ({ label, detail })),
-      }
-    : undefined;
-}
-
 export function formatPar(par: number | null) {
   if (par === null) return "";
   return `${Math.floor(par / 60)}:${String(par % 60).padStart(2, "0")}`;
@@ -639,4 +619,36 @@ function lumpField(field: unknown) {
     throw new MapFileError("The episode names a lump that can't exist.");
   }
   return field;
+}
+
+function importedField(value: unknown): ImportedFrom | undefined {
+  const { file, slot, settings, losses } = (value ??
+    {}) as Partial<ImportedFrom>;
+  if (
+    typeof file !== "string" ||
+    typeof slot !== "string" ||
+    !Array.isArray(settings) ||
+    !Array.isArray(losses)
+  ) {
+    return undefined;
+  }
+  const fields = settings.filter(
+    (field): field is [string, string] =>
+      Array.isArray(field) && field.length === 2 && field.every(isText),
+  );
+  const rows = losses.filter(
+    (row): row is LossRow => isText(row?.label) && isText(row?.detail),
+  );
+  return fields.length > 0 || rows.length > 0
+    ? {
+        file: file.slice(0, maxNameLength),
+        slot: slot.slice(0, 8),
+        settings: fields.map(([key, text]) => [key, text]),
+        losses: rows.map(({ label, detail }) => ({ label, detail })),
+      }
+    : undefined;
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string";
 }

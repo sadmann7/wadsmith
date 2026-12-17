@@ -51,7 +51,11 @@ export function BackupDialog({
         <div className="relative grid min-h-0 gap-4 overflow-y-auto p-5">
           <LossList
             title="Left out of the backup"
-            note={`The backup holds the maps and their settings, not files added to this browser. Keep ${dependencies.length === 1 ? "this one" : "these"} with it, and add ${dependencies.length === 1 ? "it" : "them"} again where you restore it, or the maps lose what they take from ${dependencies.length === 1 ? "it" : "them"}.`}
+            note={
+              dependencies.length > 0
+                ? `The backup holds the maps and their settings, not files added to this browser. Keep ${dependencies.length === 1 ? "this one" : "these"} with it, and add ${dependencies.length === 1 ? "it" : "them"} again where you restore it, or the maps lose what they take from ${dependencies.length === 1 ? "it" : "them"}.`
+                : undefined
+            }
             rows={[
               ...dependencyRows(dependencies),
               ...broken.map((entry) => ({

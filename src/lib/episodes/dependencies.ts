@@ -5,7 +5,7 @@ import type { CheckContext } from "@/lib/map/validate";
 import { parseDehacked } from "@/lib/map/dehacked";
 import { customThingWarnings } from "@/lib/wad/custom-things";
 import { readLumps } from "@/lib/wad/inspect";
-import { readWadTextures } from "@/lib/wad/resources";
+import { readTextureCatalog, readWadTextures } from "@/lib/wad/resources";
 
 export interface Level {
   slot: string;
@@ -22,12 +22,23 @@ export interface Dependency {
   slots: string[];
 }
 
-const decoder = new TextDecoder("latin1");
-
+// Only textures and flats that differ from the game's go out with a build,
+// so a resource's copies of the game's own aren't counted.
 export function dependenciesOf(
   levels: Level[],
   resources: readonly Resource[],
+  iwad: Uint8Array | null,
 ): Dependency[] {
+  const catalog = iwad
+    ? readTextureCatalog({
+        iwad,
+        resources: resources.map((resource) => resource.data),
+      })
+    : null;
+  const isCustom = (name: string) =>
+    !catalog ||
+    catalog.customTextures.has(name) ||
+    catalog.customFlats.has(name);
   const owners = new Map<string, Resource>();
   for (const resource of resources) {
     const textures = readTextures(resource);
@@ -35,11 +46,11 @@ export function dependenciesOf(
       ...textures.definitions.keys(),
       ...textures.flats.keys(),
     ]) {
-      owners.set(name, resource);
+      if (isCustom(name)) owners.set(name, resource);
     }
   }
   const found = new Map<string, Dependency>();
-  const use = (
+  const record = (
     resource: Resource,
     kind: Dependency["kind"],
     name: string,
@@ -59,7 +70,7 @@ export function dependenciesOf(
   for (const level of levels) {
     for (const name of texturesOf(level)) {
       const owner = owners.get(name);
-      if (owner) use(owner, "textures", name, level.slot);
+      if (owner) record(owner, "textures", name, level.slot);
     }
     const types = new Set(
       level.map.things.flatMap((thing) =>
@@ -75,9 +86,9 @@ export function dependenciesOf(
         parseDehacked(...patches).map((thing) => thing.type),
       );
       const numbered = [...types].filter((type) => defined.has(type));
-      if (numbered.length === 0) use(resource, "patch", "", level.slot);
+      if (numbered.length === 0) record(resource, "patch", "", level.slot);
       for (const type of numbered) {
-        use(resource, "patch", `thing ${type}`, level.slot);
+        record(resource, "patch", `thing ${type}`, level.slot);
       }
     }
   }
@@ -122,7 +133,7 @@ export function missingDependencies(
 function texturesOf(level: Level) {
   const names = new Set([...wallTexturesOf(level), ...flatsOf(level.map)]);
   // A switch takes its other frame with it.
-  for (const name of [...names]) {
+  for (const name of names) {
     const pressed = /^SW([12])(.*)$/.exec(name);
     if (pressed) names.add(`SW${pressed[1] === "1" ? 2 : 1}${pressed[2]}`);
   }
@@ -162,6 +173,8 @@ function readTextures(resource: Resource) {
     return { definitions: new Map(), flats: new Map() };
   }
 }
+
+const decoder = new TextDecoder("latin1");
 
 function patchesOf(resource: Resource) {
   try {

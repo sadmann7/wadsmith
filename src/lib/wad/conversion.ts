@@ -27,26 +27,45 @@ const classicParts = new Set([
   "BLOCKMAP",
 ]);
 const udmfRebuilt = new Set(["TEXTMAP", "ZNODES", "REJECT", "BLOCKMAP"]);
+const glNodes = /^GL_/;
 const textureLump = /^(PNAMES|TEXTURE[12])$/;
 const marker = /^[PFS]{1,2}\d?_(START|END)$/;
+const spriteMarker = /^S{1,2}_(START|END)$/;
 const soundLump = /^D[SP][A-Z0-9_]+$/;
 
-// The importer reads each map and the titles in UMAPINFO, whose other fields
-// it reports per map. A file kept as a resource also keeps what a build
-// carries from it: textures, flats, patches, DEHACKED, sprites and sounds.
+// A map in a later file replaces one in the same slot. A resource file keeps
+// its textures for builds, and its DEHACKED, sprites and sounds only when a
+// map has a custom thing, as modLumps decides.
 export function leftOutLumps(
   files: GameFile[],
   getIsKept: (file: GameFile) => boolean,
+  { hasCustomThings = false } = {},
 ): LeftOutFile[] {
-  return files.flatMap((file) => {
+  const read = files.map((file) => readLumps(file));
+  const lastOwner = new Map<string, string>();
+  read.forEach((lumps, at) => {
+    for (const lump of lumps) {
+      if (getIsMapLump(lump.name)) lastOwner.set(lump.name, files[at].name);
+    }
+  });
+  return files.flatMap((file, at) => {
+    const lumps = read[at];
     const isKept = getIsKept(file);
+    const sendsMod =
+      isKept &&
+      hasCustomThings &&
+      lumps.some((lump) => lump.name === "DEHACKED");
     const left: string[] = [];
-    const lumps = readLumps(file);
     let inMap: "classic" | "udmf" | null = null;
-    let inMarkers = false;
+    let inSprites = false;
+    let inTextures = false;
     for (const [index, lump] of lumps.entries()) {
       if (getIsMapLump(lump.name)) {
         inMap = lumps[index + 1]?.name === "TEXTMAP" ? "udmf" : "classic";
+        const owner = lastOwner.get(lump.name);
+        if (owner !== file.name) {
+          left.push(`${lump.name}, replaced by the one in ${owner}`);
+        }
         continue;
       }
       if (inMap === "udmf") {
@@ -54,20 +73,28 @@ export function leftOutLumps(
         else if (!udmfRebuilt.has(lump.name)) left.push(lump.name);
         continue;
       }
+      if (glNodes.test(lump.name)) continue;
       if (inMap === "classic" && classicParts.has(lump.name)) continue;
       inMap = null;
+      if (spriteMarker.test(lump.name)) {
+        inSprites = lump.name.endsWith("START");
+        if (!sendsMod) left.push(lump.name);
+        continue;
+      }
       if (marker.test(lump.name)) {
-        inMarkers = lump.name.endsWith("START");
+        inTextures = lump.name.endsWith("START");
         if (!isKept) left.push(lump.name);
         continue;
       }
       if (lump.name === "UMAPINFO") continue;
-      const isCarried =
-        inMarkers ||
-        textureLump.test(lump.name) ||
-        lump.name === "DEHACKED" ||
-        soundLump.test(lump.name);
-      if (!(isKept && isCarried)) left.push(lump.name);
+      const isCarried = inSprites
+        ? sendsMod
+        : inTextures || textureLump.test(lump.name)
+          ? isKept
+          : lump.name === "DEHACKED" || soundLump.test(lump.name)
+            ? sendsMod
+            : false;
+      if (!isCarried) left.push(lump.name);
     }
     return left.length > 0 ? [{ file: file.name, lumps: left }] : [];
   });

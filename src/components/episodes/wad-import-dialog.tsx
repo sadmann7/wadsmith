@@ -16,7 +16,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { importLosses, type LossRow } from "@/lib/wad/import-losses";
+import {
+  type ImportedFrom,
+  importedFrom,
+  importLosses,
+} from "@/lib/wad/import-losses";
 
 import { LossList } from "./loss-list";
 
@@ -36,7 +40,7 @@ interface WadImportDialogProps {
   slots: string[];
   game: GameInfo;
   onImport: (
-    picked: { map: GameMap; slot: string; losses: LossRow[] }[],
+    picked: { map: GameMap; slot: string; imported: ImportedFrom | null }[],
   ) => void;
   onClose: () => void;
 }
@@ -149,7 +153,7 @@ export function WadImportDialog({
                 chosen.map((entry) => ({
                   map: entry.map,
                   slot: target(entry),
-                  losses: importLosses([entry], leftOut, game.label),
+                  imported: importedFrom(fileName, entry, leftOut, game.label),
                 })),
               )
             }

@@ -8,7 +8,7 @@ import type { Level } from "@/components/play/play-panel";
 import type { HostedGame } from "@/components/play/play-together";
 import type { GameFiles, Skill } from "@/lib/engine/runtime";
 import type { GameMap } from "@/lib/map/types";
-import type { LossRow } from "@/lib/wad/import-losses";
+import type { ImportedFrom } from "@/lib/wad/import-losses";
 
 import { SidebarDrawer, type SidebarProps } from "@/components/app-sidebar";
 import { mapFileName, wadFileName } from "@/components/editor/build-dialog";
@@ -126,7 +126,7 @@ import {
   type LeftOutFile,
   leftOutLumps,
 } from "@/lib/wad/conversion";
-import { customThingsOf } from "@/lib/wad/custom-things";
+import { customThingsOf, getUsesCustomThings } from "@/lib/wad/custom-things";
 import { decompileMap } from "@/lib/wad/decompile";
 import {
   type GameFile,
@@ -1541,7 +1541,11 @@ export function EpisodeScreen() {
             : `${files[0].name} and ${files.length - 1} more`,
         maps: converted,
         leftOut: [
-          ...leftOutLumps(files, (file) => textures.includes(file)),
+          ...leftOutLumps(files, (file) => textures.includes(file), {
+            hasCustomThings: getUsesCustomThings(
+              converted.map(({ map }) => map),
+            ),
+          }),
           ...[
             ...read
               .filter((file) => !files.includes(file))
@@ -1564,7 +1568,7 @@ export function EpisodeScreen() {
 
   const saveImported = async (
     fileName: string,
-    picked: { map: GameMap; slot: string; losses: LossRow[] }[],
+    picked: { map: GameMap; slot: string; imported: ImportedFrom | null }[],
     textures: GameFile[],
   ) => {
     setWadImport(null);
@@ -1573,12 +1577,10 @@ export function EpisodeScreen() {
       /^MAP\d\d$/.test(map.name ?? "") ? `${base} ${map.name}` : map.name;
     try {
       await keepTextures(textures);
-      for (const { map, slot, losses } of picked) {
+      for (const { map, slot, imported } of picked) {
         await store.putMap({
           ...createMapEntry(episode.id, slot, { ...map, name: nameOf(map) }),
-          ...(losses.length > 0
-            ? { imported: { file: fileName, losses } }
-            : {}),
+          ...(imported ? { imported } : {}),
         });
       }
       announce();
@@ -1742,7 +1744,7 @@ export function EpisodeScreen() {
   };
 
   const dependencies = (entries: EpisodeMap[]) =>
-    dependenciesOf(entries, iwad?.resources ?? []);
+    dependenciesOf(entries, iwad?.resources ?? [], iwad?.data ?? null);
 
   // A backup that leaves something out says what before it downloads.
   const exportEpisode = () => {

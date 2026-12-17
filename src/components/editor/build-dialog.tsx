@@ -7,9 +7,9 @@ import {
 import * as React from "react";
 
 import type { VanillaLimits } from "@/hooks/use-vanilla-limits";
-import type { ImportedFrom } from "@/lib/episodes/episode-data";
 import type { GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
+import type { ImportedFrom, LevelSettings } from "@/lib/wad/import-losses";
 
 import { importedNote, LossList } from "@/components/episodes/loss-list";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,7 @@ import {
   warpArgs,
 } from "@/lib/engine/game";
 import { buildChecks, type CheckedIssue, issueText } from "@/lib/map/checks";
+import { importedRows } from "@/lib/wad/import-losses";
 
 const statusIcons = {
   passed: { icon: CircleCheck, className: "text-success", label: "Passed" },
@@ -68,6 +69,7 @@ interface BuildDialogProps {
   context: CheckContext;
   limits: VanillaLimits;
   imported?: ImportedFrom;
+  level: LevelSettings;
   onBuild: (fileName: string) => string | null;
   onShow: (issue: CheckedIssue) => void;
   onClose: () => void;
@@ -81,6 +83,7 @@ export function BuildDialog({
   context,
   limits,
   imported,
+  level,
   onBuild,
   onShow,
   onClose,
@@ -191,7 +194,7 @@ export function BuildDialog({
             <LossList
               title="Not in the WAD"
               note={importedNote(imported.file)}
-              rows={imported.losses}
+              rows={importedRows(imported, level)}
             />
           ) : null}
         </div>

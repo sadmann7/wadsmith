@@ -23,6 +23,84 @@ export function importLosses(
   leftOut: LeftOutFile[],
   gameLabel: string,
 ): LossRow[] {
+  return [
+    ...settingsRow(
+      maps.map(({ slot, report }) => ({ slot, fields: report.mapInfo })),
+    ),
+    ...otherLosses(maps, leftOut, gameLabel),
+  ];
+}
+
+export interface ImportedFrom {
+  file: string;
+  slot: string;
+  settings: [string, string][];
+  losses: LossRow[];
+}
+
+export interface LevelSettings {
+  par: number | null;
+  music?: string;
+  sky?: string;
+}
+
+export function importedFrom(
+  file: string,
+  map: ConvertedMap,
+  leftOut: LeftOutFile[],
+  gameLabel: string,
+): ImportedFrom | null {
+  const losses = otherLosses([map], leftOut, gameLabel);
+  return losses.length > 0 || map.report.mapInfo.length > 0
+    ? { file, slot: map.slot, settings: map.report.mapInfo, losses }
+    : null;
+}
+
+// A setting the map has since been given again no longer counts as lost.
+export function importedRows(
+  { slot, settings, losses }: ImportedFrom,
+  level: LevelSettings,
+): LossRow[] {
+  const restored = (key: string, value: string) =>
+    (key === "partime" && level.par === Number(value)) ||
+    (key === "skytexture" &&
+      level.sky?.toUpperCase() === value.toUpperCase()) ||
+    (key === "music" && level.music?.toUpperCase() === value.toUpperCase());
+  return [
+    ...settingsRow([
+      {
+        slot,
+        fields: settings.filter(([key, value]) => !restored(key, value)),
+      },
+    ]),
+    ...losses,
+  ];
+}
+
+function settingsRow(maps: { slot: string; fields: [string, string][] }[]) {
+  const listed = maps.filter((entry) => entry.fields.length > 0);
+  if (listed.length === 0) return [];
+  return [
+    {
+      label: plural(
+        listed.reduce((total, entry) => total + entry.fields.length, 0),
+        "map setting",
+      ),
+      detail: `From UMAPINFO: ${listed
+        .map(
+          ({ slot, fields }) =>
+            `${slot} ${fields.map(([key, value]) => `${key} ${value}`).join(", ")}`,
+        )
+        .join("; ")}.`,
+    },
+  ];
+}
+
+function otherLosses(
+  maps: ConvertedMap[],
+  leftOut: LeftOutFile[],
+  gameLabel: string,
+) {
   const reports = maps.map((entry) => entry.report);
   const things = tally(reports.map((report) => report.droppedThings));
   const actions = tally(reports.map((report) => report.droppedActions));
@@ -30,21 +108,6 @@ export function importLosses(
     ...new Set(reports.flatMap((report) => report.replacedTextures)),
   ];
   const rows: LossRow[] = [];
-  const settings = maps.filter((entry) => entry.report.mapInfo.length > 0);
-  if (settings.length > 0) {
-    rows.push({
-      label: plural(
-        sum(reports, (report) => report.mapInfo.length),
-        "map setting",
-      ),
-      detail: `From UMAPINFO: ${settings
-        .map(
-          ({ slot, report }) =>
-            `${slot} ${report.mapInfo.map(([key, value]) => `${key} ${value}`).join(", ")}`,
-        )
-        .join("; ")}.`,
-    });
-  }
   const lumps = leftOut.flatMap((file) => file.lumps ?? []);
   if (lumps.length > 0) {
     rows.push({

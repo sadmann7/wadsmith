@@ -7,7 +7,7 @@ import { defined } from "@/lib/defined";
 import type { GameFile } from "./inspect";
 
 import { convertMap, leftOutLumps } from "./conversion";
-import { importLosses } from "./import-losses";
+import { importedFrom, importedRows, importLosses } from "./import-losses";
 import { readLumps } from "./inspect";
 import { readMaps } from "./read-map";
 import { packTestWad } from "./test-wad";
@@ -19,53 +19,6 @@ const fixture = (name: string): GameFile => ({
     readFileSync(resolve(import.meta.dirname, "fixtures", name)),
   ),
 });
-
-function disclosed(files: GameFile[], skipped: string[] = []) {
-  const wads = files.filter((file) => file.name.endsWith(".wad"));
-  const maps = readMaps(wads).map((doom) => ({
-    slot: doom.slot,
-    ...convertMap(doom),
-  }));
-  const leftOut = [
-    ...leftOutLumps(wads, () => false),
-    ...[
-      ...files.filter((file) => !wads.includes(file)).map(({ name }) => name),
-      ...skipped,
-    ].map((file) => ({ file, lumps: null })),
-  ];
-  const rows = importLosses(maps, leftOut, "Freedoom");
-  return {
-    maps,
-    rows,
-    text: rows.map((row) => `${row.label}: ${row.detail}`).join("\n"),
-  };
-}
-
-const textmap = (vertices: [number, number][]) =>
-  packTestWad([
-    { name: "MAP01", data: new Uint8Array() },
-    {
-      name: "TEXTMAP",
-      data: new TextEncoder().encode(
-        [
-          'namespace = "doom";',
-          ...vertices.map(([x, y]) => `vertex { x = ${x}; y = ${y}; }`),
-          ...[
-            [1, 0],
-            [2, 1],
-            [3, 2],
-            [0, 3],
-          ].map(
-            ([v1, v2], side) =>
-              `linedef { v1 = ${v1}; v2 = ${v2}; sidefront = ${side}; blocking = true; }\nsidedef { sector = 0; texturemiddle = "STARTAN3"; }`,
-          ),
-          'sector { heightceiling = 128; texturefloor = "FLOOR4_8"; textureceiling = "CEIL3_5"; }',
-          "thing { x = 128.5; y = 128; type = 1; skill1 = true; skill2 = true; skill3 = true; skill4 = true; skill5 = true; single = true; }",
-        ].join("\n"),
-      ),
-    },
-    { name: "ENDMAP", data: new Uint8Array() },
-  ]);
 
 describe("the MAP07 fixtures", () => {
   for (const [label, files] of [
@@ -108,19 +61,54 @@ describe("the MAP07 fixtures", () => {
     });
   }
 
-  it("keeps the lumps of a file kept as a resource that a build carries", () => {
-    const wad = packTestWad(
-      ["PNAMES", "TEXTURE1", "DEHACKED", "CREDITS", "D_RUNNIN"].map((name) => ({
-        name,
-        data: new Uint8Array(4),
-      })),
+  it("stops listing a setting the map is given again", () => {
+    const { maps } = disclosed([fixture("source.wad")]);
+    const imported = defined(
+      importedFrom("source.wad", maps[0], [], "Freedoom") ?? undefined,
     );
-    expect(leftOutLumps([{ name: "mod.wad", data: wad }], () => true)).toEqual([
-      { file: "mod.wad", lumps: ["CREDITS", "D_RUNNIN"] },
+    const text = (level: Parameters<typeof importedRows>[1]) =>
+      importedRows(imported, level)
+        .map((row) => row.detail)
+        .join("\n");
+    expect(text({ par: null })).toContain("partime 42, music D_RUNNIN");
+    const restored = text({ par: 42, sky: "SKY2", music: "D_RUNNIN" });
+    expect(restored).not.toContain("partime");
+    expect(restored).not.toContain("SKY2");
+    expect(restored).toContain("MAP07 next MAP09");
+  });
+
+  it("keeps only what a build carries from a file kept as a resource", () => {
+    const wad = packTestWad(
+      ["PNAMES", "TEXTURE1", "DEHACKED", "DSEMBER", "CREDITS", "D_RUNNIN"].map(
+        (name) => ({ name, data: new Uint8Array(4) }),
+      ),
+    );
+    const file = { name: "mod.wad", data: wad };
+    expect(leftOutLumps([file], () => true, { hasCustomThings: true })).toEqual(
+      [{ file: "mod.wad", lumps: ["CREDITS", "D_RUNNIN"] }],
+    );
+    expect(leftOutLumps([file], () => true)[0].lumps).toEqual([
+      "DEHACKED",
+      "DSEMBER",
+      "CREDITS",
+      "D_RUNNIN",
     ]);
+    expect(leftOutLumps([file], () => false)[0].lumps).toEqual([
+      "PNAMES",
+      "TEXTURE1",
+      "DEHACKED",
+      "DSEMBER",
+      "CREDITS",
+      "D_RUNNIN",
+    ]);
+  });
+
+  it("names a map a later file replaces", () => {
+    const source = fixture("source.wad");
     expect(
-      leftOutLumps([{ name: "mod.wad", data: wad }], () => false)[0].lumps,
-    ).toEqual(["PNAMES", "TEXTURE1", "DEHACKED", "CREDITS", "D_RUNNIN"]);
+      leftOutLumps([source, { ...source, name: "fix.wad" }], () => false)[0]
+        .lumps,
+    ).toEqual(["MAP07, replaced by the one in fix.wad", "CREDITS", "D_RUNNIN"]);
   });
 });
 
@@ -190,3 +178,50 @@ describe.skipIf(!existsSync(freedoom))("rebuilt walls", () => {
     expect(text).toContain("METAL2 → DOORTRAK");
   }, 60_000);
 });
+
+function disclosed(files: GameFile[], skipped: string[] = []) {
+  const wads = files.filter((file) => file.name.endsWith(".wad"));
+  const maps = readMaps(wads).map((doom) => ({
+    slot: doom.slot,
+    ...convertMap(doom),
+  }));
+  const leftOut = [
+    ...leftOutLumps(wads, () => false),
+    ...[
+      ...files.filter((file) => !wads.includes(file)).map(({ name }) => name),
+      ...skipped,
+    ].map((file) => ({ file, lumps: null })),
+  ];
+  const rows = importLosses(maps, leftOut, "Freedoom");
+  return {
+    maps,
+    rows,
+    text: rows.map((row) => `${row.label}: ${row.detail}`).join("\n"),
+  };
+}
+
+const textmap = (vertices: [number, number][]) =>
+  packTestWad([
+    { name: "MAP01", data: new Uint8Array() },
+    {
+      name: "TEXTMAP",
+      data: new TextEncoder().encode(
+        [
+          'namespace = "doom";',
+          ...vertices.map(([x, y]) => `vertex { x = ${x}; y = ${y}; }`),
+          ...[
+            [1, 0],
+            [2, 1],
+            [3, 2],
+            [0, 3],
+          ].map(
+            ([v1, v2], side) =>
+              `linedef { v1 = ${v1}; v2 = ${v2}; sidefront = ${side}; blocking = true; }\nsidedef { sector = 0; texturemiddle = "STARTAN3"; }`,
+          ),
+          'sector { heightceiling = 128; texturefloor = "FLOOR4_8"; textureceiling = "CEIL3_5"; }',
+          "thing { x = 128.5; y = 128; type = 1; skill1 = true; skill2 = true; skill3 = true; skill4 = true; skill5 = true; single = true; }",
+        ].join("\n"),
+      ),
+    },
+    { name: "ENDMAP", data: new Uint8Array() },
+  ]);
