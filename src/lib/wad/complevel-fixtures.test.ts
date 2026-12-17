@@ -23,73 +23,9 @@ const freedoom = fixture("freedoom1-e1m8-e3m3.wad");
 
 const hard = 0x0004;
 const ambush = 0x0008;
-const notDeathmatch = 0x0020;
-const notCoop = 0x0040;
 const friendly = 0x0080;
 
 const levelIssue = /^(thing|line|sector)-level:/;
-
-function read(data: Uint8Array, name = "map.wad") {
-  return readMaps([{ name, data }]);
-}
-
-function complevelOf(wad: Uint8Array) {
-  const lump = readLumps({ name: "out.wad", data: wad }).find(
-    (entry) => entry.name === "COMPLVL",
-  );
-  return lump && new TextDecoder().decode(lump.data);
-}
-
-function withComplevelLump(wad: Uint8Array, level: string | null) {
-  const lumps = readLumps({ name: "map.wad", data: wad }).filter(
-    (lump) => lump.name !== "COMPLVL",
-  );
-  if (level === null) return packTestWad(lumps);
-  return packTestWad([
-    ...lumps,
-    { name: "COMPLVL", data: new TextEncoder().encode(level) },
-  ]);
-}
-
-function rebuildThroughMcp(map: GameMap) {
-  const disk = new Map<string, string | Uint8Array>([
-    ["in.json", serializeMap(map)],
-  ]);
-  const server = createMcpServer({
-    files: {
-      read: (path) => {
-        const data = disk.get(path);
-        if (typeof data !== "string") throw new Error(`No file ${path}.`);
-        return data;
-      },
-      write: (path, data) => disk.set(path, data),
-    },
-  });
-  const call = (name: string, args: object) => {
-    const answer = server.handle({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
-    }) as { result: { content: { text: string }[]; isError?: boolean } };
-    expect(answer.result.isError, answer.result.content[0].text).not.toBe(true);
-  };
-  call("openMap", { path: "in.json" });
-  call("exportWad", { path: "out.wad" });
-  return disk.get("out.wad") as Uint8Array;
-}
-
-// The editor keeps ambush only on monsters, where it means something.
-function expectFlagsKept(source: DoomMap, map: GameMap, wad: Uint8Array) {
-  const [rebuilt] = read(wad);
-  const mask = notDeathmatch | notCoop | friendly | ambush | 0x0007;
-  expect(rebuilt.things.map(({ flags }) => flags & mask)).toEqual(
-    map.things.map((thing) => {
-      const { flags } = source.things[Number(thing.id.slice(1))];
-      return flags & mask & (thing.ambush ? mask : ~ambush);
-    }),
-  );
-}
 
 describe("compatibility levels of the supplied files", () => {
   it("keeps the MBF map's COMPLVL and its friendly hard-only ambusher", () => {
@@ -247,3 +183,66 @@ describe("compatibility levels of the supplied files", () => {
     },
   );
 });
+
+function read(data: Uint8Array, name = "map.wad") {
+  return readMaps([{ name, data }]);
+}
+
+function complevelOf(wad: Uint8Array) {
+  const lump = readLumps({ name: "out.wad", data: wad }).find(
+    (entry) => entry.name === "COMPLVL",
+  );
+  return lump && new TextDecoder().decode(lump.data);
+}
+
+function withComplevelLump(wad: Uint8Array, level: string | null) {
+  const lumps = readLumps({ name: "map.wad", data: wad }).filter(
+    (lump) => lump.name !== "COMPLVL",
+  );
+  if (level === null) return packTestWad(lumps);
+  return packTestWad([
+    ...lumps,
+    { name: "COMPLVL", data: new TextEncoder().encode(level) },
+  ]);
+}
+
+function rebuildThroughMcp(map: GameMap) {
+  const disk = new Map<string, string | Uint8Array>([
+    ["in.json", serializeMap(map)],
+  ]);
+  const server = createMcpServer({
+    files: {
+      read: (path) => {
+        const data = disk.get(path);
+        if (typeof data !== "string") throw new Error(`No file ${path}.`);
+        return data;
+      },
+      write: (path, data) => disk.set(path, data),
+    },
+  });
+  const call = (name: string, args: object) => {
+    const answer = server.handle({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name, arguments: args },
+    }) as { result: { content: { text: string }[]; isError?: boolean } };
+    expect(answer.result.isError, answer.result.content[0].text).not.toBe(true);
+  };
+  call("openMap", { path: "in.json" });
+  call("exportWad", { path: "out.wad" });
+  return disk.get("out.wad") as Uint8Array;
+}
+
+// The editor keeps ambush only on monsters, where it means something.
+function expectFlagsKept(source: DoomMap, map: GameMap, wad: Uint8Array) {
+  const [rebuilt] = read(wad);
+  const notInDeathmatchOrCoop = 0x0060;
+  const mask = notInDeathmatchOrCoop | friendly | ambush | 0x0007;
+  expect(rebuilt.things.map(({ flags }) => flags & mask)).toEqual(
+    map.things.map((thing) => {
+      const { flags } = source.things[Number(thing.id.slice(1))];
+      return flags & mask & (thing.ambush ? mask : ~ambush);
+    }),
+  );
+}
