@@ -109,13 +109,26 @@ function otherLosses(
   ];
   const rows: LossRow[] = [];
   const lumps = leftOut.flatMap((file) => file.lumps ?? []);
+  const withLumps = leftOut.filter((file) => (file.lumps?.length ?? 0) > 0);
   if (lumps.length > 0) {
     rows.push({
       label: plural(lumps.length, "lump"),
-      detail: `Music, text and other data the maps don't hold: ${leftOut
-        .filter((file) => file.lumps)
+      detail: `Music, text and other data the maps don't hold: ${withLumps
         .map((file) => `${file.file} ${file.lumps?.join(", ")}`)
         .join("; ")}.`,
+    });
+  }
+  const replaced = leftOut.filter((file) => file.replaced);
+  if (replaced.length > 0) {
+    rows.push({
+      label: plural(
+        replaced.reduce(
+          (total, file) => total + (file.replaced?.length ?? 0),
+          0,
+        ),
+        "replaced map",
+      ),
+      detail: `A later file has its own, so these aren't read: ${replaced.map((file) => `${file.file} ${file.replaced?.join(", ")}`).join("; ")}.`,
     });
   }
   const files = leftOut.filter((file) => !file.lumps);

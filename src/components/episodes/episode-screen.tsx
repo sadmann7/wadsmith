@@ -284,7 +284,7 @@ export function EpisodeScreen() {
     episodeId: string;
     fileName: string;
     maps: ImportedMap[];
-    leftOut: LeftOutFile[];
+    leftOutFor: (maps: GameMap[]) => LeftOutFile[];
     slots: string[];
     // The imported WADs that carry textures of their own.
     textures: GameFile[];
@@ -1540,11 +1540,9 @@ export function EpisodeScreen() {
             ? files[0].name
             : `${files[0].name} and ${files.length - 1} more`,
         maps: converted,
-        leftOut: [
+        leftOutFor: (maps) => [
           ...leftOutLumps(files, (file) => textures.includes(file), {
-            hasCustomThings: getUsesCustomThings(
-              converted.map(({ map }) => map),
-            ),
+            hasCustomThings: getUsesCustomThings(maps),
           }),
           ...[
             ...read
@@ -2182,7 +2180,7 @@ export function EpisodeScreen() {
         <WadImportDialog
           fileName={wadImport.fileName}
           maps={wadImport.maps}
-          leftOut={wadImport.leftOut}
+          leftOutFor={wadImport.leftOutFor}
           slots={wadImport.slots}
           game={game}
           onImport={(picked) =>

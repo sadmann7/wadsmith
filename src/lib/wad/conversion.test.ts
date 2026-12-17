@@ -103,12 +103,17 @@ describe("the MAP07 fixtures", () => {
     ]);
   });
 
-  it("names a map a later file replaces", () => {
+  it("names a map a later file replaces, even one of the same name", () => {
     const source = fixture("source.wad");
+    const [first] = leftOutLumps([source, { ...source }], () => false);
+    expect(first).toEqual({
+      file: "source.wad",
+      lumps: ["CREDITS", "D_RUNNIN"],
+      replaced: ["MAP07"],
+    });
     expect(
-      leftOutLumps([source, { ...source, name: "fix.wad" }], () => false)[0]
-        .lumps,
-    ).toEqual(["MAP07, replaced by the one in fix.wad", "CREDITS", "D_RUNNIN"]);
+      importLosses([], [first], "Freedoom").map((row) => row.label),
+    ).toEqual(["2 lumps", "1 replaced map"]);
   });
 });
 

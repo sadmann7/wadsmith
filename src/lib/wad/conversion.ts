@@ -12,6 +12,8 @@ export interface LeftOutFile {
   file: string;
   // Null when the whole file is left out.
   lumps: string[] | null;
+  // Maps a later file has its own of.
+  replaced?: string[];
 }
 
 const classicParts = new Set([
@@ -42,10 +44,10 @@ export function leftOutLumps(
   { hasCustomThings = false } = {},
 ): LeftOutFile[] {
   const read = files.map((file) => readLumps(file));
-  const lastOwner = new Map<string, string>();
+  const lastOwner = new Map<string, number>();
   read.forEach((lumps, at) => {
     for (const lump of lumps) {
-      if (getIsMapLump(lump.name)) lastOwner.set(lump.name, files[at].name);
+      if (getIsMapLump(lump.name)) lastOwner.set(lump.name, at);
     }
   });
   return files.flatMap((file, at) => {
@@ -56,16 +58,14 @@ export function leftOutLumps(
       hasCustomThings &&
       lumps.some((lump) => lump.name === "DEHACKED");
     const left: string[] = [];
+    const replaced: string[] = [];
     let inMap: "classic" | "udmf" | null = null;
     let inSprites = false;
     let inTextures = false;
     for (const [index, lump] of lumps.entries()) {
       if (getIsMapLump(lump.name)) {
         inMap = lumps[index + 1]?.name === "TEXTMAP" ? "udmf" : "classic";
-        const owner = lastOwner.get(lump.name);
-        if (owner !== file.name) {
-          left.push(`${lump.name}, replaced by the one in ${owner}`);
-        }
+        if (lastOwner.get(lump.name) !== at) replaced.push(lump.name);
         continue;
       }
       if (inMap === "udmf") {
@@ -96,7 +96,15 @@ export function leftOutLumps(
             : false;
       if (!isCarried) left.push(lump.name);
     }
-    return left.length > 0 ? [{ file: file.name, lumps: left }] : [];
+    return left.length > 0 || replaced.length > 0
+      ? [
+          {
+            file: file.name,
+            lumps: left,
+            ...(replaced.length > 0 ? { replaced } : {}),
+          },
+        ]
+      : [];
   });
 }
 

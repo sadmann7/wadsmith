@@ -36,7 +36,8 @@ const plural = (count: number, one: string, many = `${one}s`) =>
 interface WadImportDialogProps {
   fileName: string;
   maps: ImportedMap[];
-  leftOut: LeftOutFile[];
+  // What the files leave out when only these maps are built.
+  leftOutFor: (maps: GameMap[]) => LeftOutFile[];
   slots: string[];
   game: GameInfo;
   onImport: (
@@ -48,7 +49,7 @@ interface WadImportDialogProps {
 export function WadImportDialog({
   fileName,
   maps,
-  leftOut,
+  leftOutFor,
   slots,
   game,
   onImport,
@@ -58,7 +59,11 @@ export function WadImportDialog({
     maps.slice(0, slots.length).map((entry) => entry.slot),
   );
   const chosen = maps.filter((entry) => picked.includes(entry.slot));
-  const rows = importLosses(chosen, leftOut, game.label);
+  const rows = importLosses(
+    chosen,
+    leftOutFor(chosen.map((entry) => entry.map)),
+    game.label,
+  );
   const split = chosen.reduce(
     (total, entry) => total + entry.report.splitSectors,
     0,
@@ -153,7 +158,12 @@ export function WadImportDialog({
                 chosen.map((entry) => ({
                   map: entry.map,
                   slot: target(entry),
-                  imported: importedFrom(fileName, entry, leftOut, game.label),
+                  imported: importedFrom(
+                    fileName,
+                    entry,
+                    leftOutFor([entry.map]),
+                    game.label,
+                  ),
                 })),
               )
             }
