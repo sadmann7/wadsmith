@@ -118,20 +118,29 @@ export function importLosses(
       detail: `UDMF corners and things with fractions move to whole units, by up to ${formatUnits(shift)}.${merged > 0 ? ` ${plural(merged, "corner")} land${merged === 1 ? "s" : ""} on another and ${merged === 1 ? "becomes" : "become"} one.` : ""}`,
     });
   }
-  const seeThrough = sum(reports, (report) => report.seeThroughWalls);
-  if (seeThrough > 0) {
-    rows.push({
-      label: plural(seeThrough, "see-through wall"),
-      detail: "Grates, fences and windows lose their middle texture.",
-    });
-  }
   if (textures.length > 0) {
     rows.push({
       label: plural(textures.length, "texture"),
       detail: `Not in ${gameLabel}, so replaced: ${textures.join(", ")}.`,
     });
   }
-  const walls = tally(reports.map((report) => report.changedWalls));
+  const changed = tally(reports.map((report) => report.changedWalls));
+  const removed = changed.filter(([change]) => change.endsWith(" → none"));
+  const walls = changed.filter((entry) => !removed.includes(entry));
+  const seeThrough = sum(reports, (report) => report.seeThroughWalls);
+  if (seeThrough > 0 || removed.length > 0) {
+    rows.push({
+      label: plural(
+        seeThrough || removed.reduce((total, [, count]) => total + count, 0),
+        "see-through wall",
+      ),
+      detail: `Grates, fences and windows lose their middle texture${
+        removed.length > 0
+          ? `: ${removed.map(([change, count]) => `${change.replace(" → none", "")} ×${count}`).join(", ")}`
+          : ""
+      }.`,
+    });
+  }
   if (walls.length > 0) {
     rows.push({
       label: plural(

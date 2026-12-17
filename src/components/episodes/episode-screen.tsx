@@ -1467,7 +1467,8 @@ export function EpisodeScreen() {
     const episodeAt = episode.id;
     const label = picked.length === 1 ? picked[0].name : "those files";
     try {
-      const read = await readGameFiles(picked);
+      const skipped: string[] = [];
+      const read = await readGameFiles(picked, skipped);
       const files = read.filter((file) => getIsWad(file.data));
       if (files.length === 0) {
         throw new WadFileError("Choose a map file, a WAD or a zip.");
@@ -1541,9 +1542,12 @@ export function EpisodeScreen() {
         maps: converted,
         leftOut: [
           ...leftOutLumps(files, (file) => textures.includes(file)),
-          ...read
-            .filter((file) => !files.includes(file))
-            .map((file) => ({ file: file.name, lumps: null })),
+          ...[
+            ...read
+              .filter((file) => !files.includes(file))
+              .map(({ name }) => name),
+            ...skipped,
+          ].map((file) => ({ file, lumps: null })),
         ],
         slots,
         textures,
@@ -1659,7 +1663,7 @@ export function EpisodeScreen() {
       await refresh(store, imported.id);
       setMessage(
         missing.length > 0
-          ? `${imported.name} was imported without what it uses from other files. ${missing.map(missingText).join(" ")} Add the files they come from under Textures and things.`
+          ? `${imported.name} was imported without what it uses from other files. ${missing.map(missingText).join(" ")} Add the files they come from with Textures on Featured maps.`
           : `${imported.name} was imported.`,
       );
     });
@@ -2532,12 +2536,12 @@ function texturesMessage({
   return parts.join(" ") || "There was nothing to add.";
 }
 
-async function readGameFiles(picked: File[]) {
+async function readGameFiles(picked: File[], skipped: string[] = []) {
   const files = await Promise.all(
     picked.map(async (file): Promise<GameFile[]> => {
       const data = new Uint8Array(await file.arrayBuffer());
       return getIsZip(data)
-        ? unzip({ name: file.name, data })
+        ? unzip({ name: file.name, data }, skipped)
         : [{ name: file.name, data }];
     }),
   );

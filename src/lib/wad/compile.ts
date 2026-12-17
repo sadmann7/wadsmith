@@ -242,14 +242,22 @@ export interface EpisodeLevel {
 
 const episodeSlot = /^E(\d)M(\d)$/;
 
-export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
+// Without nodes, the lumps hold the map's records only, for reading back
+// rather than playing.
+export function compileLumps(
+  map: GameMap,
+  slot = mapLumpName,
+  { hasNodes = true } = {},
+): Lump[] {
   const built = buildLevel(map);
   const { vertices, sectors, lines, tags } = withLiftControls(
     built,
     map,
     sectorTags(map, built.sectors),
   );
-  const bsp = buildNodes(vertices, lines);
+  const bsp = hasNodes
+    ? buildNodes(vertices, lines)
+    : { vertices, segs: [], subsectors: [], nodes: [] };
 
   const things = new LumpWriter();
   for (const thing of map.things) {
@@ -468,12 +476,14 @@ export function compileLumps(map: GameMap, slot = mapLumpName): Lump[] {
       .int16(tags[index]);
   });
 
-  const blockmapWords = buildBlockmap(
-    lines.map((line) => ({
-      start: vertices[line.start],
-      end: vertices[line.end],
-    })),
-  );
+  const blockmapWords = hasNodes
+    ? buildBlockmap(
+        lines.map((line) => ({
+          start: vertices[line.start],
+          end: vertices[line.end],
+        })),
+      )
+    : [];
   const blockmap = new LumpWriter();
   for (const word of blockmapWords ?? []) blockmap.int16(word);
 

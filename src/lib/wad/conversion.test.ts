@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import type { GameFile } from "./inspect";
-
 import { defined } from "@/lib/defined";
+
+import type { GameFile } from "./inspect";
 
 import { convertMap, leftOutLumps } from "./conversion";
 import { importLosses } from "./import-losses";
@@ -20,7 +20,7 @@ const fixture = (name: string): GameFile => ({
   ),
 });
 
-function disclosed(files: GameFile[], gameLabel = "Freedoom") {
+function disclosed(files: GameFile[], skipped: string[] = []) {
   const wads = files.filter((file) => file.name.endsWith(".wad"));
   const maps = readMaps(wads).map((doom) => ({
     slot: doom.slot,
@@ -28,11 +28,12 @@ function disclosed(files: GameFile[], gameLabel = "Freedoom") {
   }));
   const leftOut = [
     ...leftOutLumps(wads, () => false),
-    ...files
-      .filter((file) => !wads.includes(file))
-      .map((file) => ({ file: file.name, lumps: null })),
+    ...[
+      ...files.filter((file) => !wads.includes(file)).map(({ name }) => name),
+      ...skipped,
+    ].map((file) => ({ file, lumps: null })),
   ];
-  const rows = importLosses(maps, leftOut, gameLabel);
+  const rows = importLosses(maps, leftOut, "Freedoom");
   return {
     maps,
     rows,
@@ -69,11 +70,12 @@ const textmap = (vertices: [number, number][]) =>
 describe("the MAP07 fixtures", () => {
   for (const [label, files] of [
     ["source.wad", async () => [fixture("source.wad")]],
-    ["map.zip", () => unzip(fixture("map.zip"))],
+    ["map.zip", (skipped: string[]) => unzip(fixture("map.zip"), skipped)],
   ] as const) {
     it(`lists every UMAPINFO field and lump ${label} leaves behind`, async () => {
-      const read = await files();
-      const { text } = disclosed(read);
+      const skipped: string[] = [];
+      const read = await files(skipped);
+      const { text } = disclosed(read, skipped);
       for (const field of [
         "partime 42",
         "music D_RUNNIN",
@@ -108,13 +110,14 @@ describe("the MAP07 fixtures", () => {
 
   it("keeps the lumps of a file kept as a resource that a build carries", () => {
     const wad = packTestWad(
-      ["PNAMES", "TEXTURE1", "DEHACKED", "CREDITS", "D_RUNNIN"].map(
-        (name) => ({ name, data: new Uint8Array(4) }),
-      ),
+      ["PNAMES", "TEXTURE1", "DEHACKED", "CREDITS", "D_RUNNIN"].map((name) => ({
+        name,
+        data: new Uint8Array(4),
+      })),
     );
-    expect(leftOutLumps([{ name: "mod.wad", data: wad }], () => true)).toEqual(
-      [{ file: "mod.wad", lumps: ["CREDITS", "D_RUNNIN"] }],
-    );
+    expect(leftOutLumps([{ name: "mod.wad", data: wad }], () => true)).toEqual([
+      { file: "mod.wad", lumps: ["CREDITS", "D_RUNNIN"] },
+    ]);
     expect(
       leftOutLumps([{ name: "mod.wad", data: wad }], () => false)[0].lumps,
     ).toEqual(["PNAMES", "TEXTURE1", "DEHACKED", "CREDITS", "D_RUNNIN"]);

@@ -2,9 +2,10 @@ import type { TextureNames } from "@/lib/map/textures";
 
 import { getIsMapLump } from "@/lib/engine/game";
 
-import { compileMap } from "./compile";
+import { compileLumps } from "./compile";
 import { decompileMap } from "./decompile";
 import { type GameFile, readLumps } from "./inspect";
+import { packWad } from "./pack";
 import { type DoomMap, type DoomSide, readMaps } from "./read-map";
 
 export interface LeftOutFile {
@@ -88,7 +89,10 @@ export function changedWalls(
   let again: DoomMap;
   try {
     [again] = readMaps([
-      { name: "again.wad", data: compileMap(map, doom.slot) },
+      {
+        name: "again.wad",
+        data: packWad(compileLumps(map, doom.slot, { hasNodes: false })),
+      },
     ]);
   } catch {
     return {};

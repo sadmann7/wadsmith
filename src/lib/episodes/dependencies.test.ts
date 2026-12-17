@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { freedoomNames } from "@/lib/map/textures";
 import { customThingsOf } from "@/lib/wad/custom-things";
 import { packWad } from "@/lib/wad/pack";
 import { buildTextureWad } from "@/lib/wad/resources";
@@ -53,13 +54,7 @@ describe("the JADE episode", () => {
   });
 
   it("names what a restore is missing", () => {
-    const names = {
-      textures: ["STARTAN3", "BROWN1", "DOORTRAK", "TEKWALL4", "SW1COMM"],
-      walls: [],
-      middles: [],
-      custom: [],
-      flats: ["FLOOR4_8", "FLOOR5_1", "GRASS1", "FLAT14", "FLOOR7_2"],
-    };
+    const names = freedoomNames;
     const missing = missingDependencies(maps, { names, custom: new Map() });
     expect(missing).toEqual([
       { slot: "MAP02", textures: ["JADE"], things: [3333] },
