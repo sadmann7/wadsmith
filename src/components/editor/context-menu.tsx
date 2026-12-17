@@ -1,4 +1,5 @@
 import { ariaKeyshortcuts } from "@ui-sdk/core";
+import { createMenuController } from "@ui-sdk/react/menu";
 import {
   Box,
   ClipboardPaste,
@@ -455,10 +456,11 @@ function SubMenu({
 }: SubMenuProps) {
   const content = React.useRef<HTMLDivElement>(null);
   const isPhone = useMediaQuery(phoneQuery);
+  const [submenu] = React.useState(() => createMenuController());
   const getHasFocus = () =>
     !!content.current?.contains(content.current.ownerDocument.activeElement);
   return (
-    <MenuSub>
+    <MenuSub controller={submenu}>
       <MenuSubTrigger
         className={itemClass}
         disabled={disabled}
@@ -466,6 +468,15 @@ function SubMenu({
         onClick={(event) => {
           if (event.detail === 0) return;
           const trigger = event.currentTarget;
+          if (isPhone && submenu.isOpen()) {
+            event.preventDefault();
+            submenu.close({
+              reason: "trigger-press",
+              event: event.nativeEvent,
+            });
+            trigger.focus({ preventScroll: true });
+            return;
+          }
           requestAnimationFrame(() => {
             if (trigger.getAttribute("aria-expanded") !== "true") return;
             content.current?.focus({ preventScroll: true });

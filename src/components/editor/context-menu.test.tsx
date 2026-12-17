@@ -41,21 +41,41 @@ it("places a thing from a group and makes it the one placed next", async () => {
 });
 
 it("opens submenus below their item on phones", async () => {
-  const matchMedia = vi.spyOn(window, "matchMedia");
-  onTestFinished(() => matchMedia.mockRestore());
-  matchMedia.mockImplementation(
-    (query) =>
-      ({
-        matches: query === "(max-width: 639px)",
-        media: query,
-        addEventListener() {},
-        removeEventListener() {},
-      }) as unknown as MediaQueryList,
-  );
+  mockPhone();
   await render(testMap, inside, [{ kind: "imp" }]);
   open("Place thing");
   await React.act(() => new Promise(requestAnimationFrame));
   expect(submenuOf("Place thing")?.getAttribute("data-side")).toBe("bottom");
+});
+
+it("closes a submenu when its item is tapped again on phones", async () => {
+  mockPhone();
+  await render(testMap, inside, [{ kind: "imp" }]);
+  const trigger = item("Place thing");
+  for (let i = 0; i < 2; i++) {
+    React.act(() => {
+      trigger?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+      );
+    });
+    await React.act(() => new Promise(requestAnimationFrame));
+  }
+  expect(trigger?.getAttribute("aria-expanded")).not.toBe("true");
+  expect(document.activeElement).toBe(trigger);
+});
+
+it("keeps a submenu open when its item is clicked again on wide screens", async () => {
+  await render(testMap, inside, [{ kind: "imp" }]);
+  const trigger = item("Place thing");
+  for (let i = 0; i < 2; i++) {
+    React.act(() => {
+      trigger?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+      );
+    });
+    await React.act(() => new Promise(requestAnimationFrame));
+  }
+  expect(trigger?.getAttribute("aria-expanded")).toBe("true");
 });
 
 it("lists the last used thing first, then the recent ones", async () => {
@@ -333,5 +353,19 @@ function item(label: string) {
       const text = node.textContent?.trim() ?? "";
       return text === label || text.startsWith(`${label} — `);
     },
+  );
+}
+
+function mockPhone() {
+  const matchMedia = vi.spyOn(window, "matchMedia");
+  onTestFinished(() => matchMedia.mockRestore());
+  matchMedia.mockImplementation(
+    (query) =>
+      ({
+        matches: query === "(max-width: 639px)",
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as unknown as MediaQueryList,
   );
 }
