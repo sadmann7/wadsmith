@@ -952,7 +952,8 @@ export const mapEditor = definePrimitive({
     context.onOptions(({ focusRequest: request }) => {
       if (!request || request.id === focusRequest) return;
       focusRequest = request.id;
-      if (fitted) centerOn(request.point);
+      const surface = root();
+      if (fitted && surface && getHasSize(surface)) centerOn(request.point);
       else focusAfterFit = request.point;
     });
     // A half-drawn outline belongs to the tool it was drawn with.
@@ -1862,7 +1863,7 @@ export const mapEditor = definePrimitive({
       parts: Point[][] = [points],
     ): View | null => {
       const surface = root();
-      if (points.length === 0 || !surface) return null;
+      if (points.length === 0 || !surface || !getHasSize(surface)) return null;
       const box = surface.getBoundingClientRect();
       const around = context.options().fitAround;
       const overlays = around
@@ -2138,15 +2139,18 @@ export const mapEditor = definePrimitive({
         const observer = new ResizeObserver(() => {
           watchOverlays?.();
           reportView();
-          if (element.clientWidth === 0 || element.clientHeight === 0) return;
-          if (fitted) {
-            if (getIsFitView() && store.get().drawing.length === 0) fitMap();
-            return;
+          if (!getHasSize(element)) return;
+          if (!fitted) {
+            fitMap();
+            fitted = true;
+            if (findAfterFit) findCamera();
+          } else if (getIsFitView() && store.get().drawing.length === 0) {
+            fitMap();
           }
-          fitMap();
-          fitted = true;
-          if (findAfterFit) findCamera();
-          if (focusAfterFit) centerOn(focusAfterFit);
+          if (focusAfterFit) {
+            centerOn(focusAfterFit);
+            focusAfterFit = null;
+          }
         });
         watchOverlays = () => {
           const around = context.options().fitAround;
@@ -3641,4 +3645,8 @@ function getIsStill() {
     typeof matchMedia !== "function" ||
     matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+}
+
+function getHasSize(element: HTMLElement) {
+  return element.clientWidth > 0 && element.clientHeight > 0;
 }
