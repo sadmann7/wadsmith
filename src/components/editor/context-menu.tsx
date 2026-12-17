@@ -1,4 +1,5 @@
 import { ariaKeyshortcuts } from "@ui-sdk/core";
+import { createMenuController } from "@ui-sdk/react/menu";
 import {
   Box,
   ClipboardPaste,
@@ -62,6 +63,7 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@/components/ui/menu";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   getCanStand,
   type MapTarget,
@@ -443,6 +445,8 @@ interface SubMenuProps {
   children: React.ReactNode;
 }
 
+const phoneQuery = "(max-width: 639px)";
+
 function SubMenu({
   icon: Icon,
   label,
@@ -451,10 +455,13 @@ function SubMenu({
   children,
 }: SubMenuProps) {
   const content = React.useRef<HTMLDivElement>(null);
+  const isPhone = useMediaQuery(phoneQuery);
+  const [submenu] = React.useState(() => createMenuController());
+  const pressType = React.useRef<string | null>(null);
   const getHasFocus = () =>
     !!content.current?.contains(content.current.ownerDocument.activeElement);
   return (
-    <MenuSub>
+    <MenuSub controller={submenu}>
       <MenuSubTrigger
         className={itemClass}
         disabled={disabled}
@@ -462,10 +469,22 @@ function SubMenu({
         onClick={(event) => {
           if (event.detail === 0) return;
           const trigger = event.currentTarget;
+          if (isPhone && pressType.current === "touch" && submenu.isOpen()) {
+            event.preventDefault();
+            submenu.close({
+              reason: "trigger-press",
+              event: event.nativeEvent,
+            });
+            trigger.focus({ preventScroll: true });
+            return;
+          }
           requestAnimationFrame(() => {
             if (trigger.getAttribute("aria-expanded") !== "true") return;
             content.current?.focus({ preventScroll: true });
           });
+        }}
+        onPointerDown={(event) => {
+          pressType.current = event.pointerType;
         }}
         onPointerMove={(event) => {
           if (getHasFocus()) event.preventDefault();
@@ -502,6 +521,7 @@ function SubMenu({
       <MenuSubContent
         ref={content}
         className="z-30 w-max max-w-[min(24rem,var(--available-width))] min-w-[min(11rem,var(--available-width))]"
+        side={isPhone ? "bottom" : undefined}
         sideOffset={4}
       >
         {children}
