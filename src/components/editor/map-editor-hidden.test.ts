@@ -5,7 +5,9 @@ import { testMap } from "@/lib/map/test-map";
 
 import { mapEditor } from "./map-editor";
 
-let resize = () => {};
+type Options = Partial<Parameters<typeof mapEditor>[0]>;
+
+let observe = () => {};
 let unmount = () => {};
 
 beforeEach(() => {
@@ -13,7 +15,7 @@ beforeEach(() => {
     "ResizeObserver",
     class {
       constructor(callback: () => void) {
-        resize = callback;
+        observe = callback;
       }
       observe() {}
       unobserve() {}
@@ -27,27 +29,55 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("fits and centers a spot shown while the map is hidden", () => {
-  const fitted = render();
-  fitted.setSize(500, 600);
-  const { zoom } = fitted.view();
-  unmount();
+const spot = { x: 64, y: 32 };
 
+it("fits and centers a spot shown as the hidden map comes back", () => {
+  const zoom = fittedZoom(500, 600);
   const map = render();
-  map.setSize(800, 600);
-  map.setSize(0, 0);
+  map.resize(1200, 600);
+  map.resize(0, 0);
   map.setOptions({ fitAround: ".player-dock" });
-  map.setOptions({ focusRequest: { id: 1, point: { x: 64, y: 32 } } });
-  map.setSize(500, 600);
 
-  const view = map.view();
-  expect(view.zoom).toBe(zoom);
-  expect(250 - 64 * view.zoom).toBeCloseTo(view.x);
-  expect(300 - 32 * view.zoom).toBeCloseTo(view.y);
+  map.resize(500, 600, false);
+  map.setOptions({ focusRequest: { id: 1, point: spot } });
+  observe();
+
+  expect(map.view().zoom).toBe(zoom);
+  expectCentered(map.view(), 500, 600);
 });
 
+it("waits for the map to be shown to center a spot asked for while hidden", () => {
+  const zoom = fittedZoom(500, 600);
+  const map = render();
+  map.resize(1200, 600);
+  map.resize(0, 0);
+  map.setOptions({ focusRequest: { id: 1, point: spot } });
+  map.resize(500, 600);
+
+  expect(map.view().zoom).toBe(zoom);
+  expectCentered(map.view(), 500, 600);
+});
+
+function fittedZoom(width: number, height: number) {
+  const map = render();
+  map.resize(width, height);
+  const { zoom } = map.view();
+  unmount();
+  return zoom;
+}
+
+function expectCentered(
+  view: { x: number; y: number; zoom: number },
+  width: number,
+  height: number,
+) {
+  expect(view.x).toBeCloseTo(width / 2 - spot.x * view.zoom);
+  expect(view.y).toBeCloseTo(height / 2 - spot.y * view.zoom);
+}
+
 function render() {
-  const instance = mapEditor({ id: "map", map: testMap });
+  const options = { id: "map", map: testMap };
+  const instance = mapEditor(options);
   const root = document.createElement("div");
   document.body.append(root);
   const size = { width: 0, height: 0 };
@@ -64,11 +94,13 @@ function render() {
     root.remove();
   };
   return {
-    setOptions: (patch: Parameters<typeof instance.setOptions>[0]) =>
-      instance.setOptions({ id: "map", map: testMap, ...patch }),
-    setSize(width: number, height: number) {
+    setOptions(patch: Options) {
+      Object.assign(options, patch);
+      instance.setOptions(options);
+    },
+    resize(width: number, height: number, isObserved = true) {
       Object.assign(size, { width, height });
-      resize();
+      if (isObserved) observe();
     },
     view: () => instance.api.viewport.get(),
   };

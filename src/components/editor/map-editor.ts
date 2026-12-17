@@ -953,8 +953,12 @@ export const mapEditor = definePrimitive({
       if (!request || request.id === focusRequest) return;
       focusRequest = request.id;
       const surface = root();
-      if (fitted && surface && getHasSize(surface)) centerOn(request.point);
-      else focusAfterFit = request.point;
+      if (!fitted || !surface || !getHasSize(surface)) {
+        focusAfterFit = request.point;
+        return;
+      }
+      if (getIsFitView()) fitMap();
+      centerOn(request.point);
     });
     // A half-drawn outline belongs to the tool it was drawn with.
     let shownTool = context.options().tool;
