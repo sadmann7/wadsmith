@@ -186,6 +186,35 @@ it("lets typing find an item in a submenu opened by a click", async () => {
   );
 });
 
+it("lets typing find an item in a submenu opened by hover", async () => {
+  await render(testMap, inside, [{ kind: "imp" }]);
+  const trigger = item("Place thing");
+  React.act(() => {
+    trigger?.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerType: "mouse",
+        clientX: 10,
+        clientY: 10,
+      }),
+    );
+  });
+  await React.act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(trigger);
+  const submenu = submenuOf("Place thing");
+  for (const key of "ene") {
+    React.act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+  }
+  expect(submenu?.querySelector("[data-highlighted]")?.textContent).toBe(
+    "Enemies",
+  );
+});
+
 it("explains why a player 2 start cannot change type", async () => {
   const withStart2: GameMap = {
     ...testMap,

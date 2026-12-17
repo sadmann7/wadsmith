@@ -474,6 +474,28 @@ function SubMenu({
         onPointerMove={(event) => {
           if (getHasFocus()) event.preventDefault();
         }}
+        onKeyDown={(event) => {
+          const popup = content.current;
+          if (
+            !popup ||
+            !isTypeaheadKey(event) ||
+            event.currentTarget.getAttribute("aria-expanded") !== "true"
+          ) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          popup.focus({ preventScroll: true });
+          popup.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: event.key,
+              code: event.code,
+              shiftKey: event.shiftKey,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }}
       >
         <MenuItemIcon className={iconClass}>
           <Icon size={14} />
@@ -1646,5 +1668,15 @@ function DisabledReason({ reason }: DisabledReasonProps) {
       <span className="sr-only"> — </span>
       {reason}
     </span>
+  );
+}
+
+function isTypeaheadKey(event: React.KeyboardEvent) {
+  return (
+    event.key.length === 1 &&
+    event.key !== " " &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey
   );
 }
