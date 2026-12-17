@@ -326,7 +326,21 @@ export const MapCanvas = React.memo(function MapCanvas({
       />
     ));
 
+  const isBatched = map.things.length >= 1000 && props.editMode !== "things";
+  const marks = isBatched
+    ? map.things.filter(
+        (thing) =>
+          !thing.kind.startsWith("player") &&
+          !selection.includes(`${thingKeyPrefix}${thing.id}`),
+      )
+    : [];
   const things = map.things
+    .filter(
+      (thing) =>
+        !isBatched ||
+        thing.kind.startsWith("player") ||
+        selection.includes(`${thingKeyPrefix}${thing.id}`),
+    )
     .filter(
       (thing) =>
         inArea(area, thing) ||
@@ -477,6 +491,9 @@ export const MapCanvas = React.memo(function MapCanvas({
         </svg>
         {labels}
         {handles}
+        {marks.length > 0 ? (
+          <ThingLayer marks={marks} faded={fadesThings} />
+        ) : null}
         {things}
         {ports}
         <MapMarquee className="map-marquee" />
@@ -659,6 +676,60 @@ function inArea(area: Area | null, { x, y }: { x: number; y: number }) {
   return (
     !area ||
     (x >= area.left && x <= area.right && y >= area.top && y <= area.bottom)
+  );
+}
+
+interface ThingLayerProps {
+  marks: GameMap["things"];
+  faded: boolean;
+}
+
+function ThingLayer({ marks, faded }: ThingLayerProps) {
+  const canvas = React.useRef<HTMLCanvasElement>(null);
+  const radius = 20;
+  const xs = marks.map((mark) => mark.x);
+  const ys = marks.map((mark) => mark.y);
+  const left = Math.min(...xs) - radius;
+  const top = Math.min(...ys) - radius;
+  const width = Math.max(...xs) - left + radius;
+  const height = Math.max(...ys) - top + radius;
+  const scale = Math.min(1, 2048 / Math.max(width, height));
+  React.useLayoutEffect(() => {
+    const node = canvas.current;
+    const ctx = node?.getContext("2d");
+    if (!node || !ctx) return;
+    const colors = new Map<ThingKind, string>();
+    const style = getComputedStyle(node);
+    ctx.reset();
+    ctx.scale(scale, scale);
+    for (const { x, y, kind } of marks) {
+      let color = colors.get(kind);
+      if (!color) {
+        color = style.getPropertyValue(thingIcons[kind].color.slice(4, -1));
+        colors.set(kind, color);
+      }
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x - left, y - top, radius, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }, [marks, left, top, scale]);
+  return (
+    <canvas
+      ref={canvas}
+      aria-hidden="true"
+      width={Math.ceil(width * scale)}
+      height={Math.ceil(height * scale)}
+      style={{
+        position: "absolute",
+        pointerEvents: "none",
+        left,
+        top,
+        width,
+        height,
+        opacity: faded ? 0.45 : 1,
+      }}
+    />
   );
 }
 
