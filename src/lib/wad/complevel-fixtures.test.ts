@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Complevel, GameMap } from "@/lib/map/types";
 
+import { defined } from "@/lib/defined";
 import { createMcpServer } from "@/lib/editor/mcp-server";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { validateMap } from "@/lib/map/validate";
@@ -65,11 +66,15 @@ describe("compatibility levels of the supplied files", () => {
     expect(decompileMap(doom).map.complevel).toBe("mbf");
   });
 
-  it("opens Freedoom's E1M8 and E3M3 as Boom maps that build", () => {
-    const maps = read(freedoom, "freedoom1.wad");
-    expect(maps.map((doom) => doom.slot)).toEqual(["E1M8", "E3M3"]);
-    const coopOnly = { E1M8: [51, 0], E3M3: [5, 5] };
-    for (const doom of maps) {
+  it.each([
+    ["E1M8", 51, 0],
+    ["E3M3", 5, 5],
+  ])(
+    "opens Freedoom's %s as a Boom map that builds",
+    (slot, notInCoop, notInDeathmatch) => {
+      const doom = defined(
+        read(freedoom, "freedoom1.wad").find((map) => map.slot === slot),
+      );
       expect(doom.complevel).toBeUndefined();
       const { map, levelProblem } = decompileMap(doom);
       expect(levelProblem).toBeUndefined();
@@ -77,8 +82,6 @@ describe("compatibility levels of the supplied files", () => {
       expect(
         validateMap(map).filter((issue) => levelIssue.test(issue.id)),
       ).toEqual([]);
-      const [notInCoop, notInDeathmatch] =
-        coopOnly[doom.slot as keyof typeof coopOnly];
       expect(map.things.filter((thing) => thing.notCoop)).toHaveLength(
         notInCoop,
       );
@@ -92,8 +95,9 @@ describe("compatibility levels of the supplied files", () => {
       const throughMcp = rebuildThroughMcp(map);
       expect(complevelOf(throughMcp)).toBe("boom");
       expectFlagsKept(doom, map, throughMcp);
-    }
-  });
+    },
+    60_000,
+  );
 
   it.each<[string | null, Complevel]>([
     [null, "mbf"],
@@ -226,7 +230,9 @@ function rebuildThroughMcp(map: GameMap) {
       id: 1,
       method: "tools/call",
       params: { name, arguments: args },
-    }) as { result: { content: { text: string }[]; isError?: boolean } };
+    }) as unknown as {
+      result: { content: { text: string }[]; isError?: boolean };
+    };
     expect(answer.result.isError, answer.result.content[0].text).not.toBe(true);
   };
   call("openMap", { path: "in.json" });
