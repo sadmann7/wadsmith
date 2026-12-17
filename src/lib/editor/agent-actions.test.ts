@@ -1267,6 +1267,21 @@ describe("agent actions", () => {
     ).toHaveLength(20000);
   });
 
+  it("finds rooms by a full name, part of one or an id alike", () => {
+    const names = (name: string) =>
+      (
+        runAgentAction(testMap, "listRooms", [name]).result as {
+          items: { name: string }[];
+        }
+      ).items.map((room) => room.name);
+    expect(names("Arena")).toEqual(["Arena", "Arena door"]);
+    expect(names("arena")).toEqual(["Arena", "Arena door"]);
+    expect(names("sector-3")).toEqual(["Arena", "Arena door"]);
+    expect(names("door")).toEqual(["Arena door"]);
+    expect(names("sector-4")).toEqual(["Arena door"]);
+    expect(names("Lobby")).toEqual([]);
+  });
+
   it("says when a page asked for more than it gives", () => {
     const many = runAgentAction(testMap, "listThings", [{ limit: 500 }]);
     expect(many.result).toMatchObject({
