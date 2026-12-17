@@ -1,1 +1,51 @@
-{"format":"wadsmith-map","version":1,"map":{"name":"mbf","complevel":"mbf","vertices":{"a":{"x":0,"y":0},"b":{"x":512,"y":0},"c":{"x":512,"y":512},"d":{"x":0,"y":512}},"sectors":[{"id":"yard","name":"Yard","vertices":["a","b","c","d"],"floor":0,"ceiling":128,"light":176,"floorTexture":"FLOOR4_8","ceilingTexture":"CEIL3_5","wallTexture":"STARTAN3"}],"things":[{"id":"t0","kind":"player","angle":0,"x":96,"y":128},{"id":"t1","kind":"imp","angle":180,"x":352,"y":320,"skills":["hard"],"ambush":true,"friendly":true}],"switches":[],"lines":{"b|c":{"action":{"kind":"exit","trigger":"switch","repeat":false,"tag":0}}}}}
+{
+  "format": "wadsmith-map",
+  "version": 1,
+  "map": {
+    "name": "mbf",
+    "complevel": "mbf",
+    "vertices": {
+      "a": { "x": 0, "y": 0 },
+      "b": { "x": 512, "y": 0 },
+      "c": { "x": 512, "y": 512 },
+      "d": { "x": 0, "y": 512 }
+    },
+    "sectors": [
+      {
+        "id": "yard",
+        "name": "Yard",
+        "vertices": ["a", "b", "c", "d"],
+        "floor": 0,
+        "ceiling": 128,
+        "light": 176,
+        "floorTexture": "FLOOR4_8",
+        "ceilingTexture": "CEIL3_5",
+        "wallTexture": "STARTAN3"
+      }
+    ],
+    "things": [
+      { "id": "t0", "kind": "player", "angle": 0, "x": 96, "y": 128 },
+      {
+        "id": "t1",
+        "kind": "imp",
+        "angle": 180,
+        "x": 352,
+        "y": 320,
+        "skills": ["hard"],
+        "ambush": true,
+        "friendly": true
+      }
+    ],
+    "switches": [],
+    "lines": {
+      "b|c": {
+        "action": {
+          "kind": "exit",
+          "trigger": "switch",
+          "repeat": false,
+          "tag": 0
+        }
+      }
+    }
+  }
+}

@@ -102,20 +102,20 @@ export function readMaps(files: GameFile[]): DoomMap[] {
     .toSorted((a, b) => a.slot.localeCompare(b.slot));
 }
 
+// Ports read COMPLVL only when it holds exactly a level's name, in any case.
 function declaredLevel(
   fileName: string,
   lumps: { name: string; data: Uint8Array }[],
 ) {
   const lump = lumps.findLast((entry) => entry.name === "COMPLVL");
   if (!lump) return undefined;
-  const named = text
-    .decode(lump.data)
-    .replaceAll("\0", "")
-    .trim()
-    .toLowerCase();
-  if ((complevels as string[]).includes(named)) return named as Complevel;
+  const named = text.decode(lump.data);
+  const level = named.toLowerCase();
+  if ((complevels as string[]).includes(level)) return level as Complevel;
   throw new WadFileError(
-    `${fileName} has a COMPLVL lump that asks for "${named.slice(0, 16)}", which isn't a compatibility level. Change it to vanilla, boom, mbf or mbf21.`,
+    level === "id24"
+      ? `${fileName} is made for ID24, which the editor can't build. It builds vanilla, Boom, MBF and MBF21 maps.`
+      : `${fileName} has a COMPLVL lump that reads ${JSON.stringify(named.slice(0, 16))}, which ports don't read as a compatibility level. It should say just vanilla, boom, mbf or mbf21.`,
   );
 }
 

@@ -806,7 +806,10 @@ export function decompileMap(
       return;
     }
     const enemy = kind === "custom" || thingCatalog[kind].category === "enemy";
-    const { notDeathmatch, notCoop, friendly } = thingFlags(source.flags);
+    const { notDeathmatch, notCoop, friendly } = thingFlags(
+      source.flags,
+      wad.complevel,
+    );
     things.push({
       id: `t${index}`,
       kind,

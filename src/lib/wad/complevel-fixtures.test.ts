@@ -162,50 +162,88 @@ describe("compatibility levels of the supplied files", () => {
   it.each<[string | null, Complevel]>([
     [null, "mbf"],
     ["mbf", "mbf"],
-    ["MBF21\n", "mbf21"],
+    ["MBF21", "mbf21"],
   ])("opens the MBF map with COMPLVL %j as %s", (declared, expected) => {
     const [doom] = read(withComplevelLump(mbfWad, declared));
     const { map, levelProblem } = decompileMap(doom);
     expect(levelProblem).toBeUndefined();
     expect(map.complevel).toBe(expected);
+    expect(map.things[1]).toMatchObject({ friendly: true });
     expect(complevelOf(compileMap(map))).toBe(expected);
   });
 
-  it.each(["vanilla", "boom"])(
-    "refuses the MBF map when COMPLVL asks for %s",
-    (declared) => {
+  // Woof drops the flags a level doesn't know, so the map plays as declared.
+  it.each<[string, Complevel | undefined]>([
+    ["vanilla", undefined],
+    ["boom", "boom"],
+  ])(
+    "keeps the friendly imp hostile when COMPLVL asks for %s",
+    (declared, expected) => {
       const [doom] = read(withComplevelLump(mbfWad, declared));
       const { map, levelProblem } = decompileMap(doom);
-      expect(map.complevel).toBe("mbf");
-      expect(levelProblem).toBe(
-        `Its COMPLVL lump asks for ${declared === "boom" ? "Boom" : "Vanilla"}, but thing 1 needs MBF. Set COMPLVL to mbf and import it again.`,
-      );
+      expect(levelProblem).toBeUndefined();
+      expect(map.complevel).toBe(expected);
+      expect(map.things[1]).not.toHaveProperty("friendly");
+      expect(map.things[1]).toMatchObject({ skills: ["hard"], ambush: true });
+      expect(validateMap(map)).toEqual([]);
     },
   );
 
-  it("refuses a COMPLVL that names no compatibility level", () => {
-    expect(() => read(withComplevelLump(mbfWad, "prboom+"))).toThrow(
-      new WadFileError(
-        'map.wad has a COMPLVL lump that asks for "prboom+", which isn\'t a compatibility level. Change it to vanilla, boom, mbf or mbf21.',
+  it("refuses a declared level below what a thing needs", () => {
+    const [doom] = read(withComplevelLump(mbfWad, "boom"));
+    const dog = {
+      ...doom,
+      things: doom.things.map((thing, index) =>
+        index === 1 ? { ...thing, type: 888 } : thing,
       ),
+    };
+    const { map, levelProblem } = decompileMap(dog);
+    expect(map.complevel).toBe("mbf");
+    expect(levelProblem).toBe(
+      "Its COMPLVL lump asks for Boom, but thing 1 needs MBF. Set COMPLVL to mbf and import it again.",
     );
   });
 
-  it("ignores Boom's thing flags on a thing with the reserved bit", () => {
-    const [doom] = read(mbfWad);
-    const junk = {
-      ...doom,
-      complevel: undefined,
-      things: doom.things.map((thing, index) =>
-        index === 1
-          ? { ...thing, flags: thing.flags | 0x0100 | 0x0060 }
-          : thing,
-      ),
-    };
-    const { map } = decompileMap(junk);
-    expect(map.complevel).toBeUndefined();
-    expect(map.things[1]).not.toHaveProperty("friendly");
-    expect(map.things[1]).not.toHaveProperty("notCoop");
-    expect(map.things[1]).toMatchObject({ skills: ["hard"], ambush: true });
+  it.each([
+    [
+      "prboom+",
+      'map.wad has a COMPLVL lump that reads "prboom+", which ports don\'t read as a compatibility level. It should say just vanilla, boom, mbf or mbf21.',
+    ],
+    [
+      "mbf21\n",
+      'map.wad has a COMPLVL lump that reads "mbf21\\n", which ports don\'t read as a compatibility level. It should say just vanilla, boom, mbf or mbf21.',
+    ],
+    [
+      "id24",
+      "map.wad is made for ID24, which the editor can't build. It builds vanilla, Boom, MBF and MBF21 maps.",
+    ],
+  ])("refuses COMPLVL %j", (declared, message) => {
+    expect(() => read(withComplevelLump(mbfWad, declared))).toThrow(
+      new WadFileError(message),
+    );
   });
+
+  it.each<[Complevel | undefined, boolean]>([
+    [undefined, false],
+    ["boom", true],
+    ["mbf", false],
+  ])(
+    "reads a thing with the reserved bit at %s as not in co-op: %s",
+    (complevel, notCoop) => {
+      const [doom] = read(mbfWad);
+      const junk = {
+        ...doom,
+        complevel,
+        things: doom.things.map((thing, index) =>
+          index === 1
+            ? { ...thing, flags: thing.flags | 0x0100 | 0x0040 }
+            : thing,
+        ),
+      };
+      const { map } = decompileMap(junk);
+      expect(Boolean(map.things[1].notCoop)).toBe(notCoop);
+      expect(map.things[1]).not.toHaveProperty("friendly");
+      expect(map.things[1]).toMatchObject({ skills: ["hard"], ambush: true });
+    },
+  );
 });

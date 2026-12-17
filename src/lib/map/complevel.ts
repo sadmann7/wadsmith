@@ -68,15 +68,20 @@ export function thingFlagsLevel(
 const thingNotDeathmatch = 0x0020;
 const thingNotCoop = 0x0040;
 const thingFriendly = 0x0080;
-// Boom and MBF ignore the flags past vanilla's on a thing with this bit set,
-// which old editors left behind with junk in the other bits.
+// Old editors set this bit and left junk in the ones above it, so MBF and
+// later ignore those on such a thing.
 const thingReserved = 0x0100;
 
-export function thingFlags(flags: number) {
-  const kept = flags & thingReserved ? 0 : flags;
+// The flags past vanilla's that the game honors at a level. With no level
+// given, a thing with the reserved bit has none, as it would in an old map.
+export function thingFlags(flags: number, level?: Complevel) {
+  const junk = flags & thingReserved && (!level || atLeast(level, "mbf"));
+  const kept = level === "vanilla" || junk ? 0 : flags;
   return {
     notDeathmatch: Boolean(kept & thingNotDeathmatch),
     notCoop: Boolean(kept & thingNotCoop),
-    friendly: Boolean(kept & thingFriendly),
+    friendly: Boolean(
+      kept & thingFriendly && (!level || atLeast(level, "mbf")),
+    ),
   };
 }
