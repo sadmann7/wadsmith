@@ -82,6 +82,11 @@ export interface ImportReport {
   renumberedTags: number;
   clampedHeights: number;
   clampedOffsets: number;
+  mapInfo: [string, string][];
+  roundedPoints: number;
+  largestShift: number;
+  mergedPoints: number;
+  changedWalls: Record<string, number>;
 }
 
 interface Edge {
@@ -176,6 +181,11 @@ export function decompileMap(
     renumberedTags: 0,
     clampedHeights: 0,
     clampedOffsets: 0,
+    mapInfo: wad.info ?? [],
+    roundedPoints: wad.udmf?.rounded.points ?? 0,
+    largestShift: wad.udmf?.rounded.largestShift ?? 0,
+    mergedPoints: wad.udmf?.rounded.merged ?? 0,
+    changedWalls: {},
   };
   const { doom, clamped, fittedSides, pastSpecials } = fitWords(wad, report);
   const replaced = new Set<string>();

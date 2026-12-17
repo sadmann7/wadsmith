@@ -7,9 +7,11 @@ import {
 import * as React from "react";
 
 import type { VanillaLimits } from "@/hooks/use-vanilla-limits";
+import type { ImportedFrom } from "@/lib/episodes/episode-data";
 import type { GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
 
+import { importedNote, LossList } from "@/components/episodes/loss-list";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -65,6 +67,7 @@ interface BuildDialogProps {
   game: GameInfo;
   context: CheckContext;
   limits: VanillaLimits;
+  imported?: ImportedFrom;
   onBuild: (fileName: string) => string | null;
   onShow: (issue: CheckedIssue) => void;
   onClose: () => void;
@@ -77,6 +80,7 @@ export function BuildDialog({
   game,
   context,
   limits,
+  imported,
   onBuild,
   onShow,
   onClose,
@@ -183,6 +187,13 @@ export function BuildDialog({
               })}
             </ul>
           </section>
+          {imported ? (
+            <LossList
+              title="Not in the WAD"
+              note={importedNote(imported.file)}
+              rows={imported.losses}
+            />
+          ) : null}
         </div>
         <DialogFooter className="justify-between">
           <p

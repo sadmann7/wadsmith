@@ -30,6 +30,7 @@ import {
 import * as React from "react";
 
 import type { ProblemScope } from "@/lib/editor/selection-problems";
+import type { ImportedFrom } from "@/lib/episodes/episode-data";
 import type { LivePeer } from "@/lib/episodes/live";
 import type {
   GameMap,
@@ -411,6 +412,7 @@ interface AppProps {
   sky?: string;
   intertext?: string;
   description?: string;
+  imported?: ImportedFrom;
   saveStatus: "saving" | "saved" | "failed" | "session";
   onSave: (map: GameMap, options?: { remote?: boolean }) => void;
   watchExternal: (listener: (map: GameMap) => void) => () => void;
@@ -475,6 +477,7 @@ export function EditorScreen({
   sky,
   intertext,
   description = "",
+  imported,
   saveStatus,
   onSave,
   watchExternal,
@@ -4646,6 +4649,7 @@ export function EditorScreen({
           game={iwadGame}
           context={context}
           limits={limits}
+          imported={imported}
           onBuild={(fileName) => {
             try {
               downloadWad(

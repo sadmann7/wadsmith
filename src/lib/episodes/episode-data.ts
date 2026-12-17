@@ -1,6 +1,7 @@
 import type { CheckedIssue } from "@/lib/map/checks";
 import type { Complevel, GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
+import type { LossRow } from "@/lib/wad/import-losses";
 
 import { defined } from "@/lib/defined";
 import {
@@ -42,6 +43,14 @@ export interface EpisodeMap {
   map: GameMap;
   broken?: boolean;
   cloud?: CloudLink;
+  // What importing it from a WAD left out or changed, which a build can't
+  // bring back.
+  imported?: ImportedFrom;
+}
+
+export interface ImportedFrom {
+  file: string;
+  losses: LossRow[];
 }
 
 export type LevelDetails = Partial<
@@ -466,15 +475,18 @@ export function serializeEpisode(episode: Episode, maps: EpisodeMap[]) {
     project: { name: episode.name },
     maps: bySlot(maps)
       .filter((entry) => !entry.broken)
-      .map(({ slot, description, par, music, sky, intertext, map }) => ({
-        slot,
-        description,
-        par,
-        ...(music ? { music } : {}),
-        ...(sky ? { sky } : {}),
-        ...(intertext ? { intertext } : {}),
-        map,
-      })),
+      .map(
+        ({ slot, description, par, music, sky, intertext, map, imported }) => ({
+          slot,
+          description,
+          par,
+          ...(music ? { music } : {}),
+          ...(sky ? { sky } : {}),
+          ...(intertext ? { intertext } : {}),
+          ...(imported ? { imported } : {}),
+          map,
+        }),
+      ),
   });
 }
 
@@ -517,7 +529,8 @@ export function parseEpisodeBackup(text: string) {
       (value.par as number) <= maxPar
         ? (value.par as number)
         : null;
-    return createMapEntry(episode.id, slot, parseMap(value.map), {
+    const imported = importedField(value.imported);
+    const entry = createMapEntry(episode.id, slot, parseMap(value.map), {
       par,
       description:
         typeof value.description === "string"
@@ -530,8 +543,24 @@ export function parseEpisodeBackup(text: string) {
           ? value.intertext.trim().slice(0, maxIntertextLength) || undefined
           : undefined,
     });
+    return imported ? { ...entry, imported } : entry;
   });
   return { episode, maps };
+}
+
+function importedField(value: unknown): ImportedFrom | undefined {
+  const { file, losses } = (value ?? {}) as Partial<ImportedFrom>;
+  if (typeof file !== "string" || !Array.isArray(losses)) return undefined;
+  const rows = losses.filter(
+    (row): row is LossRow =>
+      typeof row?.label === "string" && typeof row?.detail === "string",
+  );
+  return rows.length > 0
+    ? {
+        file: file.slice(0, maxNameLength),
+        losses: rows.map(({ label, detail }) => ({ label, detail })),
+      }
+    : undefined;
 }
 
 export function formatPar(par: number | null) {

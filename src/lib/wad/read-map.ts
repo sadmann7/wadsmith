@@ -1,6 +1,7 @@
 import type { ActionChange } from "@/lib/map/hexen-actions";
 import type { Point } from "@/lib/map/types";
 
+import { defined } from "@/lib/defined";
 import { getIsMapLump } from "@/lib/engine/game";
 
 import { type GameFile, readLumps, WadFileError } from "./inspect";
@@ -51,6 +52,9 @@ export interface DoomMap {
   sectors: DoomSector[];
   things: DoomThing[];
   title?: string;
+  // The fields of its UMAPINFO entry besides the title, which the editor
+  // doesn't carry over.
+  info?: [string, string][];
   udmf?: UdmfImport;
 }
 
@@ -60,12 +64,18 @@ const text = new TextDecoder("latin1");
 export function readMaps(files: GameFile[]): DoomMap[] {
   const maps = new Map<string, DoomMap>();
   const titles = new Map<string, string>();
+  const info = new Map<string, [string, string][]>();
   for (const file of files) {
     const lumps = readLumps(file);
     for (const [index, lump] of lumps.entries()) {
       if (lump.name === "DEHACKED" || lump.name === "UMAPINFO") {
         for (const [slot, title] of readTitles(lump.name, lump.data)) {
           titles.set(slot, title);
+        }
+      }
+      if (lump.name === "UMAPINFO") {
+        for (const [slot, fields] of readLevelInfo(lump.data)) {
+          info.set(slot, fields);
         }
       }
       if (!getIsMapLump(lump.name)) continue;
@@ -93,9 +103,15 @@ export function readMaps(files: GameFile[]): DoomMap[] {
     throw new WadFileError("There are no maps in these files.");
   }
   return [...maps.values()]
-    .map((map) =>
-      titles.has(map.slot) ? { ...map, title: titles.get(map.slot) } : map,
-    )
+    .map((map) => {
+      const title = titles.get(map.slot);
+      const fields = info.get(map.slot) ?? [];
+      return {
+        ...map,
+        ...(title ? { title } : {}),
+        ...(fields.length > 0 ? { info: fields } : {}),
+      };
+    })
     .toSorted((a, b) => a.slot.localeCompare(b.slot));
 }
 
@@ -135,6 +151,28 @@ function readTitles(lumpName: string, data: Uint8Array) {
     }
   }
   return titles;
+}
+
+const infoKey = /^\s*([A-Za-z_]\w*)\s*=/gm;
+
+function readLevelInfo(data: Uint8Array) {
+  const levels: [string, [string, string][]][] = [];
+  for (const [, slot, body] of text.decode(data).matchAll(levelInfo)) {
+    const keys = [...body.matchAll(infoKey)];
+    const fields = keys.flatMap((match, at): [string, string][] => {
+      const key = match[1].toLowerCase();
+      if (key === "levelname") return [];
+      const start = defined(match.index) + match[0].length;
+      const value = body
+        .slice(start, keys[at + 1]?.index ?? body.length)
+        .replace(/"/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      return [[key, value]];
+    });
+    levels.push([slot.toUpperCase(), fields]);
+  }
+  return levels;
 }
 
 // Titles often repeat the slot, as in "MAP01: Entryway".

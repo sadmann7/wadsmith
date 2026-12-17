@@ -25,6 +25,8 @@ import {
   mapStatus,
 } from "@/lib/episodes/episode-data";
 
+import { ImportedLosses } from "./loss-list";
+
 const statusIcons = {
   ready: { icon: CircleCheck, className: "text-success" },
   warning: { icon: TriangleAlert, className: "text-warning" },
@@ -164,6 +166,7 @@ export function EpisodeBuildDialog({
               </p>
             ) : null}
           </section>
+          <ImportedLosses maps={maps} />
         </div>
         <DialogFooter className="justify-between">
           <p
