@@ -14,6 +14,9 @@ export interface LeftOutFile {
   lumps: string[] | null;
   // Maps a later file has its own of.
   replaced?: string[];
+  // A kept file's DEHACKED, sprites and sounds, which a build carries only
+  // when one of its maps has a custom thing.
+  mod?: string[];
 }
 
 const classicParts = new Set([
@@ -35,13 +38,11 @@ const marker = /^[PFS]{1,2}\d?_(START|END)$/;
 const spriteMarker = /^S{1,2}_(START|END)$/;
 const soundLump = /^D[SP][A-Z0-9_]+$/;
 
-// A map in a later file replaces one in the same slot. A resource file keeps
-// its textures for builds, and its DEHACKED, sprites and sounds only when a
-// map has a custom thing, as modLumps decides.
+// A map in a later file replaces one in the same slot, and a file kept as a
+// resource keeps its textures for builds.
 export function leftOutLumps(
   files: GameFile[],
   getIsKept: (file: GameFile) => boolean,
-  { hasCustomThings = false } = {},
 ): LeftOutFile[] {
   const read = files.map((file) => readLumps(file));
   const lastOwner = new Map<string, number>();
@@ -53,11 +54,9 @@ export function leftOutLumps(
   return files.flatMap((file, at) => {
     const lumps = read[at];
     const isKept = getIsKept(file);
-    const sendsMod =
-      isKept &&
-      hasCustomThings &&
-      lumps.some((lump) => lump.name === "DEHACKED");
+    const hasPatch = isKept && lumps.some((lump) => lump.name === "DEHACKED");
     const left: string[] = [];
+    const mod: string[] = [];
     const replaced: string[] = [];
     let inMap: "classic" | "udmf" | null = null;
     let inSprites = false;
@@ -78,7 +77,7 @@ export function leftOutLumps(
       inMap = null;
       if (spriteMarker.test(lump.name)) {
         inSprites = lump.name.endsWith("START");
-        if (!sendsMod) left.push(lump.name);
+        if (!hasPatch) left.push(lump.name);
         continue;
       }
       if (marker.test(lump.name)) {
@@ -87,21 +86,20 @@ export function leftOutLumps(
         continue;
       }
       if (lump.name === "UMAPINFO") continue;
-      const isCarried = inSprites
-        ? sendsMod
-        : inTextures || textureLump.test(lump.name)
-          ? isKept
-          : lump.name === "DEHACKED" || soundLump.test(lump.name)
-            ? sendsMod
-            : false;
-      if (!isCarried) left.push(lump.name);
+      const isMod =
+        inSprites || lump.name === "DEHACKED" || soundLump.test(lump.name);
+      if (isMod && hasPatch) mod.push(lump.name);
+      else if (!(isKept && (inTextures || textureLump.test(lump.name)))) {
+        left.push(lump.name);
+      }
     }
-    return left.length > 0 || replaced.length > 0
+    return left.length > 0 || replaced.length > 0 || mod.length > 0
       ? [
           {
             file: file.name,
             lumps: left,
             ...(replaced.length > 0 ? { replaced } : {}),
+            ...(mod.length > 0 ? { mod } : {}),
           },
         ]
       : [];

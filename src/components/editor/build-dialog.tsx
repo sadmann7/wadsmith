@@ -31,6 +31,7 @@ import {
   warpArgs,
 } from "@/lib/engine/game";
 import { buildChecks, type CheckedIssue, issueText } from "@/lib/map/checks";
+import { getUsesCustomThings } from "@/lib/wad/custom-things";
 import { importedRows } from "@/lib/wad/import-losses";
 
 const statusIcons = {
@@ -194,7 +195,7 @@ export function BuildDialog({
             <LossList
               title="Not in the WAD"
               note={importedNote(imported.file)}
-              rows={importedRows(imported, level)}
+              rows={importedRows(imported, level, getUsesCustomThings([map]))}
             />
           ) : null}
         </div>

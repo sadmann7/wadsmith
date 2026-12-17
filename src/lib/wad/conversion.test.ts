@@ -67,7 +67,7 @@ describe("the MAP07 fixtures", () => {
       importedFrom("source.wad", maps[0], [], "Freedoom") ?? undefined,
     );
     const text = (level: Parameters<typeof importedRows>[1]) =>
-      importedRows(imported, level)
+      importedRows(imported, level, false)
         .map((row) => row.detail)
         .join("\n");
     expect(text({ par: null })).toContain("partime 42, music D_RUNNIN");
@@ -84,15 +84,18 @@ describe("the MAP07 fixtures", () => {
       ),
     );
     const file = { name: "mod.wad", data: wad };
-    expect(leftOutLumps([file], () => true, { hasCustomThings: true })).toEqual(
-      [{ file: "mod.wad", lumps: ["CREDITS", "D_RUNNIN"] }],
-    );
-    expect(leftOutLumps([file], () => true)[0].lumps).toEqual([
-      "DEHACKED",
-      "DSEMBER",
-      "CREDITS",
-      "D_RUNNIN",
-    ]);
+    const [kept] = leftOutLumps([file], () => true);
+    expect(kept).toEqual({
+      file: "mod.wad",
+      lumps: ["CREDITS", "D_RUNNIN"],
+      mod: ["DEHACKED", "DSEMBER"],
+    });
+    const labels = (hasCustomThings: boolean) =>
+      importLosses([], [kept], "Freedoom", hasCustomThings).map(
+        (row) => row.label,
+      );
+    expect(labels(true)).toEqual(["2 lumps"]);
+    expect(labels(false)).toEqual(["2 lumps", "2 patch lumps"]);
     expect(leftOutLumps([file], () => false)[0].lumps).toEqual([
       "PNAMES",
       "TEXTURE1",
@@ -112,7 +115,7 @@ describe("the MAP07 fixtures", () => {
       replaced: ["MAP07"],
     });
     expect(
-      importLosses([], [first], "Freedoom").map((row) => row.label),
+      importLosses([], [first], "Freedoom", false).map((row) => row.label),
     ).toEqual(["2 lumps", "1 replaced map"]);
   });
 });
@@ -177,7 +180,12 @@ describe.skipIf(!existsSync(freedoom))("rebuilt walls", () => {
     ]).filter((map) => map.slot === "MAP12");
     const { report } = convertMap(doom);
     expect(report.changedWalls["METAL2 → DOORTRAK"]).toBeGreaterThan(0);
-    const text = importLosses([{ slot: "MAP12", report }], [], "Freedoom")
+    const text = importLosses(
+      [{ slot: "MAP12", report }],
+      [],
+      "Freedoom",
+      false,
+    )
       .map((row) => row.detail)
       .join("\n");
     expect(text).toContain("METAL2 → DOORTRAK");
@@ -197,7 +205,7 @@ function disclosed(files: GameFile[], skipped: string[] = []) {
       ...skipped,
     ].map((file) => ({ file, lumps: null })),
   ];
-  const rows = importLosses(maps, leftOut, "Freedoom");
+  const rows = importLosses(maps, leftOut, "Freedoom", false);
   return {
     maps,
     rows,

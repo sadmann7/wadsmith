@@ -81,6 +81,7 @@ describe("the JADE episode", () => {
       slot: "MAP07",
       settings: [["partime", "42"]] as [string, string][],
       losses: [{ label: "1 lump", detail: "source.wad CREDITS." }],
+      mod: [],
     };
     const { episode, maps: restored } = parseEpisodeBackup(
       serializeEpisode(

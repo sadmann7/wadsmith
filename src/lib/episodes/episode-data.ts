@@ -622,7 +622,7 @@ function lumpField(field: unknown) {
 }
 
 function importedField(value: unknown): ImportedFrom | undefined {
-  const { file, slot, settings, losses } = (value ??
+  const { file, slot, settings, losses, mod } = (value ??
     {}) as Partial<ImportedFrom>;
   if (
     typeof file !== "string" ||
@@ -639,12 +639,14 @@ function importedField(value: unknown): ImportedFrom | undefined {
   const rows = losses.filter(
     (row): row is LossRow => isText(row?.label) && isText(row?.detail),
   );
-  return fields.length > 0 || rows.length > 0
+  const patches = Array.isArray(mod) ? mod.filter(isText) : [];
+  return fields.length > 0 || rows.length > 0 || patches.length > 0
     ? {
         file: file.slice(0, maxNameLength),
         slot: slot.slice(0, 8),
         settings: fields.map(([key, text]) => [key, text]),
         losses: rows.map(({ label, detail }) => ({ label, detail })),
+        mod: patches,
       }
     : undefined;
 }

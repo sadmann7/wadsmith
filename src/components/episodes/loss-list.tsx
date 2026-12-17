@@ -1,6 +1,7 @@
 import type { Dependency } from "@/lib/episodes/dependencies";
 import type { EpisodeMap } from "@/lib/episodes/episode-data";
 
+import { getUsesCustomThings } from "@/lib/wad/custom-things";
 import { importedRows, type LossRow } from "@/lib/wad/import-losses";
 
 interface LossListProps {
@@ -54,13 +55,14 @@ interface ImportedLossesProps {
 }
 
 export function ImportedLosses({ maps }: ImportedLossesProps) {
+  const hasCustomThings = getUsesCustomThings(maps.map((entry) => entry.map));
   return maps.map((entry) =>
     entry.imported ? (
       <LossList
         key={entry.id}
         title={`Not in the WAD: ${entry.slot}`}
         note={importedNote(entry.imported.file)}
-        rows={importedRows(entry.imported, entry)}
+        rows={importedRows(entry.imported, entry, hasCustomThings)}
       />
     ) : null,
   );

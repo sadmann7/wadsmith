@@ -22,12 +22,16 @@ export function importLosses(
   maps: ConvertedMap[],
   leftOut: LeftOutFile[],
   gameLabel: string,
+  hasCustomThings: boolean,
 ): LossRow[] {
   return [
     ...settingsRow(
       maps.map(({ slot, report }) => ({ slot, fields: report.mapInfo })),
     ),
     ...otherLosses(maps, leftOut, gameLabel),
+    ...modRow(
+      hasCustomThings ? [] : leftOut.flatMap((file) => modOf(file) ?? []),
+    ),
   ];
 }
 
@@ -36,6 +40,8 @@ export interface ImportedFrom {
   slot: string;
   settings: [string, string][];
   losses: LossRow[];
+  // Kept files' DEHACKED, sprites and sounds, as "file LUMP, LUMP".
+  mod: string[];
 }
 
 export interface LevelSettings {
@@ -51,15 +57,18 @@ export function importedFrom(
   gameLabel: string,
 ): ImportedFrom | null {
   const losses = otherLosses([map], leftOut, gameLabel);
-  return losses.length > 0 || map.report.mapInfo.length > 0
-    ? { file, slot: map.slot, settings: map.report.mapInfo, losses }
+  const mod = leftOut.flatMap((entry) => modOf(entry) ?? []);
+  return losses.length > 0 || map.report.mapInfo.length > 0 || mod.length > 0
+    ? { file, slot: map.slot, settings: map.report.mapInfo, losses, mod }
     : null;
 }
 
-// A setting the map has since been given again no longer counts as lost.
+// A setting the map has since been given again no longer counts as lost, and
+// a patch goes out when any map in the build has a custom thing.
 export function importedRows(
-  { slot, settings, losses }: ImportedFrom,
+  { slot, settings, losses, mod }: ImportedFrom,
   level: LevelSettings,
+  hasCustomThings: boolean,
 ): LossRow[] {
   const restored = (key: string, value: string) =>
     (key === "partime" && level.par === Number(value)) ||
@@ -74,6 +83,25 @@ export function importedRows(
       },
     ]),
     ...losses,
+    ...modRow(hasCustomThings ? [] : mod),
+  ];
+}
+
+function modOf(file: LeftOutFile) {
+  return file.mod ? `${file.file} ${file.mod.join(", ")}` : null;
+}
+
+function modRow(mod: string[]): LossRow[] {
+  if (mod.length === 0) return [];
+  const count = mod.reduce(
+    (total, entry) => total + entry.split(", ").length,
+    0,
+  );
+  return [
+    {
+      label: plural(count, "patch lump"),
+      detail: `DEHACKED, sprites and sounds go out only with a map that has a custom thing: ${mod.join("; ")}.`,
+    },
   ];
 }
 

@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { getUsesCustomThings } from "@/lib/wad/custom-things";
 import {
   type ImportedFrom,
   importedFrom,
@@ -36,8 +37,7 @@ const plural = (count: number, one: string, many = `${one}s`) =>
 interface WadImportDialogProps {
   fileName: string;
   maps: ImportedMap[];
-  // What the files leave out when only these maps are built.
-  leftOutFor: (maps: GameMap[]) => LeftOutFile[];
+  leftOut: LeftOutFile[];
   slots: string[];
   game: GameInfo;
   onImport: (
@@ -49,7 +49,7 @@ interface WadImportDialogProps {
 export function WadImportDialog({
   fileName,
   maps,
-  leftOutFor,
+  leftOut,
   slots,
   game,
   onImport,
@@ -61,8 +61,9 @@ export function WadImportDialog({
   const chosen = maps.filter((entry) => picked.includes(entry.slot));
   const rows = importLosses(
     chosen,
-    leftOutFor(chosen.map((entry) => entry.map)),
+    leftOut,
     game.label,
+    getUsesCustomThings(chosen.map((entry) => entry.map)),
   );
   const split = chosen.reduce(
     (total, entry) => total + entry.report.splitSectors,
@@ -158,12 +159,7 @@ export function WadImportDialog({
                 chosen.map((entry) => ({
                   map: entry.map,
                   slot: target(entry),
-                  imported: importedFrom(
-                    fileName,
-                    entry,
-                    leftOutFor([entry.map]),
-                    game.label,
-                  ),
+                  imported: importedFrom(fileName, entry, leftOut, game.label),
                 })),
               )
             }
