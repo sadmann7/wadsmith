@@ -24,7 +24,7 @@ export function LossList({ title, note, rows }: LossListProps) {
         {rows.map((row, index) => (
           <div
             key={index}
-            className="grid grid-cols-[140px_minmax(0,1fr)] gap-3 text-sm"
+            className="grid gap-0.5 text-sm sm:grid-cols-[140px_minmax(0,1fr)] sm:gap-3"
           >
             <dt className="text-foreground">{row.label}</dt>
             <dd className="m-0 text-muted-foreground">{row.detail}</dd>
