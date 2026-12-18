@@ -6,6 +6,8 @@ import {
   higherLevel,
   lineLevel,
   sectorLevel,
+  thingFlags,
+  thingFlagsLevel,
   thingLevel,
 } from "@/lib/map/complevel";
 import { mbf21CodePointers } from "@/lib/map/dehacked";
@@ -262,6 +264,7 @@ function mapLevel(lumps: Lump[]): Complevel {
   }
   for (const { view, at } of records(find("THINGS"), thingSize)) {
     raise(thingLevel(view.getInt16(at + 6, true)));
+    raise(thingFlagsLevel(thingFlags(view.getUint16(at + 8, true))));
   }
   return level;
 }

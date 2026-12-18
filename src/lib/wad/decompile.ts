@@ -30,9 +30,12 @@ import {
   thingKinds,
 } from "@/lib/map/catalog";
 import {
-  higherLevel,
+  atLeast,
+  complevelLabels,
   lineLevel,
   sectorLevel,
+  thingFlags,
+  thingFlagsLevel,
   thingLevel,
 } from "@/lib/map/complevel";
 import {
@@ -121,9 +124,6 @@ const lineReserved = 0x0800;
 const vanillaLineFlags = 0x01ff;
 const thingAmbush = 0x0008;
 const thingMultiplayer = 0x0010;
-const thingNotDeathmatch = 0x0020;
-const thingNotCoop = 0x0040;
-const thingFriendly = 0x0080;
 const skillFlags: [ThingSkill, number][] = [
   ["easy", 0x0001],
   ["medium", 0x0002],
@@ -151,7 +151,7 @@ const thingKindOf = new Map<number, ThingKind>(
 export function decompileMap(
   wad: DoomMap,
   names: TextureNames = freedoomNames,
-): { map: GameMap; report: ImportReport } {
+): { map: GameMap; report: ImportReport; levelProblem?: string } {
   const walls = new Set(names.walls);
   const flats = new Set(names.flats);
   const middles = new Set(names.middles);
@@ -806,6 +806,10 @@ export function decompileMap(
       return;
     }
     const enemy = kind === "custom" || thingCatalog[kind].category === "enemy";
+    const { notDeathmatch, notCoop, friendly } = thingFlags(
+      source.flags,
+      wad.complevel,
+    );
     things.push({
       id: `t${index}`,
       kind,
@@ -816,9 +820,9 @@ export function decompileMap(
       ...(skills.length > 0 && skills.length < 3 ? { skills } : {}),
       ...(enemy && source.flags & thingAmbush ? { ambush: true } : {}),
       ...(source.flags & thingMultiplayer ? { multiplayer: true } : {}),
-      ...(source.flags & thingNotDeathmatch ? { notDeathmatch: true } : {}),
-      ...(source.flags & thingNotCoop ? { notCoop: true } : {}),
-      ...(enemy && source.flags & thingFriendly ? { friendly: true } : {}),
+      ...(notDeathmatch ? { notDeathmatch } : {}),
+      ...(notCoop ? { notCoop } : {}),
+      ...(enemy && friendly ? { friendly } : {}),
     });
   });
 
@@ -894,18 +898,33 @@ export function decompileMap(
     });
   }
 
-  let complevel: Complevel = "vanilla";
-  for (const line of doom.lines) {
+  let needed: Complevel = "vanilla";
+  let neededBy = "";
+  const raise = (level: Complevel, by: string) => {
+    if (atLeast(needed, level)) return;
+    needed = level;
+    neededBy = by;
+  };
+  doom.lines.forEach((line, index) => {
     const flags = line.flags & lineReserved ? 0 : line.flags;
-    complevel = higherLevel(complevel, lineLevel(line.special, flags));
+    raise(lineLevel(line.special, flags), `linedef ${index}`);
+  });
+  doom.sectors.forEach((sector, index) => {
+    raise(sectorLevel(sector.special), `sector ${index}`);
+  });
+  doom.things.forEach((thing, index) => {
+    raise(thingLevel(thing.type), `thing ${index}`);
+  });
+  for (const thing of things) {
+    raise(thingFlagsLevel(thing), `thing ${thing.id.slice(1)}`);
   }
-  for (const sector of doom.sectors) {
-    complevel = higherLevel(complevel, sectorLevel(sector.special));
-  }
-  for (const thing of doom.things) {
-    complevel = higherLevel(complevel, thingLevel(thing.type));
-  }
+  const declared = wad.complevel;
+  const complevel = declared && atLeast(declared, needed) ? declared : needed;
   return {
+    ...(declared &&
+      declared !== complevel && {
+        levelProblem: `Its COMPLVL lump asks for ${complevelLabels[declared]}, but ${neededBy} needs ${complevelLabels[needed]}. Set COMPLVL to ${needed} and import it again.`,
+      }),
     map: {
       name: doom.title ?? doom.slot,
       ...(complevel === "vanilla" ? {} : { complevel }),
