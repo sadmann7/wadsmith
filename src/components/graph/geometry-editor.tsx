@@ -477,8 +477,8 @@ export function GeometryEditor() {
                     .join(" ")}
                   fill="none"
                   stroke={sectorStroke(sector)}
-                  strokeWidth={1.5}
-                  strokeDasharray="2 5"
+                  strokeWidth={2}
+                  strokeDasharray="3 5"
                   vectorEffect="non-scaling-stroke"
                 />
               ),
@@ -875,7 +875,7 @@ function regionPath(region: Region) {
 
 // The sampled point farthest from every edge, so a label clears the holes.
 function labelPoint(region: Region): Point {
-  const loops = [region.outline, ...region.holes];
+  const loops = [region.outline, ...region.holes, ...region.loose];
   const points = region.outline.points;
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
@@ -927,7 +927,7 @@ function edgeDistance(point: Point, a: Point, b: Point) {
 }
 
 function sectorFill(sector: string, isSelected: boolean) {
-  return `color-mix(in oklab, var(${sectorToken(sector)}) ${isSelected ? 45 : 22}%, transparent)`;
+  return `color-mix(in oklab, var(${sectorToken(sector)}) ${isSelected ? 55 : 32}%, transparent)`;
 }
 
 const sectorTokens = [
@@ -937,8 +937,6 @@ const sectorTokens = [
   "--color-brand",
   "--color-destructive",
   "--color-primary",
-  "--color-map-sector-lift",
-  "--color-map-sector-secret",
 ];
 
 function sectorToken(sector: string) {
