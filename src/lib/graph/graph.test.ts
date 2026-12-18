@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import type { GameMap } from "@/lib/map/types";
+import type { GameMap, Point } from "@/lib/map/types";
 import type { Lump } from "@/lib/wad/compile";
 
 import { defined } from "@/lib/defined";
@@ -385,7 +385,64 @@ describe("refusing edits the game can't build", () => {
     const fine = moveVertices(demo, { [corner]: { x: 312, y: 56 } });
     expect(moveProblem(demo, fine, [corner])).toBeNull();
   });
+
+  it("checks lines that a dropped vertex was merged into", () => {
+    const outer = defined(vertexNear(demo, { x: 0, y: 0 }));
+    const target = defined(vertexNear(demo, { x: 320, y: 64 }));
+    const merged = moveVertices(demo, { [outer]: demo.vertices[target] });
+    expect(moveProblem(demo, merged, [outer])).toBe(
+      "That move makes lines cross.",
+    );
+  });
+
+  it("refuses a corner dropped in the middle of a wall", () => {
+    const corner = defined(vertexNear(demo, { x: 320, y: 64 }));
+    const touching = moveVertices(demo, { [corner]: { x: 320, y: 0 } });
+    expect(moveProblem(demo, touching, [corner])).toBe(
+      "That move makes lines cross.",
+    );
+  });
+
+  it("refuses every vertex-on-vertex drop that tangles the demo", () => {
+    const ids = Object.keys(demo.vertices);
+    const tangled = (graph: MapGraph) =>
+      Object.values(graph.lines).some((line, index, lines) =>
+        lines
+          .slice(index + 1)
+          .some(
+            (other) =>
+              ![other.from, other.to].some(
+                (end) => end === line.from || end === line.to,
+              ) &&
+              segmentsCross(
+                graph.vertices[line.from],
+                graph.vertices[line.to],
+                graph.vertices[other.from],
+                graph.vertices[other.to],
+              ),
+          ),
+      );
+    const missed = ids.flatMap((id) =>
+      ids
+        .filter((target) => target !== id)
+        .filter((target) => {
+          const after = moveVertices(demo, { [id]: demo.vertices[target] });
+          return tangled(after) && moveProblem(demo, after, [id]) === null;
+        }),
+    );
+    expect(missed).toEqual([]);
+  });
 });
+
+function segmentsCross(a: Point, b: Point, c: Point, d: Point) {
+  const r = { x: b.x - a.x, y: b.y - a.y };
+  const s = { x: d.x - c.x, y: d.y - c.y };
+  const denominator = r.x * s.y - r.y * s.x;
+  if (denominator === 0) return false;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / denominator;
+  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / denominator;
+  return t > 0 && t < 1 && u > 0 && u < 1;
+}
 
 describe("strokes beside a corner off the wall", () => {
   it("splits the crossed wall and folds it into the corner", () => {

@@ -90,15 +90,21 @@ export function GeometryEditor() {
   const svgRef = React.useRef<SVGSVGElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
-  const observeSvg = (svg: SVGSVGElement | null) => {
+  const observeSvg = React.useCallback((svg: SVGSVGElement | null) => {
     svgRef.current = svg;
     if (!svg) return;
-    const observer = new ResizeObserver(() =>
-      setPixels({ width: svg.clientWidth || 1, height: svg.clientHeight || 1 }),
-    );
+    const observer = new ResizeObserver(() => {
+      const width = svg.clientWidth || 1;
+      const height = svg.clientHeight || 1;
+      setPixels((current) =>
+        current.width === width && current.height === height
+          ? current
+          : { width, height },
+      );
+    });
     observer.observe(svg);
     return () => observer.disconnect();
-  };
+  }, []);
 
   const scale = Math.max(
     view.width / pixels.width,

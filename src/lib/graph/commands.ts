@@ -376,19 +376,36 @@ export function moveProblem(
 ): string | null {
   const ids = new Set(moved);
   const touched = Object.entries(after.lines).filter(
-    ([, line]) => ids.has(line.from) || ids.has(line.to),
+    ([id, line]) =>
+      ids.has(line.from) ||
+      ids.has(line.to) ||
+      before.lines[id]?.from !== line.from ||
+      before.lines[id]?.to !== line.to,
   );
   for (const [id, line] of touched) {
     const a = after.vertices[line.from];
     const b = after.vertices[line.to];
     for (const [otherId, other] of Object.entries(after.lines)) {
       if (otherId === id) continue;
-      const shared = [other.from, other.to].some(
-        (end) => end === line.from || end === line.to,
+      const c = after.vertices[other.from];
+      const d = after.vertices[other.to];
+      const isApart = [other.from, other.to].every(
+        (end) => end !== line.from && end !== line.to,
       );
-      if (shared) continue;
       if (
-        crossing(a, b, after.vertices[other.from], after.vertices[other.to])
+        (isApart && crossing(a, b, c, d)) ||
+        [other.from, other.to].some(
+          (end) =>
+            end !== line.from &&
+            end !== line.to &&
+            liesInside(after.vertices[end], a, b),
+        ) ||
+        [line.from, line.to].some(
+          (end) =>
+            end !== other.from &&
+            end !== other.to &&
+            liesInside(after.vertices[end], c, d),
+        )
       ) {
         return "That move makes lines cross.";
       }
@@ -398,6 +415,11 @@ export function moveProblem(
     return "That move leaves a sector with no floor.";
   }
   return null;
+}
+
+function liesInside(point: Point, a: Point, b: Point) {
+  const { distance, t } = distanceToSegment(point, a, b);
+  return distance < 1e-9 && t > 0 && t < 1;
 }
 
 function distanceToSegment(point: Point, a: Point, b: Point) {
