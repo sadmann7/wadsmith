@@ -1508,7 +1508,7 @@ export function EpisodeScreen() {
         await new Promise((done) => setTimeout(done));
         if (run !== importRun.current) return;
         const imported = convertMap(doom, importNames);
-        const problem = storageProblem(imported.map);
+        const problem = imported.levelProblem ?? storageProblem(imported.map);
         if (problem) {
           refused.push(
             found.length === 1 ? problem : `${doom.slot}: ${problem}`,

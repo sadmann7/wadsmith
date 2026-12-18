@@ -2492,13 +2492,16 @@ export function EditorScreen({
   const soundRoom =
     map.sectors.find((room) => room.id === activeSector) ??
     (playerStart ? sectorAt(map, playerStart) : undefined);
-  const soundReached =
-    sound && soundRoom
-      ? soundReach(map, soundRoom.id, assets, {
-          ...sound,
-          custom: customThings,
-        })
-      : null;
+  const soundReached = React.useMemo(
+    () =>
+      sound && soundRoom
+        ? soundReach(map, soundRoom.id, assets, {
+            ...sound,
+            custom: customThings,
+          })
+        : null,
+    [map, soundRoom, assets, sound, customThings],
+  );
 
   const thingRoom = thing ? sectorAt(map, thing) : null;
   const thingMeta = thing

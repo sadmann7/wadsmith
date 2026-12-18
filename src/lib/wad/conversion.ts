@@ -85,7 +85,7 @@ export function leftOutLumps(
         if (!isKept) left.push(lump.name);
         continue;
       }
-      if (lump.name === "UMAPINFO") continue;
+      if (lump.name === "UMAPINFO" || lump.name === "COMPLVL") continue;
       const isMod =
         inSprites || lump.name === "DEHACKED" || soundLump.test(lump.name);
       if (isMod && hasPatch) mod.push(lump.name);

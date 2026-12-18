@@ -106,6 +106,18 @@ describe("the MAP07 fixtures", () => {
     ]);
   });
 
+  it("doesn't list the COMPLVL lump the map keeps", () => {
+    const wad = packTestWad(
+      ["COMPLVL", "CREDITS"].map((name) => ({
+        name,
+        data: new TextEncoder().encode("boom"),
+      })),
+    );
+    expect(
+      leftOutLumps([{ name: "level.wad", data: wad }], () => false),
+    ).toEqual([{ file: "level.wad", lumps: ["CREDITS"] }]);
+  });
+
   it("names a map a later file replaces, even one of the same name", () => {
     const source = fixture("source.wad");
     const [first] = leftOutLumps([source, { ...source }], () => false);

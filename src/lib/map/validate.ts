@@ -37,6 +37,7 @@ import {
   lineLevel,
   linePassUse,
   sectorLevel,
+  thingFlagsLevel,
 } from "./complevel";
 import { formatLimitIssues } from "./format-limits";
 import {
@@ -1962,12 +1963,12 @@ function validateLevels(
     );
   }
   for (const thing of map.things) {
-    const needed: Complevel = thing.friendly
-      ? "mbf"
-      : thing.notDeathmatch || thing.notCoop
-        ? "boom"
-        : "vanilla";
-    needs(`thing-level:${thing.id}`, thing.id, thing.id, needed);
+    needs(
+      `thing-level:${thing.id}`,
+      thing.id,
+      thing.id,
+      thingFlagsLevel(thing),
+    );
   }
 }
 

@@ -1,4 +1,4 @@
-import type { Complevel, GameMap, LineSettings } from "./types";
+import type { Complevel, GameMap, LineSettings, Thing } from "./types";
 
 export const complevels: Complevel[] = ["vanilla", "boom", "mbf", "mbf21"];
 
@@ -55,4 +55,33 @@ export function thingLevel(type: number): Complevel {
   if (type === mbfHelperDog) return "mbf";
   if (boomThings.has(type)) return "boom";
   return "vanilla";
+}
+
+export function thingFlagsLevel(
+  thing: Pick<Thing, "friendly" | "notCoop" | "notDeathmatch">,
+): Complevel {
+  if (thing.friendly) return "mbf";
+  if (thing.notCoop || thing.notDeathmatch) return "boom";
+  return "vanilla";
+}
+
+const thingNotDeathmatch = 0x0020;
+const thingNotCoop = 0x0040;
+const thingFriendly = 0x0080;
+// Old editors set this bit and left junk in the ones above it, so MBF and
+// later ignore those on such a thing.
+const thingReserved = 0x0100;
+
+// The flags past vanilla's that the game honors at a level. With no level
+// given, a thing with the reserved bit has none, as it would in an old map.
+export function thingFlags(flags: number, level?: Complevel) {
+  const junk = flags & thingReserved && (!level || atLeast(level, "mbf"));
+  const kept = level === "vanilla" || junk ? 0 : flags;
+  return {
+    notDeathmatch: Boolean(kept & thingNotDeathmatch),
+    notCoop: Boolean(kept & thingNotCoop),
+    friendly: Boolean(
+      kept & thingFriendly && (!level || atLeast(level, "mbf")),
+    ),
+  };
 }

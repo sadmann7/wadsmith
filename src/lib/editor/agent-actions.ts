@@ -424,7 +424,8 @@ export const agentActions: AgentAction[] = [
       optional({
         name: "name",
         type: "string",
-        description: "Only rooms whose name contains this.",
+        description:
+          "Only rooms whose name contains this. A room's id stands for its name.",
       }),
       optional({
         name: "x",
@@ -441,10 +442,18 @@ export const agentActions: AgentAction[] = [
       ...paging,
     ],
     run: (map, args) => {
-      const query =
-        args.name === undefined ? "" : text(args, "name").toLowerCase();
+      const query = args.name === undefined ? "" : text(args, "name");
+      // The bridge turns text that is exactly a room's name into its id.
+      const named = map.sectors.find((sector) => sector.id === query);
+      const words = [query, named?.name || query].map((item) =>
+        item.toLowerCase(),
+      );
       const rooms = map.sectors
-        .filter((sector) => sector.name.toLowerCase().includes(query))
+        .filter(
+          (sector) =>
+            sector === named ||
+            words.some((item) => sector.name.toLowerCase().includes(item)),
+        )
         .map((sector) => roomSummary(map, sector));
       if (args.x !== undefined && args.y !== undefined) {
         const at = {

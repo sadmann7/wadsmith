@@ -1,8 +1,9 @@
 import type { ActionChange } from "@/lib/map/hexen-actions";
-import type { Point } from "@/lib/map/types";
+import type { Complevel, Point } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { getIsMapLump } from "@/lib/engine/game";
+import { complevels } from "@/lib/map/complevel";
 
 import { type GameFile, readLumps, WadFileError } from "./inspect";
 import { readTextmap, type UdmfImport } from "./udmf";
@@ -55,6 +56,8 @@ export interface DoomMap {
   // The fields of its UMAPINFO entry besides the title, which the editor
   // doesn't carry over.
   info?: [string, string][];
+  // What the WAD's COMPLVL lump asks for.
+  complevel?: Complevel;
   udmf?: UdmfImport;
 }
 
@@ -67,6 +70,7 @@ export function readMaps(files: GameFile[]): DoomMap[] {
   const info = new Map<string, [string, string][]>();
   for (const file of files) {
     const lumps = readLumps(file);
+    const complevel = declaredLevel(file.name, lumps);
     for (const [index, lump] of lumps.entries()) {
       if (lump.name === "DEHACKED" || lump.name === "UMAPINFO") {
         for (const [slot, title] of readTitles(lump.name, lump.data)) {
@@ -80,10 +84,8 @@ export function readMaps(files: GameFile[]): DoomMap[] {
       }
       if (!getIsMapLump(lump.name)) continue;
       if (lumps[index + 1]?.name === "TEXTMAP") {
-        maps.set(
-          lump.name,
-          readUdmfMap(lump.name, file.name, lumps[index + 1].data),
-        );
+        const map = readUdmfMap(lump.name, file.name, lumps[index + 1].data);
+        maps.set(lump.name, complevel ? { ...map, complevel } : map);
         continue;
       }
       const parts = new Map<string, Uint8Array>();
@@ -96,7 +98,8 @@ export function readMaps(files: GameFile[]): DoomMap[] {
           `${lump.name} in ${file.name} is a Hexen-format map, which the editor can't open.`,
         );
       }
-      maps.set(lump.name, parseMap(lump.name, parts));
+      const map = parseMap(lump.name, parts);
+      maps.set(lump.name, complevel ? { ...map, complevel } : map);
     }
   }
   if (maps.size === 0) {
@@ -113,6 +116,23 @@ export function readMaps(files: GameFile[]): DoomMap[] {
       };
     })
     .toSorted((a, b) => a.slot.localeCompare(b.slot));
+}
+
+// Ports read COMPLVL only when it holds exactly a level's name, in any case.
+function declaredLevel(
+  fileName: string,
+  lumps: { name: string; data: Uint8Array }[],
+) {
+  const lump = lumps.findLast((entry) => entry.name === "COMPLVL");
+  if (!lump) return undefined;
+  const named = text.decode(lump.data);
+  const level = named.toLowerCase();
+  if ((complevels as string[]).includes(level)) return level as Complevel;
+  throw new WadFileError(
+    level === "id24"
+      ? `${fileName} is made for ID24, which the editor can't build. It builds vanilla, Boom, MBF and MBF21 maps.`
+      : `${fileName} has a COMPLVL lump that reads ${JSON.stringify(named.slice(0, 16))}, which ports don't read as a compatibility level. It should say just vanilla, boom, mbf or mbf21.`,
+  );
 }
 
 const utf8 = new TextDecoder();
