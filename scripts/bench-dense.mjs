@@ -11,6 +11,13 @@ const root = resolve(import.meta.dirname, "..");
 const out = resolve(process.env.OUT ?? ".cache/dense");
 const origin = process.env.BASE_URL ?? "http://127.0.0.1:3000";
 const tracing = process.env.TRACE === "1";
+const runs = Number(process.env.RUNS ?? 1);
+assert(
+  Number.isSafeInteger(runs) && runs > 0,
+  "RUNS must be a positive integer",
+);
+const targets =
+  "At 5,000 things, target at least 45 fps when zooming and under 100 ms from input to paint at p95.";
 const sizes = ["500", "1000", "5000", "10000", "MAP12"];
 const requested = process.argv.slice(2);
 const viewport = { width: 1280, height: 800 };
@@ -47,6 +54,7 @@ const iwad = readFileSync(resolve(root, "public/engine/freedoom2.wad"));
 const { names } = readWadAssets(iwad, []);
 
 mkdirSync(out, { recursive: true });
+console.log(targets);
 const browser = await chromium.launch({
   channel: process.env.CHANNEL ?? "chrome",
   args: ["--enable-unsafe-swiftshader"],
@@ -58,16 +66,10 @@ try {
     const text = fixture(name, Number(size));
     const map = parseMapFile(text);
     assert.equal(map.things.length, size === "MAP12" ? 716 : Number(size));
-    console.log(`Running ${name}`);
-    const page = await browser.newPage({ viewport });
-    page.setDefaultTimeout(120000);
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    const result = await measure(page, name, text, map);
-    await page.close();
-    assert.deepEqual(errors, []);
-    const record = {
+    const info = {
       name,
+      targets,
+      tracing,
       build,
       chrome: browser.version(),
       node: process.version,
@@ -75,22 +77,85 @@ try {
       sha256: createHash("sha256").update(text).digest("hex"),
       things: map.things.length,
       sectors: map.sectors.length,
-      ...result,
-      isolated: isolatedCosts(text),
     };
-    writeFileSync(
-      resolve(out, `${name}.json`),
-      JSON.stringify(record, null, 2) + "\n",
-    );
-    console.log({
-      name,
-      ...result.ms,
-      zoomFps: result.zoom.fps,
-      panFps: result.pan.fps,
-    });
+    const samples = [];
+    for (let run = 1; run <= runs; run++) {
+      console.log(`Running ${name} (${run}/${runs})`);
+      const stem = runs === 1 ? name : `${name}.${run}`;
+      const page = await browser.newPage({ viewport });
+      page.setDefaultTimeout(120000);
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const result = await measure(page, name, text, map, stem);
+      await page.close();
+      assert.deepEqual(errors, []);
+      const sample = { ...result, isolated: isolatedCosts(text) };
+      writeResult(stem, { ...info, ...sample });
+      samples.push(sample);
+    }
+    const summary = summarize(samples);
+    writeResult(`${name}.summary`, { ...info, runs, ...summary });
+    console.log({ name, runs, ...summary });
   }
 } finally {
   await browser.close();
+}
+
+function writeResult(stem, data) {
+  writeFileSync(
+    resolve(out, `${stem}.json`),
+    JSON.stringify(data, null, 2) + "\n",
+  );
+}
+
+function summarize(samples) {
+  const keys = samples.flatMap((sample) => sample.keys);
+  const stages = samples.map((sample) => sample.ms);
+  function camera(kind) {
+    const moves = samples.map((sample) => sample[kind]);
+    const gaps = moves.flatMap((move) => move.gaps);
+    return {
+      medianFps: median(moves.map((move) => move.fps)),
+      medianChangedFps: median(moves.map((move) => move.changedFps)),
+      medianGap: median(gaps),
+      gapP95: p95(gaps),
+    };
+  }
+  return {
+    medianMs: timings(stages, median),
+    ...(samples.length >= 20 && { p95Ms: timings(stages, p95) }),
+    zoom: camera("zoom"),
+    pan: camera("pan"),
+    medianKeyMs: median(keys.map((key) => key.duration ?? null)),
+    ...keyPercentiles(keys),
+    medianIsolatedMs: timings(
+      samples.flatMap((sample) => sample.isolated),
+      median,
+    ),
+  };
+}
+
+function timings(rows, statistic) {
+  return Object.fromEntries(
+    Object.keys(rows[0])
+      .filter((key) => !key.endsWith("P95"))
+      .map((key) => [key, statistic(rows.map((row) => row[key]))]),
+  );
+}
+
+function median(values) {
+  const sorted = values.toSorted((a, b) => (a ?? 0) - (b ?? 0));
+  const mid = (sorted.length - 1) / 2;
+  const low = sorted[Math.floor(mid)];
+  return low === null ? null : (low + sorted[Math.ceil(mid)]) / 2;
+}
+
+function keyPercentiles(keys) {
+  // Event Timing omits short events below its 16 ms reporting threshold.
+  return {
+    keyP95: p95(keys.map((key) => key.duration ?? 0)) || null,
+    keyFrameP95: p95(keys.map((key) => key.frames)),
+  };
 }
 
 function fixture(name, count) {
@@ -182,7 +247,7 @@ function isolatedCosts(text) {
   return samples;
 }
 
-async function measure(page, name, text, map) {
+async function measure(page, name, text, map, stem) {
   const ms = {};
   async function phase(key, run) {
     if (tracing)
@@ -215,7 +280,7 @@ async function measure(page, name, text, map) {
   await menu.click();
   await page.getByText("Episode home", { exact: true }).click();
   const row = page.locator("tbody tr").nth(1);
-  const finish = tracing ? await trace(page, name) : null;
+  const finish = tracing ? await trace(page, stem) : null;
   await phase("import", async () => {
     await page
       .locator("input[type=file][multiple]")
@@ -254,9 +319,7 @@ async function measure(page, name, text, map) {
   await wait(300);
   const keys = await page.evaluate(() => window.keyTimes);
   assert.equal(keys.length, 20);
-  // Event Timing omits short events below its 16 ms reporting threshold.
-  ms.keyP95 = p95(keys.map((key) => key.duration ?? 0)) || null;
-  ms.keyFrameP95 = p95(keys.map((key) => key.frames));
+  Object.assign(ms, keyPercentiles(keys));
   await phase("edit", async () => {
     const result = await page.evaluate(
       (args) =>
