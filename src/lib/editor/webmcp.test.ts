@@ -50,7 +50,7 @@ describe("the map's WebMCP tools", () => {
       { steps: { action: string; args: unknown[] }[] },
     ];
     expect(request.steps[0].action).toBe("placeThing");
-    expect(request.steps[0].args.slice(0, 2)).toEqual(["imp", "Arena"]);
+    expect(request.steps[0].args).toEqual([{ room: "Arena", kind: "imp" }]);
   });
 
   it("names a key the tool doesn't take", async () => {
