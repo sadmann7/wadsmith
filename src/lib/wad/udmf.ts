@@ -32,6 +32,14 @@ export interface RoundedPoints {
   points: number;
   largestShift: number;
   merged: number;
+  moved: MovedPoint[];
+}
+
+export interface MovedPoint {
+  kind: "corner" | "thing";
+  index: number;
+  from: Point;
+  to: Point;
 }
 
 interface Fields {
@@ -226,6 +234,7 @@ function roundedPoints(
 ): RoundedPoints {
   let points = 0;
   let largestShift = 0;
+  const moved: MovedPoint[] = [];
   exact.forEach((point, index) => {
     const shift = Math.hypot(
       rounded[index].x - point.x,
@@ -234,6 +243,13 @@ function roundedPoints(
     if (shift === 0) return;
     points += 1;
     largestShift = Math.max(largestShift, shift);
+    const isThing = index >= exactVertices.length;
+    moved.push({
+      kind: isThing ? "thing" : "corner",
+      index: isThing ? index - exactVertices.length : index,
+      from: point,
+      to: rounded[index],
+    });
   });
   const spots = new Map<string, Set<string>>();
   vertices.forEach((point, index) => {
@@ -246,7 +262,7 @@ function roundedPoints(
     (total, sources) => total + sources.size - 1,
     0,
   );
-  return { points, largestShift, merged };
+  return { points, largestShift, merged, moved };
 }
 
 function drop(into: Record<string, number>, key: string) {

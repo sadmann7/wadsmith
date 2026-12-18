@@ -1,12 +1,22 @@
 import type { TextureNames } from "@/lib/map/textures";
+import type { GameMap, Point } from "@/lib/map/types";
 
 import { getIsMapLump } from "@/lib/engine/game";
+import { wallKey } from "@/lib/map/geometry";
 
 import { compileLumps } from "./compile";
-import { decompileMap } from "./decompile";
+import { decompileMap, type LossItem } from "./decompile";
+import { maxLossItems } from "./import-losses";
 import { type GameFile, readLumps } from "./inspect";
 import { packWad } from "./pack";
 import { type DoomMap, type DoomSide, readMaps } from "./read-map";
+
+interface ChangedWall {
+  change: string;
+  from: Point;
+  to: Point;
+  wall: string | null;
+}
 
 export interface LeftOutFile {
   file: string;
@@ -108,17 +118,59 @@ export function leftOutLumps(
 
 export function convertMap(doom: DoomMap, names?: TextureNames) {
   const converted = decompileMap(doom, names);
-  converted.report.changedWalls = changedWalls(doom, converted);
+  const walls = changedWallList(doom, converted);
+  const changed: Record<string, number> = {};
+  for (const { change } of walls) changed[change] = (changed[change] ?? 0) + 1;
+  converted.report.changedWalls = changed;
+  converted.report.wallItems = walls
+    .slice(0, maxLossItems)
+    .map(({ change, from, to, wall }) => ({
+      label: `${change.replace(/ → none$/, " → no texture")} at ${formatPoint(from)} to ${formatPoint(to)}`,
+      ...(wall ? { target: wall } : {}),
+    }));
+  converted.report.roundedItems = roundedItems(doom, converted.map);
   return converted;
+}
+
+function roundedItems(doom: DoomMap, map: GameMap): LossItem[] {
+  const moved = doom.udmf?.rounded.moved ?? [];
+  if (moved.length === 0) return [];
+  const cornerWalls = new Map<string, string>();
+  for (const sector of map.sectors) {
+    for (const loop of [sector.vertices, ...(sector.holes ?? [])]) {
+      loop.forEach((id, at) => {
+        if (!cornerWalls.has(id)) {
+          cornerWalls.set(id, wallKey(id, loop[(at + 1) % loop.length]));
+        }
+      });
+    }
+  }
+  const thingIds = new Set(map.things.map((thing) => thing.id));
+  return moved.slice(0, maxLossItems).map(({ kind, index, from, to }) => {
+    const target =
+      kind === "corner"
+        ? cornerWalls.get(`v${index}`)
+        : thingIds.has(`t${index}`)
+          ? `t${index}`
+          : undefined;
+    return {
+      label: `${kind === "corner" ? "Corner" : "Thing"} ${index} at ${formatPoint(from)} moves to ${formatPoint(to)}`,
+      ...(target ? { target } : {}),
+    };
+  });
+}
+
+function formatPoint({ x, y }: Point) {
+  return `(${x}, ${y})`;
 }
 
 // What a rebuilt map shows on each wall, compared with the source where a
 // line comes back with the same ends. A texture the import already reports
 // as replaced isn't counted again.
-export function changedWalls(
+function changedWallList(
   doom: DoomMap,
   { map, report }: Pick<ReturnType<typeof decompileMap>, "map" | "report">,
-): Record<string, number> {
+): ChangedWall[] {
   let again: DoomMap;
   try {
     [again] = readMaps([
@@ -128,8 +180,14 @@ export function changedWalls(
       },
     ]);
   } catch {
-    return {};
+    return [];
   }
+  const vertexAt = new Map(
+    Object.entries(map.vertices).map(([id, { x, y }]) => [
+      `${Math.round(x)},${-Math.round(y)}`,
+      id,
+    ]),
+  );
   const sourceIndex = (built: number) =>
     Number(/^s(\d+)/.exec(map.sectors[built]?.id ?? "")?.[1] ?? -1);
   const sources = new Map<string, DoomMap["lines"]>();
@@ -138,7 +196,7 @@ export function changedWalls(
     sources.set(key, [...(sources.get(key) ?? []), line]);
   }
   const replaced = new Set(report.replacedTextures);
-  const changed: Record<string, number> = {};
+  const changed: ChangedWall[] = [];
   for (const line of again.lines) {
     const candidates = sources.get(endpoints(again, line)) ?? [];
     if (candidates.length !== 1) continue;
@@ -159,8 +217,17 @@ export function changedWalls(
         const name = was[part];
         const now = isOneSided ? built.middle : built[part];
         if (name === "-" || replaced.has(name) || now === name) continue;
-        const key = `${name} → ${now === "-" ? "none" : now}`;
-        changed[key] = (changed[key] ?? 0) + 1;
+        const from = again.vertices[line.start];
+        const to = again.vertices[line.end];
+        const ends = [from, to].map((point) =>
+          vertexAt.get(`${point.x},${point.y}`),
+        );
+        changed.push({
+          change: `${name} → ${now === "-" ? "none" : now}`,
+          from,
+          to,
+          wall: ends[0] && ends[1] ? wallKey(ends[0], ends[1]) : null,
+        });
       }
     }
   }

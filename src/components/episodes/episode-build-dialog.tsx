@@ -166,7 +166,7 @@ export function EpisodeBuildDialog({
               </p>
             ) : null}
           </section>
-          <ImportedLosses maps={maps} />
+          <ImportedLosses maps={maps} onOpenMap={onOpenMap} />
         </div>
         <DialogFooter className="justify-between">
           <p

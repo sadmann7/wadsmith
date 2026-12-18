@@ -1,11 +1,19 @@
+import type { CheckedIssue } from "@/lib/map/checks";
+
 import { orderedChanges } from "@/lib/map/hexen-actions";
 
 import type { LeftOutFile } from "./conversion";
-import type { ApproximateCount, ImportReport } from "./decompile";
+import type { ApproximateCount, ImportReport, LossItem } from "./decompile";
+
+export type { LossItem };
+
+export const maxLossItems = 100;
 
 export interface LossRow {
   label: string;
   detail: string;
+  // The objects it changes, when it changes objects the editor still has.
+  items?: LossItem[];
 }
 
 export interface ConvertedMap {
@@ -87,6 +95,30 @@ export function importedRows(
   ];
 }
 
+// Build checks warn about each loss, showing the first object it changed.
+export function lossIssues(file: string, rows: LossRow[]): CheckedIssue[] {
+  return rows.map((row, index) => {
+    const target = row.items?.find((item) => item.target)?.target;
+    return {
+      id: `source-loss:${index}`,
+      severity: "warning",
+      message: `${row.label} changed or left out`,
+      detail: `From ${file}. ${row.detail}`,
+      ...(target ? { target } : {}),
+    };
+  });
+}
+
+export function importIssues(
+  imported: ImportedFrom | undefined,
+  level: LevelSettings,
+  hasCustomThings: boolean,
+): CheckedIssue[] {
+  return imported
+    ? lossIssues(imported.file, importedRows(imported, level, hasCustomThings))
+    : [];
+}
+
 function modOf(file: LeftOutFile) {
   return file.mod ? `${file.file} ${file.mod.join(", ")}` : null;
 }
@@ -114,7 +146,7 @@ function settingsRow(maps: { slot: string; fields: [string, string][] }[]) {
         listed.reduce((total, entry) => total + entry.fields.length, 0),
         "map setting",
       ),
-      detail: `From UMAPINFO: ${listed
+      detail: `From UMAPINFO or MAPINFO: ${listed
         .map(
           ({ slot, fields }) =>
             `${slot} ${fields.map(([key, value]) => `${key} ${value}`).join(", ")}`,
@@ -130,6 +162,13 @@ function otherLosses(
   gameLabel: string,
 ) {
   const reports = maps.map((entry) => entry.report);
+  const itemsOf = (pick: (report: ImportReport) => LossItem[] | undefined) =>
+    maps.flatMap(({ slot, report }) =>
+      (pick(report) ?? []).map((item) =>
+        maps.length > 1 ? { ...item, label: `${slot} ${item.label}` } : item,
+      ),
+    );
+  const wallItems = itemsOf((report) => report.wallItems);
   const things = tally(reports.map((report) => report.droppedThings));
   const actions = tally(reports.map((report) => report.droppedActions));
   const textures = [
@@ -220,6 +259,7 @@ function otherLosses(
     rows.push({
       label: plural(rounded, "position"),
       detail: `UDMF corners and things with fractions move to whole units, by up to ${formatUnits(shift)}.${merged > 0 ? ` ${plural(merged, "corner")} land${merged === 1 ? "s" : ""} on another and ${merged === 1 ? "becomes" : "become"} one.` : ""}`,
+      ...withItems(itemsOf((report) => report.roundedItems)),
     });
   }
   if (textures.length > 0) {
@@ -243,6 +283,7 @@ function otherLosses(
           ? `: ${removed.map(([change, count]) => `${change.replace(" → none", "")} ×${count}`).join(", ")}`
           : ""
       }.`,
+      ...withItems(wallItems.filter(isRemoved)),
     });
   }
   if (walls.length > 0) {
@@ -252,6 +293,7 @@ function otherLosses(
         "wall texture",
       ),
       detail: `Changed when the rooms are rebuilt: ${walls.map(([change, count]) => `${change} ×${count}`).join(", ")}.`,
+      ...withItems(wallItems.filter((item) => !isRemoved(item))),
     });
   }
   const effects = sum(reports, (report) => report.droppedEffects);
@@ -318,6 +360,14 @@ function otherLosses(
     });
   }
   return rows;
+}
+
+function isRemoved(item: LossItem) {
+  return item.label.includes(" → no texture ");
+}
+
+function withItems(items: LossItem[]) {
+  return items.length > 0 ? { items } : {};
 }
 
 function formatUnits(units: number) {

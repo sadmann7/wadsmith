@@ -265,9 +265,11 @@ import { compileMap, type Lump } from "@/lib/wad/compile";
 import {
   type CustomThings,
   customThingsOf,
+  getUsesCustomThings,
   thingCategory,
   thingLabel,
 } from "@/lib/wad/custom-things";
+import { importIssues } from "@/lib/wad/import-losses";
 
 import type {
   AgentReport,
@@ -834,13 +836,19 @@ export function EditorScreen({
   const isChecking = mapChecks === null;
   const checkedMap = mapChecks?.map ?? null;
   const storageIssue = React.useMemo(() => storageCheck(map), [map]);
+  const hasCustomThings = getUsesCustomThings([map]);
+  const sourceIssues = React.useMemo(
+    () => importIssues(imported, { par, music, sky }, hasCustomThings),
+    [imported, par, music, sky, hasCustomThings],
+  );
   const checks = React.useMemo(
     () => [
       ...(storageIssue ? [storageIssue] : []),
       ...(mapChecks?.issues ?? []),
       ...limitIssues,
+      ...sourceIssues,
     ],
-    [storageIssue, mapChecks, limitIssues],
+    [storageIssue, mapChecks, limitIssues, sourceIssues],
   );
   // A join fix reshapes rooms, too slow to redo on every render of a big map.
   const shownChecks = React.useMemo(
