@@ -154,6 +154,10 @@ export const MapCanvas = React.memo(function MapCanvas({
   const [hover, setHover] = React.useState<string | null>(null);
   const [hasCanvas, setHasCanvas] = React.useState(true);
   const drawThings = React.useRef<DrawThings | null>(null);
+  const handleCanvasUnavailable = React.useCallback(
+    () => setHasCanvas(false),
+    [],
+  );
   const dense = hasCanvas && map.things.length >= denseThings;
   const zooming = React.useRef<{
     zoom: number;
@@ -344,16 +348,19 @@ export const MapCanvas = React.memo(function MapCanvas({
       />
     ));
 
-  const { handles: buttons, marks } = dense
-    ? groupThings(map.things, selection, sound, thingView, step)
-    : {
-        handles: map.things.filter(
-          (thing) =>
-            inArea(area, thing) ||
-            selection.includes(`${thingKeyPrefix}${thing.id}`),
-        ),
-        marks: [],
-      };
+  const grouped = React.useMemo(
+    () =>
+      dense ? groupThings(map.things, selection, sound, thingView, step) : null,
+    [dense, map.things, selection, sound, thingView, step],
+  );
+  const { handles: buttons, marks } = grouped ?? {
+    handles: map.things.filter(
+      (thing) =>
+        inArea(area, thing) ||
+        selection.includes(`${thingKeyPrefix}${thing.id}`),
+    ),
+    marks: [],
+  };
   const nearby = nearbyThings(marks, thingView, step, hover);
   const shown = nearby.length ? new Set([...buttons, ...nearby]) : null;
   const things = (
@@ -522,7 +529,7 @@ export const MapCanvas = React.memo(function MapCanvas({
             marks={marks}
             zoom={step}
             drawRef={drawThings}
-            onUnavailable={() => setHasCanvas(false)}
+            onUnavailable={handleCanvasUnavailable}
           />
         ) : null}
         {things}

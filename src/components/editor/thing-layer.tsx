@@ -102,7 +102,7 @@ interface ThingLayerProps {
   onUnavailable: () => void;
 }
 
-export function ThingLayer({
+export const ThingLayer = React.memo(function ThingLayer({
   marks,
   zoom,
   drawRef,
@@ -177,4 +177,4 @@ export function ThingLayer({
       )}
     </canvas>
   );
-}
+});
