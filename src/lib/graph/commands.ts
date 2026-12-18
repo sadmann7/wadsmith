@@ -90,12 +90,19 @@ export function moveSector(
   const ids = new Set(
     linesOfSector(graph, sector).flatMap(([, line]) => [line.from, line.to]),
   );
+  const points = [...ids].map((id) => graph.vertices[id]);
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const step = {
+    x: boundedShift(offset.x, Math.min(...xs), Math.max(...xs)),
+    y: boundedShift(offset.y, Math.min(...ys), Math.max(...ys)),
+  };
   return moveVertices(
     graph,
     Object.fromEntries(
       [...ids].map((id) => {
         const vertex = graph.vertices[id];
-        return [id, { x: vertex.x + offset.x, y: vertex.y + offset.y }];
+        return [id, { x: vertex.x + step.x, y: vertex.y + step.y }];
       }),
     ),
   );
@@ -218,15 +225,23 @@ export function drawStroke(graph: MapGraph, points: Point[]): StrokeResult {
         if (chain.at(-1) !== stop.vertex) chain.push(stop.vertex);
         continue;
       }
+      const crossed = next.lines[stop.line ?? ""];
       const point = wholePoint(stop.point);
       const near = vertexNear(next, point);
-      if (near) {
+      if (near && (near === crossed.from || near === crossed.to)) {
         if (chain.at(-1) !== near) chain.push(near);
         continue;
       }
-      const split = splitLine(next, stop.line ?? "", point);
-      next = split.graph;
-      chain.push(split.vertex);
+      const split = splitLine(
+        next,
+        stop.line ?? "",
+        near ? next.vertices[near] : point,
+      );
+      next = near
+        ? stitchVertices(split.graph, split.vertex, near)
+        : split.graph;
+      const vertex = near ?? split.vertex;
+      if (chain.at(-1) !== vertex) chain.push(vertex);
     }
   }
 
@@ -539,4 +554,9 @@ function separateRegions(graph: MapGraph, before: Map<string, Region[]>) {
 
 function sectorsWithFloor(graph: MapGraph) {
   return new Set(allRegions(graph).map((region) => region.sector)).size;
+}
+
+// The furthest a span from low to high can move and stay inside the word.
+function boundedShift(value: number, low: number, high: number) {
+  return Math.min(highest - high, Math.max(lowest - low, value));
 }

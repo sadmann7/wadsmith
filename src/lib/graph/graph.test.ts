@@ -386,3 +386,39 @@ describe("refusing edits the game can't build", () => {
     expect(moveProblem(demo, fine, [corner])).toBeNull();
   });
 });
+
+describe("strokes beside a corner off the wall", () => {
+  it("splits the crossed wall and folds it into the corner", () => {
+    let graph = graphFromRooms(blankMap);
+    for (const stroke of [
+      [
+        { x: 192, y: 162 },
+        { x: 192, y: 250 },
+      ],
+      [
+        { x: 100, y: 100 },
+        { x: 370, y: 280 },
+      ],
+      [
+        { x: 200, y: 172 },
+        { x: 152.977, y: 107.279 },
+      ],
+    ]) {
+      graph = drawStroke(graph, stroke).graph;
+    }
+    const corner = defined(vertexNear(graph, { x: 192, y: 162 }));
+    const ends = Object.values(graph.lines).filter(
+      (line) => line.from === corner || line.to === corner,
+    );
+    expect(ends.length).toBeGreaterThanOrEqual(4);
+    expect(moveProblem(graph, graph, Object.keys(graph.vertices))).toBeNull();
+  });
+
+  it("stops a sector at the edge of the map instead of squashing it", () => {
+    const graph = graphFromRooms(blankMap);
+    const moved = moveSector(graph, "s1", { x: 40000, y: 0 });
+    const xs = Object.values(moved.vertices).map((vertex) => vertex.x);
+    expect(new Set(xs).size).toBe(2);
+    expect(() => compileGraphLumps(moved)).not.toThrow();
+  });
+});
