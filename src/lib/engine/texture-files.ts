@@ -128,12 +128,9 @@ export async function addTextureFiles(files: File[]): Promise<AddedTextures> {
     }
   }
   if (images.length > 0) {
-    await addResource(
-      sources.length === 1
-        ? sources[0]
-        : `${sources[0]} and ${sources.length - 1} more`,
-      buildTextureWad(images),
-    );
+    for (const [index, image] of images.entries()) {
+      await addResource(sources[index], buildTextureWad([image]));
+    }
     result.images = images.map(({ name }) => name);
     result.textures.push(...result.images);
     result.flats.push(

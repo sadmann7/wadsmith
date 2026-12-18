@@ -8,6 +8,7 @@ import type { Level } from "@/components/play/play-panel";
 import type { HostedGame } from "@/components/play/play-together";
 import type { GameFiles, Skill } from "@/lib/engine/runtime";
 import type { GameMap } from "@/lib/map/types";
+import type { ImportedFrom } from "@/lib/wad/import-losses";
 
 import { SidebarDrawer, type SidebarProps } from "@/components/app-sidebar";
 import { mapFileName, wadFileName } from "@/components/editor/build-dialog";
@@ -62,6 +63,11 @@ import {
   syncMap,
 } from "@/lib/episodes/cloud";
 import {
+  dependenciesOf,
+  missingDependencies,
+  type MissingDependencies,
+} from "@/lib/episodes/dependencies";
+import {
   bySlot,
   createEpisode,
   createMapEntry,
@@ -115,6 +121,11 @@ import {
 import { type CheckContext, validateMap } from "@/lib/map/validate";
 import { readWadAssets } from "@/lib/wad/assets";
 import { compileEpisode, compileMap } from "@/lib/wad/compile";
+import {
+  convertMap,
+  type LeftOutFile,
+  leftOutLumps,
+} from "@/lib/wad/conversion";
 import { customThingsOf } from "@/lib/wad/custom-things";
 import { decompileMap } from "@/lib/wad/decompile";
 import {
@@ -153,6 +164,10 @@ const EpisodeBuildDialog = lazyPart(
 );
 const MapDialog = lazyPart(
   () => import("./map-dialog").then((m) => m.MapDialog),
+  (props) => <PartUnavailable onClose={props.onClose} />,
+);
+const BackupDialog = lazyPart(
+  () => import("./backup-dialog").then((m) => m.BackupDialog),
   (props) => <PartUnavailable onClose={props.onClose} />,
 );
 const PublishDialog = lazyPart(
@@ -247,6 +262,7 @@ export function EpisodeScreen() {
   const [buildingEpisode, setBuildingEpisode] = React.useState<string | null>(
     null,
   );
+  const [backingUp, setBackingUp] = React.useState<string | null>(null);
   const [blockedLeave, setBlockedLeave] = React.useState<(() => void) | null>(
     null,
   );
@@ -268,6 +284,7 @@ export function EpisodeScreen() {
     episodeId: string;
     fileName: string;
     maps: ImportedMap[];
+    leftOut: LeftOutFile[];
     slots: string[];
     // The imported WADs that carry textures of their own.
     textures: GameFile[];
@@ -1450,9 +1467,9 @@ export function EpisodeScreen() {
     const episodeAt = episode.id;
     const label = picked.length === 1 ? picked[0].name : "those files";
     try {
-      const files = (await readGameFiles(picked)).filter((file) =>
-        getIsWad(file.data),
-      );
+      const skipped: string[] = [];
+      const read = await readGameFiles(picked, skipped);
+      const files = read.filter((file) => getIsWad(file.data));
       if (files.length === 0) {
         throw new WadFileError("Choose a map file, a WAD or a zip.");
       }
@@ -1490,7 +1507,7 @@ export function EpisodeScreen() {
         // Big WADs take a while, so the page gets a frame between maps.
         await new Promise((done) => setTimeout(done));
         if (run !== importRun.current) return;
-        const imported = decompileMap(doom, importNames);
+        const imported = convertMap(doom, importNames);
         const problem = imported.levelProblem ?? storageProblem(imported.map);
         if (problem) {
           refused.push(
@@ -1523,6 +1540,15 @@ export function EpisodeScreen() {
             ? files[0].name
             : `${files[0].name} and ${files.length - 1} more`,
         maps: converted,
+        leftOut: [
+          ...leftOutLumps(files, (file) => textures.includes(file)),
+          ...[
+            ...read
+              .filter((file) => !files.includes(file))
+              .map(({ name }) => name),
+            ...skipped,
+          ].map((file) => ({ file, lumps: null })),
+        ],
         slots,
         textures,
       });
@@ -1538,7 +1564,7 @@ export function EpisodeScreen() {
 
   const saveImported = async (
     fileName: string,
-    picked: { map: GameMap; slot: string }[],
+    picked: { map: GameMap; slot: string; imported: ImportedFrom | null }[],
     textures: GameFile[],
   ) => {
     setWadImport(null);
@@ -1547,10 +1573,11 @@ export function EpisodeScreen() {
       /^MAP\d\d$/.test(map.name ?? "") ? `${base} ${map.name}` : map.name;
     try {
       await keepTextures(textures);
-      for (const { map, slot } of picked) {
-        await store.putMap(
-          createMapEntry(episode.id, slot, { ...map, name: nameOf(map) }),
-        );
+      for (const { map, slot, imported } of picked) {
+        await store.putMap({
+          ...createMapEntry(episode.id, slot, { ...map, name: nameOf(map) }),
+          ...(imported ? { imported } : {}),
+        });
       }
       announce();
       setMessage(
@@ -1627,11 +1654,16 @@ export function EpisodeScreen() {
       return;
     }
     const { episode: imported, maps: importedMaps } = backup;
+    const missing = missingDependencies(importedMaps, context);
     await attempt(async () => {
       await store.addEpisode(imported, importedMaps);
       selectEpisode(imported.id);
       await refresh(store, imported.id);
-      setMessage(`${imported.name} was imported.`);
+      setMessage(
+        missing.length > 0
+          ? `${imported.name} was imported without what it uses from other files. ${missing.map(missingText).join(" ")} Add the files they come from with Textures on Featured maps.`
+          : `${imported.name} was imported.`,
+      );
     });
   };
 
@@ -1707,8 +1739,24 @@ export function EpisodeScreen() {
     }
   };
 
+  const dependencies = (entries: EpisodeMap[]) =>
+    dependenciesOf(entries, iwad?.resources ?? [], iwad?.data ?? null);
+
+  // A backup that leaves something out says what before it downloads.
   const exportEpisode = () => {
+    if (
+      maps.some((entry) => entry.broken) ||
+      dependencies(maps.filter((entry) => !entry.broken)).length > 0
+    ) {
+      setBackingUp(episode.id);
+      return;
+    }
+    downloadBackup();
+  };
+
+  const downloadBackup = () => {
     const broken = maps.filter((entry) => entry.broken);
+    setBackingUp(null);
     download(
       `${wadFileName(episode.name.toLowerCase()).replace(/\.wad$/, "")}-backup.json`,
       serializeEpisode(episode, maps),
@@ -1745,6 +1793,7 @@ export function EpisodeScreen() {
           sky={details.sky}
           intertext={details.intertext}
           description={details.description}
+          imported={maps.find((entry) => entry.id === session.id)?.imported}
           saveStatus={store.durable ? saveStatus : "session"}
           onSave={onSave}
           watchExternal={watchExternal}
@@ -1812,7 +1861,8 @@ export function EpisodeScreen() {
             kind="map"
             title={details.name}
             author={loadName()}
-            customTextures={iwad?.resources.length ?? 0}
+            maps={[current]}
+            dependencies={dependencies([current])}
             blocked={publishProblem([current])}
             onPublish={async (form) => {
               await session.saver.flush();
@@ -2128,6 +2178,7 @@ export function EpisodeScreen() {
         <WadImportDialog
           fileName={wadImport.fileName}
           maps={wadImport.maps}
+          leftOut={wadImport.leftOut}
           slots={wadImport.slots}
           game={game}
           onImport={(picked) =>
@@ -2141,7 +2192,8 @@ export function EpisodeScreen() {
           kind="episode"
           title={episode.name}
           author={loadName()}
-          customTextures={iwad?.resources.length ?? 0}
+          maps={bySlot(maps)}
+          dependencies={dependencies(bySlot(maps))}
           blocked={publishProblem(bySlot(maps))}
           onPublish={(form) =>
             publishLevels(bySlot(maps), "episode", form, () =>
@@ -2149,6 +2201,15 @@ export function EpisodeScreen() {
             )
           }
           onClose={() => setPublishing(null)}
+        />
+      ) : null}
+      {backingUp === episode.id ? (
+        <BackupDialog
+          name={episode.name}
+          maps={bySlot(maps)}
+          dependencies={dependencies(maps.filter((entry) => !entry.broken))}
+          onDownload={downloadBackup}
+          onClose={() => setBackingUp(null)}
         />
       ) : null}
       {buildingEpisode === episode.id ? (
@@ -2473,12 +2534,12 @@ function texturesMessage({
   return parts.join(" ") || "There was nothing to add.";
 }
 
-async function readGameFiles(picked: File[]) {
+async function readGameFiles(picked: File[], skipped: string[] = []) {
   const files = await Promise.all(
     picked.map(async (file): Promise<GameFile[]> => {
       const data = new Uint8Array(await file.arrayBuffer());
       return getIsZip(data)
-        ? unzip({ name: file.name, data })
+        ? unzip({ name: file.name, data }, skipped)
         : [{ name: file.name, data }];
     }),
   );
@@ -2510,4 +2571,18 @@ function markLiveNameAsked() {
   } catch {
     // Storage may be blocked.
   }
+}
+
+function missingText({ slot, textures, things }: MissingDependencies) {
+  const parts = [
+    ...(textures.length > 0
+      ? [
+          `${textures.length === 1 ? "texture" : "textures"} ${textures.join(", ")}`,
+        ]
+      : []),
+    ...(things.length > 0
+      ? [`${things.length === 1 ? "thing" : "things"} ${things.join(", ")}`]
+      : []),
+  ];
+  return `${slot} uses ${parts.join(" and ")}, which this browser doesn't have.`;
 }

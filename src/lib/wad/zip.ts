@@ -15,8 +15,12 @@ export function getIsZip(data: Uint8Array) {
   );
 }
 
-// Only the WADs and patches come out; text files, demos and screenshots stay behind.
-export async function unzip(file: GameFile): Promise<GameFile[]> {
+// Only the WADs and patches come out; text files, demos and screenshots stay
+// behind, and their names go in skipped.
+export async function unzip(
+  file: GameFile,
+  skipped: string[] = [],
+): Promise<GameFile[]> {
   const { data } = file;
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   let end = -1;
@@ -50,7 +54,12 @@ export async function unzip(file: GameFile): Promise<GameFile[]> {
     at += 46 + nameLength + extraLength + commentLength;
     const name = path.split("/").at(-1) ?? path;
     // macOS adds __MACOSX/._name copies that hold file metadata, not data.
-    if (!wanted.test(name) || name.startsWith("._")) continue;
+    if (!wanted.test(name) || name.startsWith("._")) {
+      if (name && !name.startsWith("._") && !path.startsWith("__MACOSX/")) {
+        skipped.push(name);
+      }
+      continue;
+    }
     const start =
       local +
       30 +

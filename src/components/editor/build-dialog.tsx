@@ -9,7 +9,9 @@ import * as React from "react";
 import type { VanillaLimits } from "@/hooks/use-vanilla-limits";
 import type { GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
+import type { ImportedFrom, LevelSettings } from "@/lib/wad/import-losses";
 
+import { importedNote, LossList } from "@/components/episodes/loss-list";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,6 +31,8 @@ import {
   warpArgs,
 } from "@/lib/engine/game";
 import { buildChecks, type CheckedIssue, issueText } from "@/lib/map/checks";
+import { getUsesCustomThings } from "@/lib/wad/custom-things";
+import { importedRows } from "@/lib/wad/import-losses";
 
 const statusIcons = {
   passed: { icon: CircleCheck, className: "text-success", label: "Passed" },
@@ -65,6 +69,8 @@ interface BuildDialogProps {
   game: GameInfo;
   context: CheckContext;
   limits: VanillaLimits;
+  imported?: ImportedFrom;
+  level: LevelSettings;
   onBuild: (fileName: string) => string | null;
   onShow: (issue: CheckedIssue) => void;
   onClose: () => void;
@@ -77,6 +83,8 @@ export function BuildDialog({
   game,
   context,
   limits,
+  imported,
+  level,
   onBuild,
   onShow,
   onClose,
@@ -183,6 +191,13 @@ export function BuildDialog({
               })}
             </ul>
           </section>
+          {imported ? (
+            <LossList
+              title="Not in the WAD"
+              note={importedNote(imported.file)}
+              rows={importedRows(imported, level, getUsesCustomThings([map]))}
+            />
+          ) : null}
         </div>
         <DialogFooter className="justify-between">
           <p

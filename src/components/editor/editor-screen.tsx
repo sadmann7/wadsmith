@@ -40,6 +40,7 @@ import type {
   ThingCategory,
   ThingKind,
 } from "@/lib/map/types";
+import type { ImportedFrom } from "@/lib/wad/import-losses";
 
 import { useTouchOnly } from "@/components/device-notice";
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
@@ -411,6 +412,7 @@ interface AppProps {
   sky?: string;
   intertext?: string;
   description?: string;
+  imported?: ImportedFrom;
   saveStatus: "saving" | "saved" | "failed" | "session";
   onSave: (map: GameMap, options?: { remote?: boolean }) => void;
   watchExternal: (listener: (map: GameMap) => void) => () => void;
@@ -475,6 +477,7 @@ export function EditorScreen({
   sky,
   intertext,
   description = "",
+  imported,
   saveStatus,
   onSave,
   watchExternal,
@@ -4649,6 +4652,8 @@ export function EditorScreen({
           game={iwadGame}
           context={context}
           limits={limits}
+          imported={imported}
+          level={{ par, music, sky }}
           onBuild={(fileName) => {
             try {
               downloadWad(

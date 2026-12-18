@@ -1,6 +1,7 @@
 import type { CheckedIssue } from "@/lib/map/checks";
 import type { Complevel, GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
+import type { ImportedFrom, LossRow } from "@/lib/wad/import-losses";
 
 import { defined } from "@/lib/defined";
 import {
@@ -42,6 +43,9 @@ export interface EpisodeMap {
   map: GameMap;
   broken?: boolean;
   cloud?: CloudLink;
+  // What importing it from a WAD left out or changed, which a build can't
+  // bring back.
+  imported?: ImportedFrom;
 }
 
 export type LevelDetails = Partial<
@@ -466,15 +470,18 @@ export function serializeEpisode(episode: Episode, maps: EpisodeMap[]) {
     project: { name: episode.name },
     maps: bySlot(maps)
       .filter((entry) => !entry.broken)
-      .map(({ slot, description, par, music, sky, intertext, map }) => ({
-        slot,
-        description,
-        par,
-        ...(music ? { music } : {}),
-        ...(sky ? { sky } : {}),
-        ...(intertext ? { intertext } : {}),
-        map,
-      })),
+      .map(
+        ({ slot, description, par, music, sky, intertext, map, imported }) => ({
+          slot,
+          description,
+          par,
+          ...(music ? { music } : {}),
+          ...(sky ? { sky } : {}),
+          ...(intertext ? { intertext } : {}),
+          ...(imported ? { imported } : {}),
+          map,
+        }),
+      ),
   });
 }
 
@@ -517,7 +524,8 @@ export function parseEpisodeBackup(text: string) {
       (value.par as number) <= maxPar
         ? (value.par as number)
         : null;
-    return createMapEntry(episode.id, slot, parseMap(value.map), {
+    const imported = importedField(value.imported);
+    const entry = createMapEntry(episode.id, slot, parseMap(value.map), {
       par,
       description:
         typeof value.description === "string"
@@ -530,6 +538,7 @@ export function parseEpisodeBackup(text: string) {
           ? value.intertext.trim().slice(0, maxIntertextLength) || undefined
           : undefined,
     });
+    return imported ? { ...entry, imported } : entry;
   });
   return { episode, maps };
 }
@@ -610,4 +619,38 @@ function lumpField(field: unknown) {
     throw new MapFileError("The episode names a lump that can't exist.");
   }
   return field;
+}
+
+function importedField(value: unknown): ImportedFrom | undefined {
+  const { file, slot, settings, losses, mod } = (value ??
+    {}) as Partial<ImportedFrom>;
+  if (
+    typeof file !== "string" ||
+    typeof slot !== "string" ||
+    !Array.isArray(settings) ||
+    !Array.isArray(losses)
+  ) {
+    return undefined;
+  }
+  const fields = settings.filter(
+    (field): field is [string, string] =>
+      Array.isArray(field) && field.length === 2 && field.every(isText),
+  );
+  const rows = losses.filter(
+    (row): row is LossRow => isText(row?.label) && isText(row?.detail),
+  );
+  const patches = Array.isArray(mod) ? mod.filter(isText) : [];
+  return fields.length > 0 || rows.length > 0 || patches.length > 0
+    ? {
+        file: file.slice(0, maxNameLength),
+        slot: slot.slice(0, 8),
+        settings: fields.map(([key, text]) => [key, text]),
+        losses: rows.map(({ label, detail }) => ({ label, detail })),
+        mod: patches,
+      }
+    : undefined;
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string";
 }
