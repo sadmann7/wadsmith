@@ -2930,15 +2930,11 @@ export const mapEditor = definePrimitive({
       }),
       attrs: (state, { key }) => {
         const at = state.positions[key] ?? { x: 0, y: 0 };
-        const selected = state.selection.includes(key);
         return {
           type: "button",
           tabindex: "-1",
           "data-map-key": key,
-          "data-selected": selected ? "" : undefined,
-          "aria-pressed": key.startsWith(thingKeyPrefix)
-            ? String(selected)
-            : undefined,
+          "data-selected": state.selection.includes(key) ? "" : undefined,
           style: css({
             position: "absolute",
             left: `${at.x}px`,

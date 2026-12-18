@@ -50,15 +50,6 @@ describe("batched thing handles", () => {
     ],
   };
 
-  it("exposes selection when a painted thing gains a button", () => {
-    const instance = mapEditor({ id, map, selection: ["thing:last"] });
-    const pressed = (value: string) =>
-      partAttrs(instance.part("handle", { value }))["aria-pressed"];
-    expect(pressed("thing:first")).toBe("false");
-    expect(pressed("thing:last")).toBe("true");
-    expect(pressed("v1")).toBeUndefined();
-  });
-
   it("focuses a newly selected mark without reading the map instructions again", ({
     onTestFinished,
   }) => {
