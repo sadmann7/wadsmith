@@ -53,7 +53,10 @@ export function parseGraph(value: unknown): MapGraph {
   const sides = Object.fromEntries(
     record(map.sides, "The sides").map(([id, raw]) => {
       const item = object(raw, "A side");
-      if (typeof item.sector !== "string" || !sectors[item.sector]) {
+      if (
+        typeof item.sector !== "string" ||
+        !Object.hasOwn(sectors, item.sector)
+      ) {
         fail("A side faces a sector that isn't there.");
       }
       const side: GraphSide = {
@@ -69,7 +72,7 @@ export function parseGraph(value: unknown): MapGraph {
   );
   const owned = new Set<string>();
   const sideOf = (value: unknown) => {
-    if (typeof value !== "string" || !sides[value]) {
+    if (typeof value !== "string" || !Object.hasOwn(sides, value)) {
       fail("A line uses a side that isn't there.");
     }
     if (owned.has(value)) fail("Two lines share one side.");
@@ -80,7 +83,11 @@ export function parseGraph(value: unknown): MapGraph {
     record(map.lines, "The lines").map(([id, raw]) => {
       const item = object(raw, "A line");
       const ends = [item.from, item.to];
-      if (ends.some((end) => typeof end !== "string" || !vertices[end])) {
+      if (
+        ends.some(
+          (end) => typeof end !== "string" || !Object.hasOwn(vertices, end),
+        )
+      ) {
         fail("A line ends at a vertex that isn't there.");
       }
       const line: GraphLine = {
@@ -166,9 +173,11 @@ function record(value: unknown, what: string) {
   return entries;
 }
 
+// Editor y is Doom's flipped, so it runs one higher than a signed word.
 function point(value: unknown, what: string): Point {
   const item = object(value, what);
-  return { x: int(item.x, what), y: int(item.y, what) };
+  const y = int(Number.isInteger(item.y) ? -(item.y as number) : item.y, what);
+  return { x: int(item.x, what), y: 0 - y };
 }
 
 function int(value: unknown, what: string, unsigned = false) {

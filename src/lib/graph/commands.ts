@@ -64,7 +64,7 @@ export function moveVertices(
 ): MapGraph {
   let next = clone(graph);
   for (const [id, point] of Object.entries(moves)) {
-    if (next.vertices[id]) next.vertices[id] = { x: point.x, y: point.y };
+    if (next.vertices[id]) next.vertices[id] = wholePoint(point);
   }
   const moved = new Set(Object.keys(moves));
   for (const id of moved) {
@@ -218,7 +218,13 @@ export function drawStroke(graph: MapGraph, points: Point[]): StrokeResult {
         if (chain.at(-1) !== stop.vertex) chain.push(stop.vertex);
         continue;
       }
-      const split = splitLine(next, stop.line ?? "", stop.point);
+      const point = wholePoint(stop.point);
+      const near = vertexNear(next, point);
+      if (near) {
+        if (chain.at(-1) !== near) chain.push(near);
+        continue;
+      }
+      const split = splitLine(next, stop.line ?? "", point);
       next = split.graph;
       chain.push(split.vertex);
     }
@@ -403,7 +409,8 @@ function fuseLines(graph: MapGraph, keepId: string, dropId: string) {
   removeLine(graph, dropId);
 }
 
-function placeVertex(graph: MapGraph, point: Point) {
+function placeVertex(graph: MapGraph, at: Point) {
+  const point = wholePoint(at);
   const near = vertexNear(graph, point);
   if (near) return { graph, vertex: near };
   const line = lineNear(graph, point);
@@ -482,4 +489,16 @@ function separateRegions(graph: MapGraph, before: Map<string, Region[]>) {
 
 function opened(side: GraphSide): GraphSide {
   return { ...side, upper: side.middle, lower: side.middle, middle: "-" };
+}
+
+// WAD vertices are whole numbers in a signed word.
+function wholePoint(point: Point): Point {
+  return { x: wholeCoordinate(point.x), y: wholeCoordinate(point.y) };
+}
+
+const lowest = -32767;
+const highest = 32767;
+
+function wholeCoordinate(value: number) {
+  return Math.min(highest, Math.max(lowest, Math.round(value) || 0));
 }

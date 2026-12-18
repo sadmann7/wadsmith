@@ -299,3 +299,68 @@ describe("one undo per command", () => {
     expect(history.present).toBe(end);
   });
 });
+
+describe("strokes that land off the grid", () => {
+  it("keeps every vertex whole, so a cut saves, opens and compiles", () => {
+    const strokes = [];
+    for (let x = -64; x <= 448; x += 32) {
+      for (let y = -64; y <= 384; y += 32) {
+        strokes.push([
+          { x: -64, y: -56 },
+          { x, y },
+        ]);
+        strokes.push([
+          { x: -8, y: 8 },
+          { x: x + 8, y: y + 8 },
+        ]);
+      }
+    }
+    for (const base of [graphFromRooms(blankMap), graphFromRooms(demoRooms)]) {
+      for (const points of strokes) {
+        const { graph } = drawStroke(base, points);
+        for (const vertex of Object.values(graph.vertices)) {
+          expect(Number.isInteger(vertex.x) && Number.isInteger(vertex.y)).toBe(
+            true,
+          );
+        }
+        expect(readMapDocument(serializeGraph(graph)).graph).toEqual(graph);
+        expect(() => compileGraphLumps(graph)).not.toThrow();
+      }
+    }
+  });
+
+  it("meets a corner the stroke passes beside instead of splitting next to it", () => {
+    const { graph } = drawStroke(graphFromRooms(blankMap), [
+      { x: -64, y: -56 },
+      { x: 240, y: 208 },
+    ]);
+    expect(vertexNear(graph, { x: 0.48, y: 0 })).toBe(
+      vertexNear(graph, { x: 0, y: 0 }),
+    );
+    expect(() => compileGraphLumps(graph)).not.toThrow();
+  });
+});
+
+describe("reading graph files", () => {
+  it("refuses ids that only exist on every object", () => {
+    const graph = graphFromRooms(blankMap);
+    const [id, line] = Object.entries(graph.lines)[0];
+    const broken = {
+      ...graph,
+      lines: { ...graph.lines, [id]: { ...line, from: "constructor" } },
+    };
+    expect(() => readMapDocument(serializeGraph(broken))).toThrow(
+      "A line ends at a vertex that isn't there.",
+    );
+  });
+
+  it("keeps a WAD vertex at the bottom edge of the word", () => {
+    const graph = graphFromRooms(blankMap);
+    const [id] = Object.keys(graph.vertices);
+    const edge = {
+      ...graph,
+      vertices: { ...graph.vertices, [id]: { x: -32768, y: 32768 } },
+    };
+    expect(readMapDocument(serializeGraph(edge)).graph).toEqual(edge);
+  });
+});

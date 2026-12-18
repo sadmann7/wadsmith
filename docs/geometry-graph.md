@@ -14,7 +14,7 @@ Rooms can't hold the first two, so imports split them: reading Freedoom Phase 2 
 
 ## The graph
 
-`src/lib/graph/types.ts` holds a map as five keyed collections. Every record has a stable id that edits never reuse for something else.
+`src/lib/graph/types.ts` holds a map as five keyed collections. Every record has an id that stays with it through every edit. The prototype picks a new id as the highest number in use plus one, so an id freed by a delete can come back. Sync needs ids that never return, so the migration keeps a counter per map.
 
 | Record | Holds | Points to |
 |---|---|---|
@@ -40,7 +40,7 @@ For beginners, a **room** is one region: an outline with its holes. The editor c
 
 | Command | What it does |
 |---|---|
-| **Draw stroke** | Meets every line it crosses at a new vertex, splitting that line and keeping both halves' sides, textures and offsets. Each new segment gets the sector under its midpoint on both sides. A part of a sector it closes off becomes a new sector with the same properties, and the largest part keeps the old id. A stroke that closes nothing stays a line inside the sector, ready for a walk-over action. The result says which happened, so the editor can preview "Cuts Yard in two" or "Draws a line inside Yard" before the click. |
+| **Draw stroke** | Meets every line it crosses at a new vertex on the whole-unit grid, or at a corner within half a unit, splitting that line and keeping both halves' sides, textures and offsets. Each new segment gets the sector under its midpoint on both sides. A part of a sector it closes off becomes a new sector with the same properties, and the largest part keeps the old id. A stroke that closes nothing stays a line inside the sector, ready for a walk-over action. The result says which happened, so the editor can preview "Cuts Yard in two" or "Draws a line inside Yard" before the click. |
 | **Join** | Gives the other sectors' sidedefs to the first sector and deletes the others. Lines between them stay. This is how separate floors become one sector. |
 | **Merge** | Join, then remove the lines between the merged sectors and any vertex left unused. |
 | **Stitch** | Folds a vertex dropped onto another into it. Lines that end up on top of each other fuse into one two-sided line with a side for each sector. Moving vertices stitches automatically. |
@@ -55,7 +55,7 @@ Split, join and merge are the same three operations [Ultimate Doom Builder offer
 
 **Doors, lifts and switches.** These are room features today, compiled into specials. The prototype reads room maps through the room compiler, so they arrive as the specials and control sectors the game sees. The migration keeps them editable by storing their settings beside the graph, on the sector or linedef they belong to, and having the commands that edit them rewrite the specials. A raw special stays editable, as it is now.
 
-**Sync.** The rooms server merges patches over keyed collections, field by field (`rooms/src/map-patch.ts`). Every graph collection is keyed, and every record is small, so two people moving different vertices or retexturing different sides already merge. Today a room's whole outline is one field, so two edits to one room's corners conflict. With the graph, they don't. A cut touches only the lines it splits and the sides it reassigns. New ids keep the per-client suffix from `nextId`, so two clients drawing at once never pick the same id.
+**Sync.** The rooms server merges patches over keyed collections, field by field (`rooms/src/map-patch.ts`). Every graph collection is keyed, and every record is small, so two people moving different vertices or retexturing different sides already merge. Today a room's whole outline is one field, so two edits to one room's corners conflict. With the graph, they don't. A cut touches only the lines it splits and the sides it reassigns. New ids keep the per-client suffix from `nextId`, so two clients drawing at once never pick the same id, and the per-map counter keeps a deleted id from coming back while another client still holds it.
 
 **Live drag.** The prototype previews a drag by rebuilding the graph on each pointer move. The real editor keeps its `live` slots and commits one command on drop.
 

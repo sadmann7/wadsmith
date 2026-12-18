@@ -663,11 +663,13 @@ function Inspector({
         </p>
         <NumberField
           label="Special"
+          isUnsigned
           value={line.special}
           onCommit={(special) => onLine(id, { special })}
         />
         <NumberField
           label="Tag"
+          isUnsigned
           value={line.tag}
           onCommit={(tag) => onLine(id, { tag })}
         />
@@ -711,6 +713,7 @@ function Inspector({
         />
         <NumberField
           label="Tag"
+          isUnsigned
           value={sector.tag}
           onCommit={(tag) => onSector(id, { tag })}
         />
@@ -764,13 +767,26 @@ function Inspector({
 interface NumberFieldProps {
   label: string;
   value: number;
+  isUnsigned?: boolean;
   onCommit: (value: number) => void;
 }
 
-function NumberField({ label, value, onCommit }: NumberFieldProps) {
-  const commitText = (text: string) => {
-    const next = Number(text);
-    if (Number.isInteger(next) && next !== value) onCommit(next);
+// WAD fields are 16-bit words, so a value past one is held at its edge.
+function NumberField({
+  label,
+  value,
+  isUnsigned = false,
+  onCommit,
+}: NumberFieldProps) {
+  const min = isUnsigned ? 0 : -32768;
+  const max = isUnsigned ? 65535 : 32767;
+  const commitText = (input: HTMLInputElement) => {
+    const typed = Number(input.value);
+    const next = Number.isInteger(typed)
+      ? Math.min(max, Math.max(min, typed))
+      : value;
+    input.value = String(next);
+    if (next !== value) onCommit(next);
   };
   return (
     <label className="flex items-center justify-between gap-2">
@@ -778,11 +794,13 @@ function NumberField({ label, value, onCommit }: NumberFieldProps) {
       <input
         key={value}
         type="number"
+        min={min}
+        max={max}
         defaultValue={value}
         className="h-8 w-24 rounded-(--ui-radius) border border-input bg-card px-2 text-right"
-        onBlur={(event) => commitText(event.currentTarget.value)}
+        onBlur={(event) => commitText(event.currentTarget)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") commitText(event.currentTarget.value);
+          if (event.key === "Enter") commitText(event.currentTarget);
         }}
       />
     </label>
