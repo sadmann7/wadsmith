@@ -1390,6 +1390,12 @@
     color: var(--thing-color);
   }
 
+  .map-things {
+    position: absolute;
+    max-width: none;
+    pointer-events: none;
+  }
+
   .map-thing[data-selected] {
     box-shadow:
       0 0 0 2px var(--color-map-sector),
@@ -1402,10 +1408,16 @@
     display: none;
   }
 
+  .map[data-mode="lines"] .map-things,
+  .map[data-mode="sectors"] .map-things,
   .map[data-mode="lines"] .map-thing,
   .map[data-mode="sectors"] .map-thing {
     opacity: 0.45;
     pointer-events: none;
+  }
+
+  .map-thing[data-mark]:not(:hover, :focus-visible) {
+    opacity: 0;
   }
 
   .map-label {
@@ -1512,6 +1524,7 @@
     cursor: grab;
   }
 
+  .map:not([data-mode="lines"], [data-mode="sectors"]) .map-things,
   .map:not([data-mode="lines"], [data-mode="sectors"]) .map-thing,
   .map:not([data-mode="lines"], [data-mode="sectors"]) .map-port {
     z-index: 3;

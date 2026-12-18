@@ -65,6 +65,14 @@ import {
   MapWorld,
 } from "./map-editor";
 import { MapShapeLayer } from "./map-shapes";
+import {
+  denseThings,
+  type DrawThings,
+  groupThings,
+  keepsThingView,
+  nearbyThings,
+  ThingLayer,
+} from "./thing-layer";
 
 const worldSize = 65536;
 const gridGap = 6;
@@ -132,6 +140,8 @@ export const MapCanvas = React.memo(function MapCanvas({
   fitMapKeys,
   onFindCamera,
   onViewChange,
+  onDraftMapChange,
+  onGrabChange,
   ...props
 }: MapCanvasProps) {
   const [step, setStep] = React.useState(1);
@@ -140,6 +150,15 @@ export const MapCanvas = React.memo(function MapCanvas({
   const [drawStep, setDrawStep] = React.useState(1);
   const [zoomedOut, setZoomedOut] = React.useState(false);
   const [seen, setSeen] = React.useState<Area | null>(null);
+  const [thingView, setThingView] = React.useState<Area | null>(null);
+  const [hover, setHover] = React.useState<string | null>(null);
+  const [hasCanvas, setHasCanvas] = React.useState(true);
+  const drawThings = React.useRef<DrawThings | null>(null);
+  const handleCanvasUnavailable = React.useCallback(
+    () => setHasCanvas(false),
+    [],
+  );
+  const dense = hasCanvas && map.things.length >= denseThings;
   const zooming = React.useRef<{
     zoom: number;
     at: number;
@@ -163,6 +182,9 @@ export const MapCanvas = React.memo(function MapCanvas({
           setZoomedOut(status.zoom < farZoom);
           // A hidden pane reports no size, which says nothing about its view.
           if (hasSize) {
+            setThingView((current) =>
+              keepsThingView(current, status.view) ? current : status.view,
+            );
             const next = areaAround(status.view);
             setSeen((current) => (keepsArea(current, next) ? current : next));
           }
@@ -326,36 +348,48 @@ export const MapCanvas = React.memo(function MapCanvas({
       />
     ));
 
-  const things = map.things
-    .filter(
+  const grouped = React.useMemo(
+    () =>
+      dense ? groupThings(map.things, selection, sound, thingView, step) : null,
+    [dense, map.things, selection, sound, thingView, step],
+  );
+  const { handles: buttons, marks } = grouped ?? {
+    handles: map.things.filter(
       (thing) =>
         inArea(area, thing) ||
         selection.includes(`${thingKeyPrefix}${thing.id}`),
-    )
-    .map((thing) => {
-      const label = thingLabel(thing, customThings);
-      const { style, icon } = thingLook(thing.kind);
-      const startNumber = /^player-(\d)$/.exec(thing.kind)?.[1];
-      return (
-        <MapHandle
-          key={thing.id}
-          value={`${thingKeyPrefix}${thing.id}`}
-          className="map-thing"
-          data-sound={
-            sound?.woken.includes(thing.id)
-              ? "woken"
-              : sound?.deaf.includes(thing.id)
-                ? "deaf"
-                : undefined
-          }
-          aria-label={label}
-          title={label}
-          style={style}
-        >
-          {far ? null : (startNumber ?? icon)}
-        </MapHandle>
-      );
-    });
+    ),
+    marks: [],
+  };
+  const nearby = nearbyThings(marks, thingView, step, hover);
+  const shown = nearby.length ? new Set([...buttons, ...nearby]) : null;
+  const things = (
+    shown ? map.things.filter((thing) => shown.has(thing)) : buttons
+  ).map((thing) => {
+    const label = thingLabel(thing, customThings);
+    const { style, icon } = thingLook(thing.kind);
+    const startNumber = /^player-(\d)$/.exec(thing.kind)?.[1];
+    return (
+      <MapHandle
+        key={thing.id}
+        value={`${thingKeyPrefix}${thing.id}`}
+        className="map-thing"
+        data-mark={nearby.includes(thing) ? "" : undefined}
+        data-sound={
+          sound?.woken.includes(thing.id)
+            ? "woken"
+            : sound?.deaf.includes(thing.id)
+              ? "deaf"
+              : undefined
+        }
+        aria-label={label}
+        title={label}
+        style={style}
+      >
+        {far ? null : (startNumber ?? icon)}
+      </MapHandle>
+    );
+  });
 
   const ports = (
     <>
@@ -402,6 +436,19 @@ export const MapCanvas = React.memo(function MapCanvas({
       data-crowded={crowded ? "" : undefined}
       data-far={far ? "" : undefined}
       onViewChange={handleViewChange}
+      thingHitRadius={marks.length ? (far ? 4 : 12) : undefined}
+      onGrabChange={(grab) => {
+        setHover(
+          dense && grab?.key.startsWith(thingKeyPrefix)
+            ? grab.key.slice(thingKeyPrefix.length)
+            : null,
+        );
+        onGrabChange?.(grab);
+      }}
+      onDraftMapChange={(draft) => {
+        drawThings.current?.(draft);
+        onDraftMapChange?.(draft);
+      }}
       {...props}
     >
       <MapWorld className="map-world">
@@ -477,6 +524,14 @@ export const MapCanvas = React.memo(function MapCanvas({
         </svg>
         {labels}
         {handles}
+        {marks.length ? (
+          <ThingLayer
+            marks={marks}
+            zoom={step}
+            drawRef={drawThings}
+            onUnavailable={handleCanvasUnavailable}
+          />
+        ) : null}
         {things}
         {ports}
         <MapMarquee className="map-marquee" />

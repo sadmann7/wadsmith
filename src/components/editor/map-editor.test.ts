@@ -41,6 +41,134 @@ interface Slot {
 
 const { slots } = mapEditor as unknown as { slots: Record<string, Slot> };
 
+describe("batched thing handles", () => {
+  const map: GameMap = {
+    ...empty,
+    things: [
+      { id: "first", x: 64, y: 64, angle: 0, kind: "clip" },
+      { id: "last", x: 80, y: 64, angle: 0, kind: "imp" },
+    ],
+  };
+
+  it("focuses a newly selected mark without reading the map instructions again", ({
+    onTestFinished,
+  }) => {
+    const instance = mapEditor({
+      id,
+      map,
+      editMode: "things",
+      thingHitRadius: 12,
+      selection: ["thing:first"],
+    });
+    const surface = rootSurface(instance);
+    const focusMap = vi.fn();
+    surface.el.focus = focusMap;
+    const frame = vi.fn<(callback: FrameRequestCallback) => number>();
+    vi.stubGlobal("requestAnimationFrame", frame);
+    vi.stubGlobal("window", new EventTarget());
+    vi.stubGlobal(
+      "document",
+      Object.assign(new EventTarget(), { activeElement: surface.el }),
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    instance.api.keydown(press("ArrowRight", { altKey: true }));
+    expect(focusMap).not.toHaveBeenCalled();
+    const button = instance.part("handle", { value: "thing:last" });
+    const focus = vi.fn();
+    button.el = { focus, isConnected: true } as unknown as HTMLElement;
+    button.store.set({ selection: ["thing:last"] });
+    frame.mock.calls[0][0](0);
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it("picks the last overlapping button and drags it in one edit without a hover", () => {
+    const onSelectionChange = vi.fn();
+    const onMapChange = vi.fn();
+    const instance = mapEditor({
+      id,
+      map,
+      editMode: "things",
+      thingHitRadius: 12,
+      onSelectionChange,
+      onMapChange,
+      grid: 16,
+    });
+    const surface = rootSurface(instance, true);
+    instance.api.pointerdown(pointer(70, 64));
+    expect(onSelectionChange.mock.calls[0]?.[0]).toEqual(["thing:last"]);
+    surface.move(102, 64);
+    expect(onMapChange).not.toHaveBeenCalled();
+    expect(instance.part("root", {}).store.get().moving).toMatchObject({
+      keys: ["thing:last"],
+      dx: 32,
+    });
+    surface.release(102, 64);
+    expect(onMapChange).toHaveBeenCalledTimes(1);
+    expect(onMapChange.mock.calls[0][0].things).toEqual([
+      map.things[0],
+      { ...map.things[1], x: 112 },
+    ]);
+  });
+
+  it("uses the round screen footprint for hover, context menu and touch after zooming", () => {
+    const onGrabChange = vi.fn();
+    const onContextTarget = vi.fn();
+    const onSelectionChange = vi.fn();
+    const instance = mapEditor({
+      id,
+      map,
+      editMode: "vertices",
+      thingHitRadius: 12,
+      onGrabChange,
+      onContextTarget,
+      onSelectionChange,
+    });
+    rootSurface(instance);
+    instance.api.viewport.zoomTo(2);
+    instance.api.pointermove(pointer(139, 128, { buttons: 0 }));
+    expect(onGrabChange).toHaveBeenLastCalledWith({
+      kind: "thing",
+      key: "thing:first",
+    });
+    instance.api.pointermove(pointer(138, 138, { buttons: 0 }));
+    expect(onGrabChange).toHaveBeenLastCalledWith(null);
+    instance.api.pointermove(pointer(116, 124, { buttons: 0 }));
+    expect(onGrabChange).toHaveBeenLastCalledWith({
+      kind: "thing",
+      key: "thing:first",
+    });
+    instance.api.contextmenu(pointer(139, 128, { button: 2, buttons: 2 }));
+    expect(onContextTarget).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "things", ids: ["first"] }),
+    );
+    const tap = pointer(160, 128, { pointerType: "touch" });
+    instance.api.pointerdown(tap);
+    instance.api.click(tap);
+    expect(onSelectionChange.mock.calls[0]?.[0]).toEqual(["thing:last"]);
+  });
+
+  it.each(["lines", "sectors"] as const)(
+    "leaves faded marks out of %s mode picking",
+    (editMode) => {
+      const onContextTarget = vi.fn();
+      const instance = mapEditor({
+        id,
+        map,
+        editMode,
+        thingHitRadius: 12,
+        onContextTarget,
+      });
+      rootSurface(instance);
+      instance.api.contextmenu(pointer(64, 64, { button: 2, buttons: 2 }));
+      expect(onContextTarget).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "empty" }),
+      );
+    },
+  );
+});
+
 describe("map editor parts", () => {
   it("leave every shape alone on a pan or zoom", () => {
     const instance = mapEditor({ id, map: testMap });

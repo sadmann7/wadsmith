@@ -156,6 +156,7 @@ interface MapEditorOptions {
   onViewChange?: (status: MapViewStatus) => void;
   // What a drag from the pointer would move, or null when it would box in.
   onGrabChange?: (grab: MapGrab | null) => void;
+  thingHitRadius?: number;
   thingKind?: ThingKind;
   // The editor number a custom thing is placed with.
   thingType?: number;
@@ -350,6 +351,7 @@ export const mapEditor = definePrimitive({
     onWallSelect: "callback",
     onViewChange: "callback",
     onGrabChange: "callback",
+    thingHitRadius: "number",
     thingKind: "string",
     thingType: "value",
     activeSector: "value",
@@ -1004,15 +1006,51 @@ export const mapEditor = definePrimitive({
       } else if (!selection.includes(key)) select([key]);
     };
 
+    const pressHandle = (event: PointerEvent, key: string, el: HTMLElement) => {
+      if (event.pointerType === "touch") return;
+      if (event.button !== 0 || getIsSecondaryPress(event)) return;
+      const { tool } = store.get();
+      if (tool === "thing" && key.startsWith(thingKeyPrefix)) {
+        change("tool", "select", { reason: "draw" });
+      } else if (tool !== "select") return;
+      selectHandle(key, event.shiftKey);
+      if (!event.shiftKey) move.pointerdown(event, key, el);
+    };
+
     const pointFromEvent = (event: MouseEvent) => {
       const { x, y } = viewport.toCanvas(event.clientX, event.clientY);
       return snapPoint({ x, y }, grid());
     };
 
-    const pressedPoint = (event: MouseEvent) => {
+    const mapKeyAt = (event: MouseEvent) => {
       const target = event.target as Partial<Element> | null;
       const key =
         target?.closest?.<HTMLElement>("[data-map-key]")?.dataset.mapKey;
+      const radius = context.options().thingHitRadius;
+      const { map, editMode, viewport: view } = store.get();
+      if (
+        !radius ||
+        editMode === "lines" ||
+        editMode === "sectors" ||
+        key?.startsWith(doorKeyPrefix) ||
+        key?.startsWith(switchKeyPrefix) ||
+        target?.closest?.("[data-map-control], [data-camera-turn]")
+      )
+        return key;
+      const at = viewport.toCanvas(event.clientX, event.clientY);
+      // The browser intersects the pointer's CSS pixel with each round button
+      // in reverse paint order, including a pixel that only clips the edge.
+      const distance = (offset: number) =>
+        Math.max(0, Math.abs(offset * view.zoom - 0.5) - 0.5);
+      const hit = map.things.findLast(
+        ({ x, y }) =>
+          distance(x - at.x) ** 2 + distance(y - at.y) ** 2 <= radius ** 2,
+      );
+      return hit ? `${thingKeyPrefix}${hit.id}` : key;
+    };
+
+    const pressedPoint = (event: MouseEvent) => {
+      const key = mapKeyAt(event);
       return (key && store.get().positions[key]) || pointFromEvent(event);
     };
 
@@ -1372,6 +1410,7 @@ export const mapEditor = definePrimitive({
       return true;
     };
 
+    let pendingPick: string | null = null;
     const pickNearby = (event: KeyboardEvent) => {
       const direction = arrowSteps[event.key];
       if (
@@ -1434,8 +1473,30 @@ export const mapEditor = definePrimitive({
       const element =
         context.element("handle", target.key) ??
         context.element("port", target.key);
+      pendingPick = null;
       if (element) {
         element.focus({ preventScroll: true });
+      } else if (
+        context.options().thingHitRadius &&
+        target.key.startsWith(thingKeyPrefix)
+      ) {
+        // The selected mark gains its button on the next render. Focusing
+        // the map in between would read its instructions on every arrow.
+        const previous = document.activeElement;
+        pendingPick = target.key;
+        requestAnimationFrame(() => {
+          if (pendingPick !== target.key) return;
+          pendingPick = null;
+          const active = document.activeElement;
+          if (active !== previous && active !== document.body) return;
+          const button = context.element("handle", target.key);
+          if (button && store.get().selection.includes(target.key)) {
+            button.focus({ preventScroll: true });
+          } else {
+            root()?.focus({ preventScroll: true });
+            announce(target.label);
+          }
+        });
       } else {
         root()?.focus({ preventScroll: true });
         announce(target.label);
@@ -2012,9 +2073,10 @@ export const mapEditor = definePrimitive({
       }
       const element = event.target as Element;
       if (element.closest("[data-map-control]")) return null;
-      const key =
-        element.closest<HTMLElement>("[data-map-key]")?.dataset.mapKey;
       const keyboard = getIsKeyboardMenu(event);
+      const key = keyboard
+        ? element.closest<HTMLElement>("[data-map-key]")?.dataset.mapKey
+        : mapKeyAt(event);
       if (keyboard && (!key || key === "camera")) return selectedTarget();
       const at = viewport.toCanvas(event.clientX, event.clientY);
       const point = keyboard ? null : snapPoint(at, grid());
@@ -2173,7 +2235,7 @@ export const mapEditor = definePrimitive({
         // leaves, so the map keeps the keys that follow.
         const keepFocus = (event: FocusEvent) => {
           const handle = event.target;
-          if (event.relatedTarget || handle === element) return;
+          if (event.relatedTarget || handle === element || pendingPick) return;
           queueMicrotask(() => {
             if (
               handle instanceof HTMLElement &&
@@ -2219,6 +2281,11 @@ export const mapEditor = definePrimitive({
           getIsSecondaryPress(event) ||
           store.get().tool !== "select"
         ) {
+          return;
+        }
+        const key = mapKeyAt(event);
+        if (key?.startsWith(thingKeyPrefix)) {
+          pressHandle(event, key, el);
           return;
         }
         const start = camera.position;
@@ -2336,6 +2403,11 @@ export const mapEditor = definePrimitive({
           }
         }
         if (target.closest("[data-map-key]")) return;
+        const key = mapKeyAt(event);
+        if (key && key.startsWith(thingKeyPrefix)) {
+          pressHandle(event, key, defined(root()));
+          return;
+        }
         if (tool !== "select") return;
         if (event.button !== 0 || spaceHeld) {
           hover(null);
@@ -2420,10 +2492,9 @@ export const mapEditor = definePrimitive({
         pressing = event.buttons !== 0;
         // A press keeps what it grabbed shown until it lets go.
         if (!pressing) {
-          const target = event.target as Partial<Element> | null;
           hover(
             pointer,
-            target?.closest?.<HTMLElement>("[data-map-key]")?.dataset.mapKey,
+            mapKeyAt(event),
             event.shiftKey || event.ctrlKey || event.metaKey,
           );
         }
@@ -2455,8 +2526,7 @@ export const mapEditor = definePrimitive({
             Math.abs(event.clientY - press.y) >
             clickSlop;
         const { tool, map, thingKind, viewport: view } = store.get();
-        const key =
-          target.closest<HTMLElement>("[data-map-key]")?.dataset.mapKey;
+        const key = mapKeyAt(tap ?? event);
         if (moved) return;
         if (tap && key && tool === "thing" && key.startsWith(thingKeyPrefix)) {
           change("tool", "select", { reason: "draw" });
@@ -2684,14 +2754,7 @@ export const mapEditor = definePrimitive({
         }
       },
       pressHandle(event: PointerEvent, key: string, el: HTMLElement) {
-        if (event.pointerType === "touch") return;
-        if (event.button !== 0 || getIsSecondaryPress(event)) return;
-        const { tool } = store.get();
-        if (tool === "thing" && key.startsWith(thingKeyPrefix)) {
-          change("tool", "select", { reason: "draw" });
-        } else if (tool !== "select") return;
-        selectHandle(key, event.shiftKey);
-        if (!event.shiftKey) move.pointerdown(event, key, el);
+        pressHandle(event, mapKeyAt(event) ?? key, el);
       },
     };
   },
