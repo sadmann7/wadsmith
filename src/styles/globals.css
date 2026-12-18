@@ -185,7 +185,8 @@
 }
 
 /* Keyboard moves and theme switches land in one frame, like the surfaces around them. */
-:root:is([data-input-mode="keyboard"], [data-hold-transitions]) {
+:root:is([data-input-mode="keyboard"], [data-hold-transitions])
+  .transition-control {
   --duration-control: 0s;
 }
 
