@@ -11,7 +11,9 @@ import {
   drawStroke,
   joinSectors,
   lineNear,
+  linesOfSector,
   mergeSectors,
+  moveProblem,
   moveSector,
   moveVertices,
   updateLine,
@@ -81,9 +83,27 @@ export function GeometryEditor() {
   const [view, setView] = React.useState(() => fitView(history.present));
   const [wad, setWad] = React.useState<Uint8Array | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [pixels, setPixels] = React.useState({ width: 1000, height: 600 });
+  const [pan, setPan] = React.useState<{ from: Point; view: View } | null>(
+    null,
+  );
   const svgRef = React.useRef<SVGSVGElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
+  const observeSvg = (svg: SVGSVGElement | null) => {
+    svgRef.current = svg;
+    if (!svg) return;
+    const observer = new ResizeObserver(() =>
+      setPixels({ width: svg.clientWidth || 1, height: svg.clientHeight || 1 }),
+    );
+    observer.observe(svg);
+    return () => observer.disconnect();
+  };
+
+  const scale = Math.max(
+    view.width / pixels.width,
+    view.height / pixels.height,
+  );
   const graph = drag?.preview ?? history.present;
   const regions = allRegions(graph);
   const preview =
@@ -118,14 +138,8 @@ export function GeometryEditor() {
     return { x: point.x, y: point.y };
   };
 
-  const unitsPerPixel = () => {
-    const width = svgRef.current?.clientWidth ?? 1;
-    const height = svgRef.current?.clientHeight ?? 1;
-    return Math.max(view.width / width, view.height / height);
-  };
-
   const snapped = (point: Point): Point => {
-    const near = vertexNear(graph, point, hitPixels * unitsPerPixel());
+    const near = vertexNear(graph, point, hitPixels * scale);
     if (near) return graph.vertices[near];
     return {
       x: Math.round(point.x / grid) * grid,
@@ -152,10 +166,20 @@ export function GeometryEditor() {
     );
   };
 
+  const startPan = (event: React.PointerEvent<SVGSVGElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setPan({ from: { x: event.clientX, y: event.clientY }, view });
+  };
+
   const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.button === 1) {
+      startPan(event);
+      return;
+    }
     if (event.button !== 0) return;
     const point = toMap(event);
     if (tool === "draw") {
+      setNotice(null);
       const at = snapped(point);
       const last = stroke.at(-1);
       if (last && last.x === at.x && last.y === at.y) {
@@ -165,7 +189,7 @@ export function GeometryEditor() {
       setStroke([...stroke, at]);
       return;
     }
-    const reach = hitPixels * unitsPerPixel();
+    const reach = hitPixels * scale;
     const vertex = vertexNear(graph, point, reach);
     if (vertex && !event.shiftKey) {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -186,6 +210,7 @@ export function GeometryEditor() {
     const sector = regionAt(regions, point)?.sector ?? null;
     if (!sector) {
       setSelection(emptySelection);
+      startPan(event);
       return;
     }
     if (event.shiftKey) {
@@ -209,6 +234,14 @@ export function GeometryEditor() {
   };
 
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (pan) {
+      setView({
+        ...pan.view,
+        x: pan.view.x - (event.clientX - pan.from.x) * scale,
+        y: pan.view.y - (event.clientY - pan.from.y) * scale,
+      });
+      return;
+    }
     const point = toMap(event);
     if (tool === "draw") {
       setHover(snapped(point));
@@ -216,12 +249,7 @@ export function GeometryEditor() {
     }
     if (!drag) return;
     if (drag.kind === "vertex") {
-      const at = snappedExcept(
-        drag.base,
-        drag.id,
-        point,
-        hitPixels * unitsPerPixel(),
-      );
+      const at = snappedExcept(drag.base, drag.id, point, hitPixels * scale);
       setDrag({
         ...drag,
         preview: moveVertices(drag.base, { [drag.id]: at }),
@@ -242,34 +270,58 @@ export function GeometryEditor() {
   };
 
   const onPointerUp = () => {
+    setPan(null);
     if (!drag) return;
-    if (drag.preview !== drag.base) apply(drag.preview);
     setDrag(null);
+    if (drag.preview === drag.base) return;
+    const moved =
+      drag.kind === "vertex"
+        ? [drag.id]
+        : linesOfSector(drag.base, drag.id).flatMap(([, line]) => [
+            line.from,
+            line.to,
+          ]);
+    const problem = moveProblem(drag.base, drag.preview, moved);
+    if (problem) {
+      setNotice(problem);
+      return;
+    }
+    apply(drag.preview);
   };
 
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    const target = event.target as HTMLElement;
-    if (target.tagName === "INPUT") return;
+  const onKey = React.useEffectEvent((event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (wad || target?.closest("input, textarea, select")) return;
     const mod = event.ctrlKey || event.metaKey;
-    if (mod && event.key.toLowerCase() === "z") {
+    const key = event.key.toLowerCase();
+    if (mod && (key === "z" || key === "y")) {
       event.preventDefault();
-      setHistory((current) => (event.shiftKey ? redo(current) : undo(current)));
+      setHistory((current) =>
+        key === "y" || event.shiftKey ? redo(current) : undo(current),
+      );
       setSelection(emptySelection);
-    } else if (mod && event.key.toLowerCase() === "y") {
-      event.preventDefault();
-      setHistory(redo);
+      setStroke([]);
+      setNotice(null);
     } else if (event.key === "Enter" && tool === "draw") {
       finishStroke();
     } else if (event.key === "Escape") {
       setStroke([]);
       setSelection(emptySelection);
-    } else if (!mod && event.key.toLowerCase() === "d") {
+      setNotice(null);
+    } else if (!mod && key === "d") {
       setTool("draw");
-    } else if (!mod && event.key.toLowerCase() === "v") {
+      setNotice(null);
+    } else if (!mod && key === "v") {
       setTool("select");
       setStroke([]);
+      setNotice(null);
     }
-  };
+  });
+
+  React.useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const onWheel = (event: React.WheelEvent<SVGSVGElement>) => {
     const at = toMap(event);
@@ -346,11 +398,7 @@ export function GeometryEditor() {
   const bySector = sectorGroups(regions);
 
   return (
-    <div
-      className="flex h-dvh flex-col bg-background text-sm text-foreground outline-none"
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-    >
+    <div className="flex h-dvh flex-col bg-background text-sm text-foreground">
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <h1 className="mr-2 font-semibold">Geometry prototype</h1>
         <span
@@ -421,18 +469,18 @@ export function GeometryEditor() {
           </Button>
         </div>
       </header>
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <svg
-          ref={svgRef}
-          className="min-w-0 flex-1 touch-none bg-map-bg select-none"
+          ref={observeSvg}
+          className="min-h-0 min-w-0 flex-1 touch-none bg-map-bg select-none"
           viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
           preserveAspectRatio="xMidYMid meet"
           aria-label="Map"
-          tabIndex={0}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerLeave={() => setHover(null)}
+          onPointerCancel={onPointerUp}
           onWheel={onWheel}
           onDoubleClick={() => tool === "draw" && finishStroke()}
         >
@@ -476,7 +524,8 @@ export function GeometryEditor() {
                     })
                     .join(" ")}
                   fill="none"
-                  stroke={sectorStroke(sector)}
+                  stroke="var(--color-foreground)"
+                  strokeOpacity={0.75}
                   strokeWidth={2}
                   strokeDasharray="3 5"
                   vectorEffect="non-scaling-stroke"
@@ -520,10 +569,10 @@ export function GeometryEditor() {
               Object.entries(graph.vertices).map(([id, vertex]) => (
                 <rect
                   key={id}
-                  x={vertex.x - 2.5 * unitsPerPixelOf(view)}
-                  y={vertex.y - 2.5 * unitsPerPixelOf(view)}
-                  width={5 * unitsPerPixelOf(view)}
-                  height={5 * unitsPerPixelOf(view)}
+                  x={vertex.x - 2.5 * scale}
+                  y={vertex.y - 2.5 * scale}
+                  width={5 * scale}
+                  height={5 * scale}
                   fill="var(--color-foreground)"
                   opacity={0.7}
                 />
@@ -536,7 +585,7 @@ export function GeometryEditor() {
                   key={`label-${region.sector}-${index}`}
                   x={at.x}
                   y={at.y}
-                  fontSize={11 * unitsPerPixelOf(view)}
+                  fontSize={11 * scale}
                   textAnchor="middle"
                   dominantBaseline="middle"
                   fill="var(--color-foreground)"
@@ -565,7 +614,7 @@ export function GeometryEditor() {
             )}
           </g>
         </svg>
-        <aside className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-3">
+        <aside className="flex max-h-[45%] shrink-0 flex-col gap-4 overflow-y-auto border-t border-border p-3 md:max-h-none md:w-80 md:border-t-0 md:border-l">
           <Inspector
             graph={graph}
             regions={bySector}
@@ -587,7 +636,10 @@ export function GeometryEditor() {
             }}
             onMerge={() => {
               const next = mergeSectors(history.present, selection.sectors);
-              apply(next, "Pick two or more sectors to merge.");
+              apply(
+                next,
+                "Merge needs sectors that share a line. Join keeps separate floors as one sector.",
+              );
               if (next)
                 setSelection({
                   sectors: selection.sectors.slice(0, 1),
@@ -733,14 +785,15 @@ function Inspector({
           Join
         </Button>
         <p className="text-xs text-muted-foreground">
-          One sector, keeping the lines between them, so separate floors move as
-          one.
+          One sector with the first one's heights and name, keeping the lines
+          between them, so separate floors move as one.
         </p>
         <Button variant="outline" onClick={onMerge}>
           Merge
         </Button>
         <p className="text-xs text-muted-foreground">
-          One sector, taking out the lines between them.
+          One sector with the first one's heights and name, taking out the lines
+          between them.
         </p>
       </section>
     );
@@ -781,7 +834,7 @@ function NumberField({
   const min = isUnsigned ? 0 : -32768;
   const max = isUnsigned ? 65535 : 32767;
   const commitText = (input: HTMLInputElement) => {
-    const typed = Number(input.value);
+    const typed = input.value.trim() === "" ? Number.NaN : Number(input.value);
     const next = Number.isInteger(typed)
       ? Math.min(max, Math.max(min, typed))
       : value;
@@ -801,6 +854,10 @@ function NumberField({
         onBlur={(event) => commitText(event.currentTarget)}
         onKeyDown={(event) => {
           if (event.key === "Enter") commitText(event.currentTarget);
+          if (event.key === "Escape") {
+            event.currentTarget.value = String(value);
+            event.currentTarget.blur();
+          }
         }}
       />
     </label>
@@ -876,10 +933,6 @@ function fitView(graph: MapGraph): View {
     width: width + pad * 2,
     height: height + pad * 2,
   };
-}
-
-function unitsPerPixelOf(view: View) {
-  return view.width / 1000;
 }
 
 function regionPath(region: Region) {
@@ -961,10 +1014,6 @@ function sectorToken(sector: string) {
   let hash = 0;
   for (const char of sector) hash = (hash * 31 + char.charCodeAt(0)) % 9973;
   return sectorTokens[hash % sectorTokens.length];
-}
-
-function sectorStroke(sector: string) {
-  return `var(${sectorToken(sector)})`;
 }
 
 function sectorGroups(regions: Region[]) {

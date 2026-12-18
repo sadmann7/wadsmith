@@ -24,6 +24,7 @@ import {
   drawStroke,
   joinSectors,
   mergeSectors,
+  moveProblem,
   moveSector,
   moveVertices,
   updateSector,
@@ -362,5 +363,26 @@ describe("reading graph files", () => {
       vertices: { ...graph.vertices, [id]: { x: -32768, y: 32768 } },
     };
     expect(readMapDocument(serializeGraph(edge)).graph).toEqual(edge);
+  });
+});
+
+describe("refusing edits the game can't build", () => {
+  const demo = graphFromRooms(demoRooms);
+
+  it("refuses to merge sectors that share no line", () => {
+    expect(mergeSectors(demo, ["s2", "s3"])).toBeNull();
+  });
+
+  it("names a move that crosses lines or folds a sector away", () => {
+    const corner = defined(vertexNear(demo, { x: 320, y: 64 }));
+    const opposite = defined(vertexNear(demo, { x: 384, y: 128 }));
+    const crossed = moveVertices(demo, { [corner]: { x: 400, y: 96 } });
+    expect(moveProblem(demo, crossed, [corner])).toBe(
+      "That move makes lines cross.",
+    );
+    const folded = moveVertices(demo, { [corner]: demo.vertices[opposite] });
+    expect(moveProblem(demo, folded, [opposite])).not.toBeNull();
+    const fine = moveVertices(demo, { [corner]: { x: 312, y: 56 } });
+    expect(moveProblem(demo, fine, [corner])).toBeNull();
   });
 });

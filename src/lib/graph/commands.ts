@@ -314,6 +314,7 @@ export function mergeSectors(graph: MapGraph, ids: string[]): MapGraph | null {
       return front !== back && members.has(front) && members.has(back);
     })
     .map(([id]) => id);
+  if (between.length === 0) return null;
   const joined = joinSectors(graph, ids);
   if (!joined) return null;
   const next = clone(joined);
@@ -351,6 +352,39 @@ export function updateLine(
   };
 }
 
+// Why a move would leave geometry the game can't build, or null. Only the
+// lines at the moved vertices are tested against the rest.
+export function moveProblem(
+  before: MapGraph,
+  after: MapGraph,
+  moved: string[],
+): string | null {
+  const ids = new Set(moved);
+  const touched = Object.entries(after.lines).filter(
+    ([, line]) => ids.has(line.from) || ids.has(line.to),
+  );
+  for (const [id, line] of touched) {
+    const a = after.vertices[line.from];
+    const b = after.vertices[line.to];
+    for (const [otherId, other] of Object.entries(after.lines)) {
+      if (otherId === id) continue;
+      const shared = [other.from, other.to].some(
+        (end) => end === line.from || end === line.to,
+      );
+      if (shared) continue;
+      if (
+        crossing(a, b, after.vertices[other.from], after.vertices[other.to])
+      ) {
+        return "That move makes lines cross.";
+      }
+    }
+  }
+  if (sectorsWithFloor(after) < sectorsWithFloor(before)) {
+    return "That move leaves a sector with no floor.";
+  }
+  return null;
+}
+
 function distanceToSegment(point: Point, a: Point, b: Point) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -377,6 +411,18 @@ function clone(graph: MapGraph): MapGraph {
     sectors: { ...graph.sectors },
     things: { ...graph.things },
   };
+}
+
+// WAD vertices are whole numbers in a signed word.
+function wholePoint(point: Point): Point {
+  return { x: wholeCoordinate(point.x), y: wholeCoordinate(point.y) };
+}
+
+const lowest = -32767;
+const highest = 32767;
+
+function wholeCoordinate(value: number) {
+  return Math.min(highest, Math.max(lowest, Math.round(value) || 0));
 }
 
 function removeLine(graph: MapGraph, id: string) {
@@ -407,6 +453,10 @@ function fuseLines(graph: MapGraph, keepId: string, dropId: string) {
     return;
   }
   removeLine(graph, dropId);
+}
+
+function opened(side: GraphSide): GraphSide {
+  return { ...side, upper: side.middle, lower: side.middle, middle: "-" };
 }
 
 function placeVertex(graph: MapGraph, at: Point) {
@@ -487,18 +537,6 @@ function separateRegions(graph: MapGraph, before: Map<string, Region[]>) {
   return { graph: next, sectors: created };
 }
 
-function opened(side: GraphSide): GraphSide {
-  return { ...side, upper: side.middle, lower: side.middle, middle: "-" };
-}
-
-// WAD vertices are whole numbers in a signed word.
-function wholePoint(point: Point): Point {
-  return { x: wholeCoordinate(point.x), y: wholeCoordinate(point.y) };
-}
-
-const lowest = -32767;
-const highest = 32767;
-
-function wholeCoordinate(value: number) {
-  return Math.min(highest, Math.max(lowest, Math.round(value) || 0));
+function sectorsWithFloor(graph: MapGraph) {
+  return new Set(allRegions(graph).map((region) => region.sector)).size;
 }
