@@ -927,17 +927,28 @@ function edgeDistance(point: Point, a: Point, b: Point) {
 }
 
 function sectorFill(sector: string, isSelected: boolean) {
-  return `oklch(0.7 0.11 ${hueOf(sector)} / ${isSelected ? 0.55 : 0.3})`;
+  return `color-mix(in oklab, var(${sectorToken(sector)}) ${isSelected ? 45 : 22}%, transparent)`;
 }
 
-function hueOf(sector: string) {
+const sectorTokens = [
+  "--color-info",
+  "--color-success",
+  "--color-warning",
+  "--color-brand",
+  "--color-destructive",
+  "--color-primary",
+  "--color-map-sector-lift",
+  "--color-map-sector-secret",
+];
+
+function sectorToken(sector: string) {
   let hash = 0;
-  for (const char of sector) hash = (hash * 31 + char.charCodeAt(0)) % 360;
-  return (hash * 47) % 360;
+  for (const char of sector) hash = (hash * 31 + char.charCodeAt(0)) % 9973;
+  return sectorTokens[hash % sectorTokens.length];
 }
 
 function sectorStroke(sector: string) {
-  return `oklch(0.55 0.15 ${hueOf(sector)})`;
+  return `var(${sectorToken(sector)})`;
 }
 
 function sectorGroups(regions: Region[]) {

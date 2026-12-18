@@ -345,12 +345,6 @@ export function updateLine(
   };
 }
 
-export function sectorsInside(graph: MapGraph, outline: Point[]) {
-  return allRegions(graph)
-    .filter((region) => getIsInside(outline, insidePoint(region.outline)))
-    .map((region) => region.sector);
-}
-
 function distanceToSegment(point: Point, a: Point, b: Point) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
