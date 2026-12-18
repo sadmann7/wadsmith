@@ -59,6 +59,39 @@ describe("batched thing handles", () => {
     expect(pressed("v1")).toBeUndefined();
   });
 
+  it("focuses a newly selected mark without reading the map instructions again", ({
+    onTestFinished,
+  }) => {
+    const instance = mapEditor({
+      id,
+      map,
+      editMode: "things",
+      thingHitRadius: 12,
+      selection: ["thing:first"],
+    });
+    const surface = rootSurface(instance);
+    const focusMap = vi.fn();
+    surface.el.focus = focusMap;
+    const frame = vi.fn<(callback: FrameRequestCallback) => number>();
+    vi.stubGlobal("requestAnimationFrame", frame);
+    vi.stubGlobal("window", new EventTarget());
+    vi.stubGlobal(
+      "document",
+      Object.assign(new EventTarget(), { activeElement: surface.el }),
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    instance.api.keydown(press("ArrowRight", { altKey: true }));
+    expect(focusMap).not.toHaveBeenCalled();
+    const button = instance.part("handle", { value: "thing:last" });
+    const focus = vi.fn();
+    button.el = { focus, isConnected: true } as unknown as HTMLElement;
+    button.store.set({ selection: ["thing:last"] });
+    frame.mock.calls[0][0](0);
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
   it("picks the last overlapping button and drags it in one edit without a hover", () => {
     const onSelectionChange = vi.fn();
     const onMapChange = vi.fn();

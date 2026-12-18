@@ -120,9 +120,6 @@ export function ThingLayer({
     node.style.colorScheme = resolved;
     const ids = new Set(marks.map((thing) => thing.id));
     const colors = new Map<string, string>();
-    for (const swatch of node.querySelectorAll("span")) {
-      colors.set(swatch.style.color, getComputedStyle(swatch).color);
-    }
     let previous = marks;
     const draw = (draft: GameMap | null) => {
       const points = draft
@@ -158,8 +155,15 @@ export function ThingLayer({
         ctx.fill();
       }
     };
-    draw(null);
     drawRef.current = draw;
+    // Preferences applies the root theme in a parent layout effect.
+    queueMicrotask(() => {
+      if (drawRef.current !== draw) return;
+      for (const swatch of node.querySelectorAll("span")) {
+        colors.set(swatch.style.color, getComputedStyle(swatch).color);
+      }
+      draw(null);
+    });
     return () => {
       drawRef.current = null;
     };

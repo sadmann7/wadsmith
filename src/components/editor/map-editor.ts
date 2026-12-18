@@ -1405,6 +1405,7 @@ export const mapEditor = definePrimitive({
       return true;
     };
 
+    let pendingPick: string | null = null;
     const pickNearby = (event: KeyboardEvent) => {
       const direction = arrowSteps[event.key];
       if (
@@ -1467,27 +1468,33 @@ export const mapEditor = definePrimitive({
       const element =
         context.element("handle", target.key) ??
         context.element("port", target.key);
+      pendingPick = null;
       if (element) {
         element.focus({ preventScroll: true });
+      } else if (
+        context.options().thingHitRadius &&
+        target.key.startsWith(thingKeyPrefix)
+      ) {
+        // The selected mark gains its button on the next render. Focusing
+        // the map in between would read its instructions on every arrow.
+        const previous = document.activeElement;
+        pendingPick = target.key;
+        requestAnimationFrame(() => {
+          if (pendingPick !== target.key) return;
+          pendingPick = null;
+          const active = document.activeElement;
+          if (active !== previous && active !== document.body) return;
+          const button = context.element("handle", target.key);
+          if (button && store.get().selection.includes(target.key)) {
+            button.focus({ preventScroll: true });
+          } else {
+            root()?.focus({ preventScroll: true });
+            announce(target.label);
+          }
+        });
       } else {
         root()?.focus({ preventScroll: true });
-        if (
-          context.options().thingHitRadius &&
-          target.key.startsWith(thingKeyPrefix)
-        ) {
-          // A canvas mark gains a button when its selection reaches React.
-          requestAnimationFrame(() => {
-            if (document.activeElement !== root()) return;
-            const button = context.element("handle", target.key);
-            if (button && store.get().selection.includes(target.key)) {
-              button.focus({ preventScroll: true });
-            } else {
-              announce(target.label);
-            }
-          });
-        } else {
-          announce(target.label);
-        }
+        announce(target.label);
       }
       return true;
     };
@@ -2220,7 +2227,7 @@ export const mapEditor = definePrimitive({
         // leaves, so the map keeps the keys that follow.
         const keepFocus = (event: FocusEvent) => {
           const handle = event.target;
-          if (event.relatedTarget || handle === element) return;
+          if (event.relatedTarget || handle === element || pendingPick) return;
           queueMicrotask(() => {
             if (
               handle instanceof HTMLElement &&
