@@ -102,8 +102,8 @@ export function lossIssues(file: string, rows: LossRow[]): CheckedIssue[] {
     return {
       id: `source-loss:${index}`,
       severity: "warning",
-      message: `${row.label} changed or left out`,
-      detail: `From ${file}. ${row.detail}`,
+      message: `${row.label} from ${file} left out or changed`,
+      detail: row.detail,
       ...(target ? { target } : {}),
     };
   });

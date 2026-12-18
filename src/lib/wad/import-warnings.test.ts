@@ -140,7 +140,7 @@ describe("objects a conversion changes", () => {
     expect(group.issues).toHaveLength(1);
     expect(group.issues[0]).toMatchObject({
       severity: "warning",
-      message: "5 map settings changed or left out",
+      message: "5 map settings from source.wad left out or changed",
     });
     expect(
       buildChecks(converted.map, undefined, undefined, []).find(
