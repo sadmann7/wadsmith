@@ -41,6 +41,110 @@ interface Slot {
 
 const { slots } = mapEditor as unknown as { slots: Record<string, Slot> };
 
+describe("batched thing handles", () => {
+  const map: GameMap = {
+    ...empty,
+    things: [
+      { id: "first", x: 64, y: 64, angle: 0, kind: "clip" },
+      { id: "last", x: 80, y: 64, angle: 0, kind: "imp" },
+    ],
+  };
+
+  it("exposes selection when a painted thing gains a button", () => {
+    const instance = mapEditor({ id, map, selection: ["thing:last"] });
+    const pressed = (value: string) =>
+      partAttrs(instance.part("handle", { value }))["aria-pressed"];
+    expect(pressed("thing:first")).toBe("false");
+    expect(pressed("thing:last")).toBe("true");
+    expect(pressed("v1")).toBeUndefined();
+  });
+
+  it("picks the last overlapping button and drags it in one edit without a hover", () => {
+    const onSelectionChange = vi.fn();
+    const onMapChange = vi.fn();
+    const instance = mapEditor({
+      id,
+      map,
+      editMode: "things",
+      thingHitRadius: 12,
+      onSelectionChange,
+      onMapChange,
+      grid: 16,
+    });
+    const surface = rootSurface(instance, true);
+    instance.api.pointerdown(pointer(70, 64));
+    expect(onSelectionChange.mock.calls[0]?.[0]).toEqual(["thing:last"]);
+    surface.move(102, 64);
+    expect(onMapChange).not.toHaveBeenCalled();
+    expect(instance.part("root", {}).store.get().moving).toMatchObject({
+      keys: ["thing:last"],
+      dx: 32,
+    });
+    surface.release(102, 64);
+    expect(onMapChange).toHaveBeenCalledTimes(1);
+    expect(onMapChange.mock.calls[0][0].things).toEqual([
+      map.things[0],
+      { ...map.things[1], x: 112 },
+    ]);
+  });
+
+  it("uses the round screen footprint for hover, context menu and touch after zooming", () => {
+    const onGrabChange = vi.fn();
+    const onContextTarget = vi.fn();
+    const onSelectionChange = vi.fn();
+    const instance = mapEditor({
+      id,
+      map,
+      editMode: "vertices",
+      thingHitRadius: 12,
+      onGrabChange,
+      onContextTarget,
+      onSelectionChange,
+    });
+    rootSurface(instance);
+    instance.api.viewport.zoomTo(2);
+    instance.api.pointermove(pointer(139, 128, { buttons: 0 }));
+    expect(onGrabChange).toHaveBeenLastCalledWith({
+      kind: "thing",
+      key: "thing:first",
+    });
+    instance.api.pointermove(pointer(138, 138, { buttons: 0 }));
+    expect(onGrabChange).toHaveBeenLastCalledWith(null);
+    instance.api.pointermove(pointer(116, 124, { buttons: 0 }));
+    expect(onGrabChange).toHaveBeenLastCalledWith({
+      kind: "thing",
+      key: "thing:first",
+    });
+    instance.api.contextmenu(pointer(139, 128, { button: 2, buttons: 2 }));
+    expect(onContextTarget).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "things", ids: ["first"] }),
+    );
+    const tap = pointer(160, 128, { pointerType: "touch" });
+    instance.api.pointerdown(tap);
+    instance.api.click(tap);
+    expect(onSelectionChange.mock.calls[0]?.[0]).toEqual(["thing:last"]);
+  });
+
+  it.each(["lines", "sectors"] as const)(
+    "leaves faded marks out of %s mode picking",
+    (editMode) => {
+      const onContextTarget = vi.fn();
+      const instance = mapEditor({
+        id,
+        map,
+        editMode,
+        thingHitRadius: 12,
+        onContextTarget,
+      });
+      rootSurface(instance);
+      instance.api.contextmenu(pointer(64, 64, { button: 2, buttons: 2 }));
+      expect(onContextTarget).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "empty" }),
+      );
+    },
+  );
+});
+
 describe("map editor parts", () => {
   it("leave every shape alone on a pan or zoom", () => {
     const instance = mapEditor({ id, map: testMap });
