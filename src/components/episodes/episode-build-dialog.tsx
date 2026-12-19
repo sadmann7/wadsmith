@@ -63,6 +63,7 @@ export function EpisodeBuildDialog({
   );
   const [buildError, setBuildError] = React.useState<string | null>(null);
   const checks = useBuildChecks(maps);
+  const hasCustomThings = getUsesCustomThings(maps.map((entry) => entry.map));
   const rows = maps.map((entry) => ({
     entry,
     status: mapStatus(
@@ -188,8 +189,8 @@ export function EpisodeBuildDialog({
                     ? "Checking that every map builds…"
                     : rows.some(
                           ({ entry }) =>
-                            importIssues(entry.imported, entry, true).length >
-                            0,
+                            importIssues(entry.imported, entry, hasCustomThings)
+                              .length > 0,
                         )
                       ? "Ready to download. It leaves out what's listed under Not in the WAD."
                       : "Ready to download.")}
