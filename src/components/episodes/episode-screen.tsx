@@ -1848,7 +1848,7 @@ export function EpisodeScreen() {
           onShare={
             cloudApi
               ? () => {
-                  if (current?.map.graph) setMessage(graphShareNotice);
+                  if (session.saver.map.graph) setMessage(graphShareNotice);
                   else setSharing(true);
                 }
               : undefined
@@ -1923,6 +1923,7 @@ export function EpisodeScreen() {
               await session.saver.flush();
               const latest = await store.getMap(session.id);
               if (!latest) throw new Error("This map no longer exists.");
+              if (latest.map.graph) throw new Error(graphShareNotice);
               const made = await cloudApi.create(latest.map);
               await store.updateMap(session.id, (entry) => ({
                 ...entry,

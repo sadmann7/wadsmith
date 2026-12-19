@@ -15,7 +15,12 @@ import { featuredMaps } from "@/lib/map/featured";
 import { firstLight } from "@/lib/map/featured/first-light";
 import { formatLimitIssues } from "@/lib/map/format-limits";
 import { blankMap, starterMap } from "@/lib/map/starter-map";
-import { loadSavedMap, MapFileError, parseMap } from "@/lib/map/storage";
+import {
+  loadSavedMap,
+  MapFileError,
+  parseMap,
+  storedMap,
+} from "@/lib/map/storage";
 import { compileLumps } from "@/lib/wad/compile";
 import { getUsesCustomThings } from "@/lib/wad/custom-things";
 import { importIssues, maxLossItems } from "@/lib/wad/import-losses";
@@ -490,7 +495,7 @@ export function serializeEpisode(episode: Episode, maps: EpisodeMap[]) {
           ...(sky ? { sky } : {}),
           ...(intertext ? { intertext } : {}),
           ...(imported ? { imported } : {}),
-          map,
+          map: storedMap(map),
         }),
       ),
   });

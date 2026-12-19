@@ -22,8 +22,7 @@ const fixture = (name: string): GameFile => ({
 });
 const records = (lumps: Lump[]) => {
   const [doom] = readMaps([{ name: "built.wad", data: packWad(lumps) }]);
-  const { name: _, ...graph } = graphFromDoom(doom);
-  return graph;
+  return graphFromDoom(doom);
 };
 const freedoom = (() => {
   try {
@@ -52,7 +51,7 @@ describe("importing maps as linedefs and sectors", () => {
           records(compileLumps(map, doom.slot)),
         );
         if (!doom.udmf) {
-          const { name: _, ...graph } = graphFromDoom(doom);
+          const graph = graphFromDoom(doom);
           expect(records(compileLumps(reopened, doom.slot))).toEqual(graph);
         }
       }
@@ -150,7 +149,7 @@ describe("importing maps as linedefs and sectors", () => {
         const { map } = importGraphMap(doom, freedoom);
         const reopened = parseMapFile(serializeMap(map));
         const built = compileLumps(reopened, doom.slot);
-        const { name: _, ...graph } = graphFromDoom(doom);
+        const graph = graphFromDoom(doom);
         expect(records(built)).toEqual(graph);
         const at = lumps.findIndex((lump) => lump.name === doom.slot);
         expect(built.slice(1).map((lump) => lump.data)).toEqual(

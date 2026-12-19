@@ -15,8 +15,8 @@ import { arenaMap } from "@/lib/map/arena-map";
 import { checkMap } from "@/lib/map/checks";
 import { updateSector } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
-import { blankMap, starterMap } from "@/lib/map/starter-map";
-import { parseMapFile, serializeMap } from "@/lib/map/storage";
+import { starterMap } from "@/lib/map/starter-map";
+import { parseMapFile, serializeMap, storedMap } from "@/lib/map/storage";
 import { islandMap, pillarMap, testMap } from "@/lib/map/test-map";
 import { compileLumps } from "@/lib/wad/compile";
 import { readMaps } from "@/lib/wad/read-map";
@@ -37,19 +37,6 @@ const roomMaps: [string, GameMap][] = [
   ["shared floor demo", demoRooms],
   ...featuredMaps.map(({ title, map }): [string, GameMap] => [title, map]),
 ];
-
-function converted(map: GameMap) {
-  const result = convertToGraph(map);
-  if ("problem" in result) throw new Error(result.problem);
-  return result.map;
-}
-
-function bytes(lumps: Lump[]) {
-  return lumps.map((lump) => [
-    lump.name,
-    Buffer.from(lump.data).toString("hex"),
-  ]);
-}
 
 describe("converting a room map to linedefs and sectors", () => {
   it.each(roomMaps)("builds %s to the same bytes", (_, map) => {
@@ -121,10 +108,11 @@ describe("saving a map's model", () => {
     expect(() => parseMapFile(text("graph"))).toThrow(/linedefs and sectors/);
   });
 
-  it("shows a graph map's rooms again from its graph when they can't be read", () => {
+  it("saves a graph map without its rooms, and shows them again from its graph", () => {
     const map = converted(demoRooms);
     const saved = JSON.parse(serializeMap(map));
-    saved.map.sectors[0].light = "bright";
+    expect(Object.keys(saved.map).toSorted()).toEqual(["graph", "name"]);
+    expect(Object.keys(storedMap(map)).toSorted()).toEqual(["graph", "name"]);
     const reopened = parseMapFile(JSON.stringify(saved));
     expect(reopened.graph).toEqual(map.graph);
     expect(reopened.sectors).toEqual(map.sectors);
@@ -161,7 +149,8 @@ describe("edits to a graph map's rooms", () => {
   });
 
   it("never drop the graph as a side effect", () => {
-    const { graph: _, ...rooms } = map;
+    const rooms = { ...map };
+    delete rooms.graph;
     expect(landRoomEdit(map, rooms)).toEqual({
       problem: expect.stringMatching(/how the map is kept/),
     });
@@ -215,3 +204,16 @@ describe("Freedoom Phase 2 as rooms over the graph", () => {
     120_000,
   );
 });
+
+function converted(map: GameMap) {
+  const result = convertToGraph(map);
+  if ("problem" in result) throw new Error(result.problem);
+  return result.map;
+}
+
+function bytes(lumps: Lump[]) {
+  return lumps.map((lump) => [
+    lump.name,
+    Buffer.from(lump.data).toString("hex"),
+  ]);
+}

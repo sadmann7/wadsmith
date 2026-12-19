@@ -35,19 +35,7 @@ const classicParts = new Set([
   "BLOCKMAP",
 ]);
 const lumpName = /^[A-Z0-9_\-\\[\]]{1,8}$/;
-const rangeMarker = /^([PFS]{1,2})\d?_(START|END)$/;
-const soundLump = /^D[SP][A-Z0-9_]+$/;
-const textureLump = /^(PNAMES|TEXTURE[12])$/;
-const writtenLumps = new Set([
-  "UMAPINFO",
-  "MAPINFO",
-  "ZMAPINFO",
-  "COMPLVL",
-  "DEHACKED",
-]);
-// Past this, the lumps that come with a map are more of a game than a map,
-// so they're left out and listed instead.
-const maxKeptBytes = 4 * 1024 * 1024;
+
 const maxPar = 99_999;
 const text = new TextDecoder("latin1");
 
@@ -153,6 +141,20 @@ function mapLumps(
   return parts.some((part) => part.name === "LINEDEFS") ? parts : undefined;
 }
 
+const rangeMarker = /^([PFS]{1,2})\d?_(START|END)$/;
+const soundLump = /^D[SP][A-Z0-9_]+$/;
+const textureLump = /^(PNAMES|TEXTURE[12])$/;
+const writtenLumps = new Set([
+  "UMAPINFO",
+  "MAPINFO",
+  "ZMAPINFO",
+  "COMPLVL",
+  "DEHACKED",
+]);
+// Past this, the lumps that come with a map are more of a game than a map,
+// so they're left out and listed instead.
+const maxKeptBytes = 4 * 1024 * 1024;
+
 // Lumps outside maps and resource ranges, which ports load as they are.
 // Patches, sprites, sounds and DEHACKED change the whole game, so they go
 // through the textures and patches a project keeps instead.
@@ -162,7 +164,7 @@ function plainLumps(lumps: { name: string; data: Uint8Array }[]) {
   let inRange = false;
   let total = 0;
   for (const [index, lump] of lumps.entries()) {
-    if (getIsMapLump(lump.name) || /^GL_/.test(lump.name)) {
+    if (getIsMapLump(lump.name) || lump.name.startsWith("GL_")) {
       inMap = lumps[index + 1]?.name === "TEXTMAP" ? "udmf" : "classic";
       continue;
     }
@@ -172,7 +174,7 @@ function plainLumps(lumps: { name: string; data: Uint8Array }[]) {
     }
     if (
       inMap === "classic" &&
-      (classicParts.has(lump.name) || /^GL_/.test(lump.name))
+      (classicParts.has(lump.name) || lump.name.startsWith("GL_"))
     ) {
       continue;
     }

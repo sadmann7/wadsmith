@@ -2766,6 +2766,10 @@ export function EditorScreen({
   };
 
   const replaceMap = (next: GameMap) => {
+    if (next.graph && modelBlocked) {
+      setFileError(modelBlocked);
+      return;
+    }
     commit(next, undefined, { isModelChange: true });
     setSelection([]);
     setScenePicked([]);
@@ -2817,7 +2821,10 @@ export function EditorScreen({
   const changeModel = (change: ModelChange) => {
     if (change === "rooms") {
       const rooms = roomsBeforeConversion(mapRef.current);
-      if (rooms) switchModel(rooms);
+      if (rooms) {
+        const { name, complevel, notes } = mapRef.current;
+        switchModel({ ...rooms, name, complevel, notes });
+      }
       return;
     }
     const converted = convertToGraph(mapRef.current);
