@@ -112,7 +112,7 @@ import {
   pathOf,
   type Route,
 } from "@/lib/episodes/routes";
-import { importGraphMap } from "@/lib/graph/import";
+import { savableGraphImport } from "@/lib/graph/import";
 import { type FeaturedMap, featuredMaps } from "@/lib/map/featured";
 import {
   MapFileError,
@@ -1518,8 +1518,7 @@ export function EpisodeScreen() {
         const imported = convertMap(doom, importNames);
         const roomsProblem =
           imported.levelProblem ?? storageProblem(imported.map);
-        const graph = importGraphMap(doom, files);
-        const kept = storageProblem(graph.map) ? null : graph;
+        const kept = savableGraphImport(doom, files);
         if (!roomsProblem) {
           converted.push({ slot: doom.slot, ...imported, graph: kept });
         } else if (kept) {

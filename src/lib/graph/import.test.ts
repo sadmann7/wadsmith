@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Lump } from "@/lib/wad/compile";
 
+import { defined } from "@/lib/defined";
 import { starterMap } from "@/lib/map/starter-map";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { compileLumps, compileMap } from "@/lib/wad/compile";
@@ -84,10 +85,10 @@ describe("importing maps as linedefs and sectors", () => {
     const umapinfo = [
       "MAP MAP07",
       "{",
-      '  levelname = "Dead Simple"',
-      "  partime = 42",
-      '  skytexture = "SKY2"',
+      '  levelname = "Dead Simple" partime = 42',
+      '  skytexture = "SKY2" // The sky.',
       '  music = "D_RUNNIN"',
+      '  author = "Someone"',
       '  next = "MAP09"',
       "}",
       "MAP MAP08",
@@ -105,14 +106,18 @@ describe("importing maps as linedefs and sectors", () => {
         { name: "CREDITS", data: credits },
         { name: "D_RUNNIN", data: music },
         { name: "D_OTHER", data: music },
+        { name: "PLAYPAL", data: new Uint8Array(768) },
       ]),
     };
     const [doom] = readMaps([wad]);
     const imported = importGraphMap(doom, [wad]);
     expect(imported.map.name).toBe("Dead Simple");
     expect(imported.level).toEqual({ par: 42, music: "D_RUNNIN", sky: "SKY2" });
-    expect(imported.kept).toEqual(["CREDITS", "D_RUNNIN"]);
-    expect(imported.report.mapInfo).toEqual([]);
+    expect(imported.kept.map((lump) => lump.name)).toEqual([
+      "CREDITS",
+      "D_RUNNIN",
+    ]);
+    expect(imported.report.mapInfo).toEqual([["next", "MAP09"]]);
 
     const map = parseMapFile(serializeMap(imported.map));
     const built = readLumps({
@@ -128,7 +133,55 @@ describe("importing maps as linedefs and sectors", () => {
     expect(info).toContain("partime = 42");
     expect(info).toContain('skytexture = "SKY2"');
     expect(info).toContain('music = "D_RUNNIN"');
-    expect(info).toContain('next = "MAP09"');
+    expect(info).toContain('author = "Someone"');
+    expect(info).not.toContain("MAP09");
+    expect(lump("PLAYPAL")).toBeUndefined();
+  });
+
+  it("opens again a map whose lines share sidedefs, and builds it untouched", () => {
+    const lumps = compileLumps(starterMap, "MAP01").map((lump) =>
+      lump.name === "LINEDEFS"
+        ? { ...lump, data: packedSides(lump.data) }
+        : lump,
+    );
+    const wad: GameFile = { name: "packed.wad", data: packWad(lumps) };
+    const [doom] = readMaps([wad]);
+    const { map } = importGraphMap(doom, [wad]);
+    const reopened = parseMapFile(serializeMap(map));
+    expect(compileLumps(reopened, "MAP01").slice(1)).toEqual(lumps.slice(1));
+  });
+
+  it("builds nodes for a map whose WAD has none", () => {
+    const lumps = compileLumps(starterMap, "MAP01").filter(
+      (lump) => !["SEGS", "SSECTORS", "NODES"].includes(lump.name),
+    );
+    const wad: GameFile = { name: "nodeless.wad", data: packWad(lumps) };
+    const [doom] = readMaps([wad]);
+    const { map } = importGraphMap(doom, [wad]);
+    const built = compileLumps(parseMapFile(serializeMap(map)), "MAP01");
+    expect(
+      built.find((lump) => lump.name === "NODES")?.data.length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("refuses a map file whose kept lumps or UMAPINFO fields would break a build", () => {
+    const wad: GameFile = {
+      name: "map01.wad",
+      data: packWad(compileLumps(starterMap, "MAP01")),
+    };
+    const [doom] = readMaps([wad]);
+    const { map } = importGraphMap(doom, [wad]);
+    const graph = defined(map.graph);
+    for (const changed of [
+      { ...graph, info: [["intertext", '"x"\n}\nMAP MAP02\n{']] },
+      { ...graph, info: [["author", ""]] },
+      { ...graph, kept: [{ name: "F_END", data: "" }] },
+      { ...graph, kept: [{ name: "MAP02", data: "" }] },
+    ]) {
+      expect(() =>
+        parseMapFile(serializeMap({ ...map, graph: changed as typeof graph })),
+      ).toThrow();
+    }
   });
 
   it.skipIf(freedoom.length === 0)(
@@ -194,3 +247,10 @@ describe("importing maps as linedefs and sectors", () => {
     },
   );
 });
+
+function packedSides(data: Uint8Array) {
+  const packed = new Uint8Array(data);
+  const view = new DataView(packed.buffer);
+  view.setUint16(14 + 10, view.getUint16(10, true), true);
+  return packed;
+}

@@ -1,5 +1,10 @@
 import type { StoredLump } from "@/lib/graph/types";
 
+import {
+  getIsKeptLumpName,
+  getIsMapPart,
+  umapinfoValue,
+} from "@/lib/graph/lump-data";
 import { graphMap } from "@/lib/graph/rooms-view";
 import { parseGraph } from "@/lib/graph/storage";
 
@@ -191,8 +196,8 @@ function parseGraphMap(map: Record<string, unknown>): GameMap {
   delete graph.name;
   delete graph.complevel;
   if (rooms !== undefined) graph.rooms = parseRooms(rooms);
-  if (source !== undefined) graph.source = storedLumps(source);
-  if (kept !== undefined) graph.kept = storedLumps(kept);
+  if (source !== undefined) graph.source = storedLumps(source, getIsMapPart);
+  if (kept !== undefined) graph.kept = storedLumps(kept, getIsKeptLumpName);
   if (info !== undefined) graph.info = levelInfo(info);
   const details = parseRooms({
     ...map,
@@ -727,15 +732,17 @@ function uniqueIds(items: { id: string }[], label: string) {
 const maxStoredLumps = 4096;
 const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-function storedLumps(value: unknown): StoredLump[] {
+function storedLumps(
+  value: unknown,
+  getIsAllowed: (name: string) => boolean,
+): StoredLump[] {
   const lumps = list(value, "The map's lumps");
   if (lumps.length > maxStoredLumps) fail("The map keeps too many lumps.");
   return lumps.map((item) => {
     const lump = record(item, "A lump");
     if (
       typeof lump.name !== "string" ||
-      lump.name.length === 0 ||
-      lump.name.length > 8 ||
+      !getIsAllowed(lump.name) ||
       typeof lump.data !== "string" ||
       lump.data.length % 4 !== 0 ||
       !base64.test(lump.data)
@@ -754,7 +761,8 @@ function levelInfo(value: unknown): [string, string][] {
       typeof item[0] !== "string" ||
       typeof item[1] !== "string" ||
       !/^[A-Za-z_]\w{0,31}$/.test(item[0]) ||
-      item[1].length > maxNoteLength * 8
+      item[1].length > maxNoteLength * 8 ||
+      !umapinfoValue.test(item[1])
     ) {
       fail("The map's level info is not valid.");
     }

@@ -367,6 +367,14 @@ function otherLosses(
       detail: "Their walls don't form a closed outline.",
     });
   }
+  const broken = sum(reports, (report) => report.brokenRecords ?? 0);
+  if (broken > 0) {
+    rows.push({
+      label: plural(broken, "broken record"),
+      detail:
+        "Lines without a side and sides without a sector are left out once the map changes.",
+    });
+  }
   const plainDoors = sum(reports, (report) => report.plainDoors);
   if (plainDoors > 0) {
     rows.push({

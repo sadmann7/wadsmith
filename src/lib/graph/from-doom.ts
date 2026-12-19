@@ -3,6 +3,7 @@ import type { DoomMap } from "@/lib/wad/read-map";
 import type { GraphLine, MapGraph } from "./types";
 
 // Ids follow the WAD's record order, so a map compiled from them keeps it.
+// A sidedef several lines share becomes one side per line after the first.
 export function graphFromDoom(
   doom: Pick<DoomMap, "vertices" | "lines" | "sides" | "sectors" | "things">,
   details: Pick<MapGraph, "name" | "complevel"> = {},
@@ -30,8 +31,17 @@ export function graphFromDoom(
       offsetY: side.offsetY,
     };
   });
-  const sideId = (index: number | null) =>
-    index !== null && sides[`d${index + 1}`] ? `d${index + 1}` : null;
+  const sideUsers = new Map<string, number>();
+  const sideId = (index: number | null) => {
+    const id = `d${index === null ? 0 : index + 1}`;
+    if (index === null || !sides[id]) return null;
+    const users = (sideUsers.get(id) ?? 0) + 1;
+    sideUsers.set(id, users);
+    if (users === 1) return id;
+    const copy = `${id}c${users - 1}`;
+    sides[copy] = { ...sides[id] };
+    return copy;
+  };
   const lines: MapGraph["lines"] = {};
   doom.lines.forEach((line, index) => {
     const front = sideId(line.front);

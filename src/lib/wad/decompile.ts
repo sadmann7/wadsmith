@@ -69,6 +69,7 @@ export interface ImportReport {
   rooms: number;
   splitSectors: number;
   skippedSectors: number;
+  brokenRecords?: number;
   droppedThings: Record<string, number>;
   multiplayerThings: number;
   outsideThings: number;
