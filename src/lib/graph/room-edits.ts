@@ -2,6 +2,7 @@ import type { GameMap } from "@/lib/map/types";
 
 import { reconcileRooms } from "./reconcile";
 import { roomsView } from "./rooms-view";
+import { parseGraph } from "./storage";
 
 export type RoomEdit = { map: GameMap } | { problem: string };
 
@@ -28,6 +29,19 @@ export function landRoomEdit(
   const landed = reconcileRooms(graph, roomsView(graph), after);
   if ("problem" in landed) return landed;
   const { graph: records, view } = landed;
+  const stored = { ...records };
+  delete stored.rooms;
+  delete stored.source;
+  delete stored.kept;
+  delete stored.info;
+  try {
+    parseGraph(stored);
+  } catch {
+    return {
+      problem:
+        "That edit goes past what Doom's map format can hold, so nothing changed.",
+    };
+  }
   return {
     map: {
       ...(after.complevel ? { complevel: after.complevel } : {}),

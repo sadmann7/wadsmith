@@ -98,6 +98,30 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
     expect(back.sectors.length).toBe(map.sectors.length);
   });
 
+  it("refuses an edit that would leave the map unable to open", () => {
+    const moved = {
+      ...map,
+      vertices: Object.fromEntries(
+        Object.entries(map.vertices).map(([id, point]) => [
+          id,
+          { ...point, x: point.x + 33_000 },
+        ]),
+      ),
+    };
+    expect("problem" in landRoomEdit(map, moved)).toBe(true);
+  });
+
+  it("keeps the lumps a map came with through an edit that changes no records", () => {
+    const wad = {
+      name: "map01.wad",
+      data: packWad(compileLumps(starterMap, "MAP01")),
+    };
+    const [doom] = readMaps([wad]);
+    const { map: imported } = importGraphMap(doom, [wad]);
+    const after = landed(imported, { ...imported, notes: [] });
+    expect(after.graph?.source).toEqual(imported.graph?.source);
+  });
+
   it("refuses a door", () => {
     const after = setRoomDoor(map, room.id, {} as never);
     expect("problem" in landRoomEdit(map, after)).toBe(true);

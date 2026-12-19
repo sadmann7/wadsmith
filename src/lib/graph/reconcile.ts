@@ -92,7 +92,6 @@ export function reconcileRooms(
     sectors: { ...graph.sectors },
     things: reconcileThings(graph, was, after),
   };
-  delete next.source;
 
   for (const [id, point] of Object.entries(after.vertices)) {
     const old = graph.vertices[id];
