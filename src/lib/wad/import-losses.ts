@@ -384,7 +384,7 @@ function isRemoved(item: LossItem) {
 
 function changeRank(changes: [string, number][], item: LossItem) {
   const rank = changes.findIndex(([change]) =>
-    item.label.includes(`${change} at `),
+    ` ${item.label}`.includes(` ${change} at `),
   );
   return rank < 0 ? changes.length : rank;
 }

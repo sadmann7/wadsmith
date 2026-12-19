@@ -24,6 +24,8 @@ import {
   mapSlots,
   mapStatus,
 } from "@/lib/episodes/episode-data";
+import { getUsesCustomThings } from "@/lib/wad/custom-things";
+import { importIssues } from "@/lib/wad/import-losses";
 
 import { ImportedLosses } from "./loss-list";
 
@@ -184,7 +186,11 @@ export function EpisodeBuildDialog({
                   ? `Fix ${blocked.map((row) => row.entry.slot).join(", ")} before building.`
                   : checking
                     ? "Checking that every map builds…"
-                    : maps.some((entry) => entry.imported)
+                    : rows.some(
+                          ({ entry }) =>
+                            importIssues(entry.imported, entry, true).length >
+                            0,
+                        )
                       ? "Ready to download. It leaves out what's listed under Not in the WAD."
                       : "Ready to download.")}
           </p>
