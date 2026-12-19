@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import type { GameMap } from "@/lib/map/types";
 
+import { defined } from "@/lib/defined";
 import { setRoomDoor, updateSector } from "@/lib/map/edit";
-import { joinRooms, drawLines } from "@/lib/map/reshape";
+import { drawLines, joinRooms } from "@/lib/map/reshape";
 import { starterMap } from "@/lib/map/starter-map";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { compileLumps } from "@/lib/wad/compile";
@@ -17,39 +18,6 @@ import { importGraphMap } from "./import";
 import { convertToGraph } from "./model";
 import { landRoomEdit } from "./room-edits";
 import { roomsView } from "./rooms-view";
-
-function converted(map: GameMap) {
-  const result = convertToGraph(map);
-  if ("problem" in result) throw new Error(result.problem);
-  return result.map;
-}
-
-function landed(before: GameMap, after: GameMap) {
-  const result = landRoomEdit(before, after);
-  if ("problem" in result) throw new Error(result.problem);
-  return result.map;
-}
-
-function built(map: GameMap) {
-  const [doom] = readMaps([
-    { name: "built.wad", data: packWad(compileLumps(map, "MAP01")) },
-  ]);
-  return doom;
-}
-
-function changedRecords(before: GameMap, after: GameMap) {
-  const changed: string[] = [];
-  for (const kind of ["vertices", "lines", "sides", "sectors", "things"] as const) {
-    const a = before.graph?.[kind] ?? {};
-    const b = after.graph?.[kind] ?? {};
-    for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) {
-        changed.push(`${kind}:${id}`);
-      }
-    }
-  }
-  return changed;
-}
 
 const freedoom = (() => {
   try {
@@ -68,9 +36,7 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
 
   it("changes only the sector whose light changed", () => {
     const after = landed(map, updateSector(map, room.id, { light: 96 }));
-    expect(changedRecords(map, after)).toEqual([
-      `sectors:${room.id}`,
-    ]);
+    expect(changedRecords(map, after)).toEqual([`sectors:${room.id}`]);
     expect(after.sectors.find((item) => item.id === room.id)?.light).toBe(96);
     const reopened = parseMapFile(serializeMap(after));
     expect(built(reopened).sectors.map((sector) => sector.light)).toContain(96);
@@ -125,9 +91,12 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
   it.skipIf(freedoom.length === 0)(
     "keeps every line the rooms can't show through an edit to a Freedoom map",
     () => {
-      const [doom] = readMaps(freedoom).filter((level) => level.slot === "MAP12");
+      const [doom] = readMaps(freedoom).filter(
+        (level) => level.slot === "MAP12",
+      );
       const { map: imported } = importGraphMap(doom, freedoom);
-      const view = roomsView(imported.graph!);
+      const graph = defined(imported.graph);
+      const view = roomsView(graph);
       const target = imported.sectors[3];
       const after = landed(
         imported,
@@ -135,14 +104,53 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
       );
       const changed = changedRecords(imported, after);
       expect(changed.filter((id) => !id.startsWith("sectors:"))).toEqual([]);
-      for (const [id, line] of Object.entries(imported.graph!.lines)) {
-        if (!view.lines.has(id)) expect(after.graph!.lines[id]).toEqual(line);
+      const edited = defined(after.graph);
+      for (const [id, line] of Object.entries(graph.lines)) {
+        if (!view.lines.has(id)) expect(edited.lines[id]).toEqual(line);
       }
-      const { name: _, ...records } = graphFromDoom(built(after));
-      expect(Object.keys(records.lines)).toHaveLength(
-        Object.keys(after.graph!.lines).length,
+      expect(Object.keys(graphFromDoom(built(after)).lines)).toHaveLength(
+        Object.keys(edited.lines).length,
       );
     },
     120_000,
   );
 });
+
+function converted(map: GameMap) {
+  const result = convertToGraph(map);
+  if ("problem" in result) throw new Error(result.problem);
+  return result.map;
+}
+
+function landed(before: GameMap, after: GameMap) {
+  const result = landRoomEdit(before, after);
+  if ("problem" in result) throw new Error(result.problem);
+  return result.map;
+}
+
+function changedRecords(before: GameMap, after: GameMap) {
+  const changed: string[] = [];
+  for (const kind of [
+    "vertices",
+    "lines",
+    "sides",
+    "sectors",
+    "things",
+  ] as const) {
+    const a = before.graph?.[kind] ?? {};
+    const b = after.graph?.[kind] ?? {};
+    for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (JSON.stringify(a[id]) !== JSON.stringify(b[id])) {
+        changed.push(`${kind}:${id}`);
+      }
+    }
+  }
+  return changed;
+}
+
+function built(map: GameMap) {
+  const [doom] = readMaps([
+    { name: "built.wad", data: packWad(compileLumps(map, "MAP01")) },
+  ]);
+  return doom;
+}

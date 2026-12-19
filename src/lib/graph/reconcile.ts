@@ -28,10 +28,11 @@ import {
   sectorOfRoom,
   thingSettingFlags,
   thingSkillFlags,
-  viewThing,
 } from "./rooms-view";
 
-export type Reconciled = { graph: MapGraph; view: RoomsView } | { problem: string };
+export type Reconciled =
+  | { graph: MapGraph; view: RoomsView }
+  | { problem: string };
 
 type Wall = Extract<RoomWall, { from: string }>;
 
@@ -51,9 +52,11 @@ const roomFields = [
   "rawEffect",
   "tag",
 ] as const;
-const thingShownBits =
-  thingSkillFlags.reduce((bits, [, bit]) => bits | bit, 0) |
-  thingSettingFlags.reduce((bits, [, bit]) => bits | bit, 0);
+
+interface Built {
+  faces: (key: string) => Map<string, Omit<GraphSide, "sector">> | null;
+  line: (key: string) => { flags: number; special: number; tag: number } | null;
+}
 
 // Writes an edit made to the rooms of a map that keeps its graph back into
 // the graph, changing only the records the edit reaches. What the rooms
@@ -68,9 +71,7 @@ export function reconcileRooms(
   if (
     after.switches.length > 0 ||
     after.sectors.some((room) => room.door || room.lift) ||
-    Object.values(after.lines ?? {}).some(
-      (line) => line.shut || line.scrolls,
-    )
+    Object.values(after.lines ?? {}).some((line) => line.shut || line.scrolls)
   ) {
     return { problem: unsupported };
   }
@@ -330,9 +331,11 @@ export function reconcileRooms(
   }
 
   const nextView = roomsView(next);
-  return showsEdit(nextView.map, after, kept) ? { graph: next, view: nextView } : {
-    problem: unverified,
-  };
+  return showsEdit(nextView.map, after, kept)
+    ? { graph: next, view: nextView }
+    : {
+        problem: unverified,
+      };
 }
 
 function reconcileThings(graph: MapGraph, was: GameMap, after: GameMap) {
@@ -361,6 +364,10 @@ function reconcileThings(graph: MapGraph, was: GameMap, after: GameMap) {
   }
   return things;
 }
+
+const thingShownBits =
+  thingSkillFlags.reduce((bits, [, bit]) => bits | bit, 0) |
+  thingSettingFlags.reduce((bits, [, bit]) => bits | bit, 0);
 
 function graphThing(thing: Thing, old?: GraphThing): GraphThing {
   const skills = thing.skills
@@ -495,9 +502,11 @@ function fieldsOf(room: Sector) {
 }
 
 function sameFields(a: Sector | object, b: Sector | object) {
-  const pick = (room: object) =>
-    roomFields.map((field) => (room as Record<string, unknown>)[field]);
-  return sameJson(pick(a), pick(b));
+  return sameJson(pickFields(a), pickFields(b));
+}
+
+function pickFields(room: object) {
+  return roomFields.map((field) => (room as Record<string, unknown>)[field]);
 }
 
 function withFields(base: GraphSector, old: Sector, room: Sector) {
@@ -545,7 +554,10 @@ function applyLineSettings(
         flags = now[flag] ? flags | bit : flags & ~bit;
       }
     }
-    if (line.back !== null && Boolean(then.blocksAll) !== Boolean(now.blocksAll)) {
+    if (
+      line.back !== null &&
+      Boolean(then.blocksAll) !== Boolean(now.blocksAll)
+    ) {
       flags = now.blocksAll ? flags | lineBlocks : flags & ~lineBlocks;
     }
     let { special, tag } = line;
@@ -579,7 +591,13 @@ function applyLineSettings(
       const thenFace = face(was, wasRooms.get(thenRoom), key, isTwoSided);
       const nowFace = face(after, afterRooms.get(nowRoom), key, isTwoSided);
       const changed: Partial<GraphSide> = {};
-      for (const part of ["upper", "lower", "middle", "offsetX", "offsetY"] as const) {
+      for (const part of [
+        "upper",
+        "lower",
+        "middle",
+        "offsetX",
+        "offsetY",
+      ] as const) {
         if (thenFace[part] !== nowFace[part]) {
           (changed as Record<string, unknown>)[part] = nowFace[part];
         }
@@ -612,17 +630,13 @@ function face(
   };
 }
 
-interface Built {
-  faces: (key: string) => Map<string, Omit<GraphSide, "sector">> | null;
-  line: (key: string) => { flags: number; special: number; tag: number } | null;
-}
-
 // The room compiler's build of the edited rooms, for walls the graph has no
 // line for yet.
 function buildRooms(map: GameMap): Built | null {
   let doom: DoomMap;
   try {
-    const { graph: _, ...rooms } = map;
+    const rooms = { ...map };
+    delete rooms.graph;
     [doom] = readMaps([
       {
         name: "rooms.wad",
@@ -680,7 +694,12 @@ function distance(graph: MapGraph, after: GameMap, a: string, b: string) {
 
 // Whether a wall is a piece of a removed line, as when a corner is added
 // on it.
-function contains(graph: MapGraph, line: GraphLine, after: GameMap, wall: Wall) {
+function contains(
+  graph: MapGraph,
+  line: GraphLine,
+  after: GameMap,
+  wall: Wall,
+) {
   const a = graph.vertices[line.from];
   const b = graph.vertices[line.to];
   if (!a || !b) return false;
@@ -689,8 +708,10 @@ function contains(graph: MapGraph, line: GraphLine, after: GameMap, wall: Wall) 
   return [wall.from, wall.to].every((id) => {
     const p = point(graph, after, id);
     if (!p) return false;
-    const across = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length;
-    const along = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length;
+    const across =
+      ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length;
+    const along =
+      ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length;
     return Math.abs(across) < 0.5 && along > -0.5 && along < length + 0.5;
   });
 }
@@ -698,7 +719,6 @@ function contains(graph: MapGraph, line: GraphLine, after: GameMap, wall: Wall) 
 // The rooms read back from the graph show the edit: the same outlines with
 // the same fields, the same things, and the same line settings and faces.
 function showsEdit(shown: GameMap, after: GameMap, kept: Set<string>) {
-  const outline = (room: Sector) => [...room.vertices].toSorted().join(",");
   const rooms = new Map(shown.sectors.map((room) => [outline(room), room]));
   const renamed = new Map<string, string>();
   const afterRooms = new Map(after.sectors.map((room) => [room.id, room]));
@@ -710,19 +730,13 @@ function showsEdit(shown: GameMap, after: GameMap, kept: Set<string>) {
     renamed.set(room.id, match.id);
   }
   if (shown.sectors.length !== after.sectors.length) return false;
-  const things = (map: GameMap) =>
-    map.things
-      .map(({ id: _, ...thing }) => JSON.stringify(thing))
-      .toSorted()
-      .join("|");
-  if (things(shown) !== things(after)) return false;
+  if (thingList(shown) !== thingList(after)) return false;
   for (const [key, wall] of roomWalls(after)) {
     if ("conflict" in wall) return false;
     const now = after.lines?.[key] ?? {};
     const there = shown.lines?.[key] ?? {};
-    const { sides: _a, front: nowFront, ...nowFlags } = now;
-    const { sides: _b, front: _c, ...thereFlags } = there;
-    if (!sameJson(sorted(nowFlags), sorted(thereFlags))) return false;
+    if (!sameJson(lineFlags(now), lineFlags(there))) return false;
+    const nowFront = now.front;
     for (const room of [wall.front, wall.back]) {
       if (room === null || kept.has(`${key}|${room}`)) continue;
       const mapped = renamed.get(room);
@@ -736,6 +750,28 @@ function showsEdit(shown: GameMap, after: GameMap, kept: Set<string>) {
     }
   }
   return true;
+}
+
+function outline(room: Sector) {
+  return [...room.vertices].toSorted((a, b) => a.localeCompare(b)).join(",");
+}
+
+function thingList(map: GameMap) {
+  return map.things
+    .map((thing) => {
+      const rest: Partial<Thing> = { ...thing };
+      delete rest.id;
+      return JSON.stringify(rest);
+    })
+    .toSorted((a, b) => a.localeCompare(b))
+    .join("|");
+}
+
+function lineFlags(settings: LineSettings) {
+  const flags: Partial<LineSettings> = { ...settings };
+  delete flags.sides;
+  delete flags.front;
+  return sorted(flags);
 }
 
 function sorted(value: Record<string, unknown>) {
@@ -756,4 +792,3 @@ function defined<T>(value: T | null | undefined): T {
   }
   return value;
 }
-
