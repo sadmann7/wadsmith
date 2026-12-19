@@ -17,7 +17,7 @@ const copy: Record<
     title: "Convert to linedefs and sectors?",
     body: [
       "The map then keeps the linedefs and sectors the game is built from, so a sector can have more than one floor and a line can carry an action across open floor.",
-      "Doors, lifts and switches become plain line actions and sectors, and the room tools can't change the map yet. The rooms are kept, so you can go back to them from the File menu.",
+      "Doors, lifts and switches become plain line actions and sectors. Room edits then change only the lines and sectors they reach, and can't add doors, lifts or switches yet. The rooms are kept, so you can go back to them from the File menu.",
     ],
     action: "Convert",
   },
