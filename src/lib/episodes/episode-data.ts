@@ -85,6 +85,9 @@ export interface EpisodeStore {
 
 const backupFormat = "wadsmith-project";
 const backupVersion = 1;
+// A backup with a map that keeps its linedefs and sectors is version 2, so
+// older readers refuse it instead of keeping only its rooms.
+const graphBackupVersion = 2;
 export const maxBackupBytes = 64 * 1024 * 1024;
 export const maxNameLength = 80;
 export const maxDescriptionLength = 160;
@@ -472,7 +475,9 @@ export function createMapSaver(
 export function serializeEpisode(episode: Episode, maps: EpisodeMap[]) {
   return JSON.stringify({
     format: backupFormat,
-    version: backupVersion,
+    version: maps.some((entry) => entry.map.graph && !entry.broken)
+      ? graphBackupVersion
+      : backupVersion,
     project: { name: episode.name },
     maps: bySlot(maps)
       .filter((entry) => !entry.broken)
@@ -509,7 +514,10 @@ export function parseEpisodeBackup(text: string) {
   if (data?.format !== backupFormat) {
     throw new MapFileError("This isn't a Wadsmith episode backup.");
   }
-  if (data.version !== backupVersion || !Array.isArray(data.maps)) {
+  if (
+    (data.version !== backupVersion && data.version !== graphBackupVersion) ||
+    !Array.isArray(data.maps)
+  ) {
     throw new MapFileError("This episode was saved by a different version.");
   }
   const episode = createEpisode(

@@ -371,10 +371,13 @@ function validateSector(
     add("area", "has no area.");
   }
   // A closed room is fine when a line action opens it, like a lowering pillar.
+  // A map that keeps its linedefs opens sectors the room view can't follow,
+  // such as a door opened from its own wall.
   const opens =
-    sector.ceiling === sector.floor &&
-    sector.tag !== undefined &&
-    openedTags().has(sector.tag);
+    map.graph !== undefined ||
+    (sector.ceiling === sector.floor &&
+      sector.tag !== undefined &&
+      openedTags().has(sector.tag));
   if (!sector.door && sector.ceiling <= sector.floor && !opens) {
     add("height", "ceiling must be above the floor.");
   }
@@ -1177,7 +1180,9 @@ function validateLines(
       add("line-door", "a press-to-open door needs a sector behind the line.");
     } else if (!line.twoSided && action.trigger === "walk") {
       add("line-walk", "nothing can walk over a solid wall.");
-    } else if (action.trigger === "door" && !line.doorBehind) {
+    } else if (action.trigger === "door" && !line.doorBehind && !map.graph) {
+      // A map that keeps its linedefs opens the sector behind the line,
+      // whether or not the room view calls it a door.
       add("line-doorless", doorlessMessage(line), warnings);
     }
     if (action.key && !getHasKey(map, action.key)) {
@@ -1937,7 +1942,8 @@ function validateLevels(
       trigger === "door" &&
       getIsDoorClass(kind) &&
       !info.doorBehind &&
-      !line.action
+      !line.action &&
+      !map.graph
     ) {
       warnings.push({
         id: `line-doorless:${wall}`,

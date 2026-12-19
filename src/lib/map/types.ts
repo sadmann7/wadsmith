@@ -1,3 +1,5 @@
+import type { MapGraph } from "@/lib/graph/types";
+
 export interface Point {
   x: number;
   y: number;
@@ -328,4 +330,7 @@ export interface GameMap {
   switches: MapSwitch[];
   lines?: Record<string, LineSettings>;
   notes?: MapNote[];
+  // Set when the map keeps its linedefs and sectors, which the game is built
+  // from. The rooms are then a view of them.
+  graph?: MapGraph;
 }

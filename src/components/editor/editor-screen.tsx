@@ -128,6 +128,8 @@ import { defaultGame, defaultSky, engineSlot } from "@/lib/engine/game";
 import { texturesOf } from "@/lib/engine/iwad";
 import { buildForPlay } from "@/lib/episodes/build-checks";
 import { freeSlots, withComplevel } from "@/lib/episodes/episode-data";
+import { convertToGraph, roomsBeforeConversion } from "@/lib/graph/model";
+import { graphMapNote, landRoomEdit } from "@/lib/graph/room-edits";
 import {
   floorTextures,
   getIsPlayerStart,
@@ -304,6 +306,7 @@ import {
 import { type EpisodeEntry, MapSwitcher } from "./map-switcher";
 import { type MapMode, MapTools, modeNames } from "./map-tools";
 import { GridControls, ZoomControl } from "./map-view-controls";
+import { type ModelChange, ModelDialog } from "./model-dialog";
 import { NewMapPanel } from "./new-map-panel";
 import { PlayerDock } from "./player-dock";
 import { PlaytestPanel } from "./playtest-panel";
@@ -434,6 +437,8 @@ interface AppProps {
   onRename?: (name: string) => void;
   onShare?: () => void;
   onPublish?: () => void;
+  // Why the map can't switch between rooms and linedefs here, if it can't.
+  modelBlocked?: string | null;
   // Saves the map's slot, par, sky, music and texts, or says why it can't.
   onSettingsChange: (patch: Partial<MapSettings>) => Promise<string | null>;
   playing: boolean;
@@ -494,6 +499,7 @@ export function EditorScreen({
   onRename,
   onShare,
   onPublish,
+  modelBlocked,
   onSettingsChange,
   playing,
   onPlayingChange,
@@ -739,6 +745,9 @@ export function EditorScreen({
   const menuOpen = React.useRef(false);
   const [contextMenuOpen, setContextMenuOpen] = React.useState(false);
   const [building, setBuilding] = React.useState(false);
+  const [modelChange, setModelChange] = React.useState<ModelChange | null>(
+    null,
+  );
   const [showShortcuts, setShowShortcuts] = React.useState(false);
   const [isSpeedTesting, setIsSpeedTesting] = React.useState(false);
   const [draftCorners, setDraftCorners] = React.useState<Point[]>([]);
@@ -923,11 +932,27 @@ export function EditorScreen({
     syncUndoable();
   };
 
-  const commit = (edited: GameMap, group?: string) => {
+  const refuseGraphEdit = (problem: string) => {
+    refusedNotice.current = problem;
+    setNotice(problem);
+    setRefusal({ status: "Nothing changed.", at: performance.now() });
+  };
+
+  const commit = (
+    edited: GameMap,
+    group?: string,
+    options?: { isModelChange?: boolean },
+  ) => {
     // An edit is made from the map as last drawn. When another landed since,
     // in the same press or from someone else, this one goes on top of it.
-    const next =
+    const rebased =
       mapRef.current === map ? edited : rebaseEdit(map, edited, mapRef.current);
+    const landed = landRoomEdit(mapRef.current, rebased, options);
+    if ("problem" in landed) {
+      refuseGraphEdit(landed.problem);
+      return false;
+    }
+    const next = landed.map;
     const refused = unsavedEdit(mapRef.current, next);
     if (refused) {
       refusedNotice.current = refused;
@@ -2741,7 +2766,7 @@ export function EditorScreen({
   };
 
   const replaceMap = (next: GameMap) => {
-    commit(next);
+    commit(next, undefined, { isModelChange: true });
     setSelection([]);
     setScenePicked([]);
     // The last playtest was of the map this one takes the place of.
@@ -2780,7 +2805,32 @@ export function EditorScreen({
     );
   useShortcut(shortcutKeys.save, saveMapFile, shortcut("save"));
 
+  const switchModel = (next: GameMap) => {
+    if (!commit(next, undefined, { isModelChange: true })) return;
+    setSelection([]);
+    setActiveSector(null);
+    setSurface(null);
+    setDraftCorners([]);
+    setMapVersion((version) => version + 1);
+  };
+
+  const changeModel = (change: ModelChange) => {
+    if (change === "rooms") {
+      const rooms = roomsBeforeConversion(mapRef.current);
+      if (rooms) switchModel(rooms);
+      return;
+    }
+    const converted = convertToGraph(mapRef.current);
+    if ("problem" in converted) setNotice(converted.problem);
+    else switchModel(converted.map);
+  };
+
   const runFileAction = (action: string) => {
+    if (action === "convert" || action === "rooms") {
+      if (modelBlocked) setNotice(modelBlocked);
+      else setModelChange(action);
+      return;
+    }
     if (action === "new") onNewMap();
     else if (action === "episodes") onOpenEpisodes();
     else if (action === "settings") onMapSettings();
@@ -2820,9 +2870,15 @@ export function EditorScreen({
     : null;
   // Each of a browser agent's edits is its own undo step, and Undo all takes
   // back its whole request.
-  const commitAgentEdit = (next: GameMap) => {
+  const commitAgentEdit = (edited: GameMap) => {
     const request = agentSession.currentRequest();
-    if (request === null) return commit(next);
+    if (request === null) return commit(edited);
+    const landed = landRoomEdit(mapRef.current, edited);
+    if ("problem" in landed) {
+      refuseGraphEdit(landed.problem);
+      return false;
+    }
+    const next = landed.map;
     agentEdit.current = history.record(mapRef.current, next, {
       batch: `agent-${request}`,
     });
@@ -3086,6 +3142,15 @@ export function EditorScreen({
                 <MenuItem value="settings">Map settings…</MenuItem>
                 {onShare ? <MenuItem value="share">Share…</MenuItem> : null}
                 <MenuItem value="open">Replace with map file…</MenuItem>
+                {map.graph ? (
+                  map.graph.rooms ? (
+                    <MenuItem value="rooms">Go back to rooms…</MenuItem>
+                  ) : null
+                ) : (
+                  <MenuItem value="convert">
+                    Convert to linedefs and sectors…
+                  </MenuItem>
+                )}
                 <MenuItem value="save" shortcut={shortcutKeys.save}>
                   Save map file
                 </MenuItem>
@@ -3778,6 +3843,11 @@ export function EditorScreen({
                     onShare={onShare}
                     onPublish={onPublish}
                   />
+                  {map.graph ? (
+                    <p className="agent-log" role="note">
+                      {graphMapNote}
+                    </p>
+                  ) : null}
                   {onlineNotice ? (
                     <p className="agent-log" role="status">
                       {onlineNotice}
@@ -4653,6 +4723,13 @@ export function EditorScreen({
             );
           }}
           onClose={() => setPrefabsAt(null)}
+        />
+      ) : null}
+      {modelChange ? (
+        <ModelDialog
+          change={modelChange}
+          onConfirm={() => changeModel(modelChange)}
+          onClose={() => setModelChange(null)}
         />
       ) : null}
       {building ? (

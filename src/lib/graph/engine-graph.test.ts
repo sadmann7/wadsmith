@@ -17,9 +17,10 @@ import { joinSectors, moveSector, updateSector } from "./commands";
 import { compileGraph } from "./compile";
 import { graphFromRooms } from "./convert";
 import { demoRooms } from "./demo";
+import { readMapDocument } from "./document";
 import { commit, startHistory, undo } from "./history";
 import { sectorRegions } from "./regions";
-import { readMapDocument, serializeGraph } from "./storage";
+import { serializeGraph } from "./storage";
 
 afterEach(stopGames);
 

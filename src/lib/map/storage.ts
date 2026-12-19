@@ -1,3 +1,6 @@
+import { graphMap } from "@/lib/graph/rooms-view";
+import { parseGraph } from "@/lib/graph/storage";
+
 import type {
   Complevel,
   DoorSettings,
@@ -22,6 +25,7 @@ import type {
 
 import { sectorEffects, thingKinds } from "./catalog";
 import { complevels } from "./complevel";
+import { MapFileError } from "./file-error";
 import {
   getIsLineActionKind,
   keyColors,
@@ -29,8 +33,15 @@ import {
   lineTriggers,
 } from "./lines";
 
+export { MapFileError };
+
 const fileFormat = "wadsmith-map";
-const fileVersion = 1;
+const roomsVersion = 1;
+// Version 2 adds the map's model. A map that keeps its linedefs and sectors
+// is saved only as version 2, so older readers refuse it instead of keeping
+// just its rooms.
+const graphVersion = 2;
+type MapModel = "rooms" | "graph";
 const storageKey = "wadsmith:map";
 const backupKey = "wadsmith:map:unreadable";
 
@@ -40,8 +51,6 @@ export const wordLimit = 32767;
 
 const maxItems = 20000;
 export const maxFileBytes = 64 * 1024 * 1024;
-
-export class MapFileError extends Error {}
 
 // Why a map is too big to keep, or null when it fits. Saved maps past these
 // counts can't be read back.
@@ -72,6 +81,46 @@ export function unsavedEdit(before: GameMap, after: GameMap) {
 }
 
 export function parseMap(value: unknown): GameMap {
+  const map = record(value, "The map");
+  if (map.graph !== undefined) return parseGraphMap(map);
+  return parseRooms(map);
+}
+
+// The rooms stored with a graph are what the editor last showed. When they
+// can't be read, they are shown again from the graph, which is what counts.
+function parseGraphMap(map: Record<string, unknown>): GameMap {
+  const { rooms, ...records } = record(
+    map.graph,
+    "The map's linedefs and sectors",
+  );
+  if (rooms !== undefined && record(rooms, "The rooms").graph !== undefined) {
+    fail("The rooms kept with the map are not valid.");
+  }
+  const parsed = parseGraph(records);
+  const { name: _, complevel: __, ...kept } = parsed;
+  const graph = {
+    ...kept,
+    ...(rooms === undefined ? {} : { rooms: parseRooms(rooms) }),
+  };
+  let view: GameMap;
+  try {
+    view = parseRooms(map);
+  } catch (error) {
+    if (!(error instanceof MapFileError)) throw error;
+    const rest = parseRooms({
+      ...map,
+      vertices: {},
+      sectors: [],
+      things: [],
+      switches: [],
+      lines: undefined,
+    });
+    view = graphMap(graph, rest);
+  }
+  return { ...view, graph };
+}
+
+function parseRooms(value: unknown): GameMap {
   const map = record(value, "The map");
   const entries = Object.entries(record(map.vertices, "The corners"));
   if (entries.length > maxItems) fail(tooMany("corners", entries.length));
@@ -129,8 +178,11 @@ export function parseMap(value: unknown): GameMap {
 }
 
 export function serializeMap(map: GameMap) {
+  const model: MapModel = map.graph ? "graph" : "rooms";
   return JSON.stringify(
-    { format: fileFormat, version: fileVersion, map },
+    map.graph
+      ? { format: fileFormat, version: graphVersion, model, map }
+      : { format: fileFormat, version: roomsVersion, map },
     null,
     2,
   );
@@ -146,10 +198,15 @@ export function parseMapFile(text: string): GameMap {
   }
   const file = record(data, "The file");
   if (file.format !== fileFormat) fail("This isn't a Wadsmith map.");
-  if (file.version !== fileVersion) {
+  if (file.version === roomsVersion) return parseRooms(file.map);
+  if (file.version !== graphVersion) {
     fail("This map was saved by a different version.");
   }
-  return parseMap(file.map);
+  if (file.model === "rooms") return parseRooms(file.map);
+  if (file.model !== "graph") fail("This map names an unknown model.");
+  const map = parseMap(file.map);
+  if (!map.graph) fail("This map is missing its linedefs and sectors.");
+  return map;
 }
 
 export function loadSavedMap() {
