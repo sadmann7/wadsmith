@@ -56,12 +56,12 @@ describe("importing maps as linedefs and sectors", () => {
           expect(records(compileLumps(reopened, doom.slot))).toEqual(graph);
         }
       }
-    });
+    }, 60_000);
   }
 
   it("builds each untouched classic map from the lumps it came with", () => {
     let classic = 0;
-    for (const name of ["mbf.wad", "source.wad", "freedoom1-e1m8-e3m3.wad"]) {
+    for (const name of ["mbf.wad", "source.wad"]) {
       const files = [fixture(name)];
       const lumps = readLumps(files[0]);
       for (const doom of readMaps(files)) {
@@ -151,18 +151,19 @@ describe("importing maps as linedefs and sectors", () => {
     expect(compileLumps(reopened, "MAP01").slice(1)).toEqual(lumps.slice(1));
   });
 
-  it("builds nodes for a map whose WAD has none", () => {
-    const lumps = compileLumps(starterMap, "MAP01").filter(
-      (lump) => !["SEGS", "SSECTORS", "NODES"].includes(lump.name),
-    );
-    const wad: GameFile = { name: "nodeless.wad", data: packWad(lumps) };
-    const [doom] = readMaps([wad]);
-    const { map } = importGraphMap(doom, [wad]);
-    const built = compileLumps(parseMapFile(serializeMap(map)), "MAP01");
-    expect(
-      built.find((lump) => lump.name === "NODES")?.data.length,
-    ).toBeGreaterThan(0);
-  });
+  it("builds nodes for maps whose WAD has none", () => {
+    const files = [fixture("freedoom1-e1m8-e3m3.wad")];
+    for (const doom of readMaps(files)) {
+      const { map } = importGraphMap(doom, files);
+      const built = compileLumps(parseMapFile(serializeMap(map)), doom.slot);
+      for (const part of ["SEGS", "SSECTORS", "NODES"]) {
+        expect(
+          built.find((lump) => lump.name === part)?.data.length,
+        ).toBeGreaterThan(0);
+      }
+      expect(records(built)).toEqual(graphFromDoom(doom));
+    }
+  }, 60_000);
 
   it("refuses a map file whose kept lumps or UMAPINFO fields would break a build", () => {
     const wad: GameFile = {
