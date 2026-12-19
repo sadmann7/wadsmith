@@ -21,7 +21,9 @@ export function convertToGraph(map: GameMap): ConvertResult {
       problem: `It doesn't build yet, so it stays as rooms. ${(error as Error).message}`,
     };
   }
-  const { name: _, complevel: __, ...graph } = graphFromRooms(map, lumps);
+  const graph = graphFromRooms(map, lumps);
+  delete graph.name;
+  delete graph.complevel;
   const converted = graphMap({ ...graph, rooms: map }, map);
   let again: Lump[];
   try {
@@ -40,7 +42,6 @@ export function convertToGraph(map: GameMap): ConvertResult {
   return { map: converted };
 }
 
-// The rooms the map was converted from, as they were.
 export function roomsBeforeConversion(map: GameMap): GameMap | null {
   return map.graph?.rooms ?? null;
 }

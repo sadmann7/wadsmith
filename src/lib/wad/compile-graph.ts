@@ -8,10 +8,6 @@ import type { Lump } from "./compile";
 import { buildBlockmap } from "./blockmap";
 import { type Box, buildNodes, type NodeLine } from "./nodes";
 
-function toDoom(point: Point): Point {
-  return { x: Math.round(point.x), y: -Math.round(point.y) };
-}
-
 const noSidedef = 0xffff;
 
 // Writes the graph's records in their stored order. Only the nodes,
@@ -173,6 +169,10 @@ export function compileGraphLumps(graph: MapGraph, slot = "MAP01"): Lump[] {
     if (count > limit) throw new Error(formatLimitMessage(what, count, limit));
   }
   return lumps;
+}
+
+function toDoom(point: Point): Point {
+  return { x: Math.round(point.x), y: -Math.round(point.y) };
 }
 
 function lumpWriter() {

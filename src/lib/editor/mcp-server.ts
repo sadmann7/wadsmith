@@ -21,18 +21,6 @@ import {
   runAgentAction,
 } from "./agent-actions";
 
-// Agent tools edit rooms, which a map that keeps its linedefs and sectors only
-// shows, so they leave such maps alone.
-function parseMapFile(text: string) {
-  const map = parseAnyMapFile(text);
-  if (map.graph) {
-    throw new MapFileError(
-      "This map keeps its linedefs and sectors, which agent tools can't edit yet.",
-    );
-  }
-  return map;
-}
-
 // How the server reaches the disk, so tests can stand in for it.
 export interface McpFiles {
   read: (path: string) => string;
@@ -371,6 +359,18 @@ export function fileStore(
         return value;
       }),
   };
+}
+
+// Agent tools edit rooms, which a map that keeps its linedefs and sectors only
+// shows, so they leave such maps alone.
+function parseMapFile(text: string) {
+  const map = parseAnyMapFile(text);
+  if (map.graph) {
+    throw new MapFileError(
+      "This map keeps its linedefs and sectors, which agent tools can't edit yet.",
+    );
+  }
+  return map;
 }
 
 class RpcError extends Error {

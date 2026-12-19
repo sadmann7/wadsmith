@@ -9,12 +9,6 @@ import { Button } from "@/components/ui/button";
 
 export type ModelChange = "convert" | "rooms";
 
-interface ModelDialogProps {
-  change: ModelChange;
-  onConfirm: () => void;
-  onClose: () => void;
-}
-
 const copy: Record<
   ModelChange,
   { title: string; body: string[]; action: string }
@@ -36,6 +30,12 @@ const copy: Record<
     action: "Go back to rooms",
   },
 };
+
+interface ModelDialogProps {
+  change: ModelChange;
+  onConfirm: () => void;
+  onClose: () => void;
+}
 
 export function ModelDialog({ change, onConfirm, onClose }: ModelDialogProps) {
   const { title, body, action } = copy[change];

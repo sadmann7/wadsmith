@@ -1,6 +1,6 @@
 import type { GameMap } from "@/lib/map/types";
 
-import { MapFileError, storageProblem } from "@/lib/map/storage";
+import { MapFileError, storageProblem, storedMap } from "@/lib/map/storage";
 
 import {
   type Episode,
@@ -357,7 +357,7 @@ function loaded({ projectId, ...entry }: SavedMap): EpisodeMap {
 // already hold maps still find them.
 function saved({ episodeId, ...entry }: EpisodeMap): SavedMap {
   keepable(entry.map);
-  return { ...entry, projectId: episodeId };
+  return { ...entry, map: storedMap(entry.map), projectId: episodeId };
 }
 
 function keepable(map: GameMap) {
