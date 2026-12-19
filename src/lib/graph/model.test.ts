@@ -18,6 +18,7 @@ import { featuredMaps } from "@/lib/map/featured";
 import { starterMap } from "@/lib/map/starter-map";
 import { parseMapFile, serializeMap, storedMap } from "@/lib/map/storage";
 import { islandMap, pillarMap, testMap } from "@/lib/map/test-map";
+import { readWadAssets } from "@/lib/wad/assets";
 import { compileLumps } from "@/lib/wad/compile";
 import { readMaps } from "@/lib/wad/read-map";
 
@@ -185,6 +186,7 @@ describe("Freedoom Phase 2 as rooms over the graph", () => {
     () => {
       let lines = 0;
       let shown = 0;
+      const { names } = readWadAssets(readFileSync(iwad));
       for (const level of levels) {
         const graph = graphFromDoom(level);
         const view = roomsView(graph);
@@ -192,7 +194,9 @@ describe("Freedoom Phase 2 as rooms over the graph", () => {
         shown += view.lines.size;
         const map = graphMap(graph);
         expect(
-          checkMap(map).filter((issue) => issue.severity === "error"),
+          checkMap(map, { names }).filter(
+            (issue) => issue.severity === "error",
+          ),
         ).toEqual([]);
         expect(bytes(compileLumps(map))).toEqual(
           bytes(compileGraphLumps(graph)),
