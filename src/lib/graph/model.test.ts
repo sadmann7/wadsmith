@@ -141,6 +141,17 @@ describe("saving a map's model", () => {
 });
 
 describe("undoing a conversion", () => {
+  it("leaves a shared map as rooms, and keeps the step for later", () => {
+    const history = createEditHistory({ limit: 10, groupDelay: 0 });
+    const graphed = converted(starterMap);
+    history.record(starterMap, graphed);
+    const rooms = defined(history.undo(graphed));
+    const fixed = defined(history.redoStep(rooms, { isModelFixed: true }));
+    expect(fixed.isRefused).toBe(true);
+    expect(fixed.map).toBe(rooms);
+    expect(history.redo(rooms)?.graph).toBe(graphed.graph);
+  });
+
   it("takes the graph away, and redoing brings it back", () => {
     const history = createEditHistory({ limit: 10, groupDelay: 0 });
     const graphed = converted(starterMap);
