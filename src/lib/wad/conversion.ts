@@ -122,12 +122,14 @@ export function convertMap(doom: DoomMap, names?: TextureNames) {
   const changed: Record<string, number> = {};
   for (const { change } of walls) changed[change] = (changed[change] ?? 0) + 1;
   converted.report.changedWalls = changed;
-  converted.report.wallItems = walls
-    .slice(0, maxLossItems)
-    .map(({ change, from, to, wall }) => ({
-      label: `${change.replace(/ → none$/, " → no texture")} at ${formatPoint(from)} to ${formatPoint(to)}`,
-      ...(wall ? { target: wall } : {}),
-    }));
+  const isRemoved = (wall: ChangedWall) => wall.change.endsWith(" → none");
+  converted.report.wallItems = [
+    ...walls.filter(isRemoved).slice(0, maxLossItems),
+    ...walls.filter((wall) => !isRemoved(wall)).slice(0, maxLossItems),
+  ].map(({ change, from, to, wall }) => ({
+    label: `${change.replace(/ → none$/, " → no texture")} at ${formatPoint(from)} to ${formatPoint(to)}`,
+    ...(wall ? { target: wall } : {}),
+  }));
   converted.report.roundedItems = roundedItems(doom, converted.map);
   return converted;
 }

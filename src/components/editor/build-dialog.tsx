@@ -99,7 +99,11 @@ export function BuildDialog({
     map,
     context,
     limits,
-    imported ? lossIssues(imported.file, lossRows) : undefined,
+    imported
+      ? lossIssues(imported.file, lossRows, (target) =>
+          Boolean(targetForIssue(map, target)),
+        )
+      : undefined,
   );
   const issues = checks.flatMap((check) => check.issues);
   const errors = issues.filter((issue) => issue.severity === "error");

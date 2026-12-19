@@ -18,6 +18,7 @@ import type { GameFile } from "./inspect";
 import { convertMap } from "./conversion";
 import { importedFrom, importLosses, lossIssues } from "./import-losses";
 import { readLumps } from "./inspect";
+import { readMapinfo } from "./mapinfo";
 import { readMaps } from "./read-map";
 import { packTestWad } from "./test-wad";
 
@@ -83,6 +84,28 @@ describe("MAPINFO settings", () => {
       }
     });
   }
+
+  it("reads lookup titles and several settings on one line", () => {
+    expect(
+      readMapinfo(
+        [
+          "map MAP01 lookup HUSTR_1",
+          "next MAP02",
+          'map MAP02 "A /* not a comment */ title" { next = "MAP03" sky1 = "SKY1", 0 }',
+        ].join("\n"),
+      ),
+    ).toEqual([
+      { slot: "MAP01", title: null, fields: [["next", "MAP02"]] },
+      {
+        slot: "MAP02",
+        title: "A /* not a comment */ title",
+        fields: [
+          ["next", "MAP03"],
+          ["skytexture", "SKY1"],
+        ],
+      },
+    ]);
+  });
 
   it("takes a setting UMAPINFO also has from UMAPINFO", () => {
     const source = fixture("source.wad");

@@ -95,10 +95,17 @@ export function importedRows(
   ];
 }
 
-// Build checks warn about each loss, showing the first object it changed.
-export function lossIssues(file: string, rows: LossRow[]): CheckedIssue[] {
+// Build checks warn about each loss, showing the first object it changed that
+// the map still has.
+export function lossIssues(
+  file: string,
+  rows: LossRow[],
+  getHasTarget: (target: string) => boolean = () => true,
+): CheckedIssue[] {
   return rows.map((row, index) => {
-    const target = row.items?.find((item) => item.target)?.target;
+    const target = row.items?.find(
+      (item) => item.target && getHasTarget(item.target),
+    )?.target;
     return {
       id: `source-loss:${index}`,
       severity: "warning",
@@ -113,9 +120,14 @@ export function importIssues(
   imported: ImportedFrom | undefined,
   level: LevelSettings,
   hasCustomThings: boolean,
+  getHasTarget?: (target: string) => boolean,
 ): CheckedIssue[] {
   return imported
-    ? lossIssues(imported.file, importedRows(imported, level, hasCustomThings))
+    ? lossIssues(
+        imported.file,
+        importedRows(imported, level, hasCustomThings),
+        getHasTarget,
+      )
     : [];
 }
 

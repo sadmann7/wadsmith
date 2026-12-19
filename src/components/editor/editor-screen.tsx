@@ -838,8 +838,11 @@ export function EditorScreen({
   const storageIssue = React.useMemo(() => storageCheck(map), [map]);
   const hasCustomThings = getUsesCustomThings([map]);
   const sourceIssues = React.useMemo(
-    () => importIssues(imported, { par, music, sky }, hasCustomThings),
-    [imported, par, music, sky, hasCustomThings],
+    () =>
+      importIssues(imported, { par, music, sky }, hasCustomThings, (target) =>
+        Boolean(targetForIssue(map, target)),
+      ),
+    [imported, par, music, sky, hasCustomThings, map],
   );
   const checks = React.useMemo(
     () => [

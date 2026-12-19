@@ -1,3 +1,4 @@
+import { defined } from "@/lib/defined";
 import { getIsMapLump } from "@/lib/engine/game";
 
 export interface MapinfoLevel {
@@ -8,7 +9,8 @@ export interface MapinfoLevel {
 
 const topLevel =
   /^(map|defaultmap|adddefaultmap|gamedefaults|clusterdef|episode|clearepisodes|skill|clearskills|gameinfo|intermission|doomednums|spawnnums|conversationids|automap|automap_overlay|damagetype|include)\b/i;
-const header = /^map\s+(\w+)\s*(?:(lookup)\s+)?(?:"([^"]*)")?\s*(\{)?/i;
+const header =
+  /^map\s+(\w+)\s*(?:lookup\s+(?:"[^"]*"|[^\s{]+)|"([^"]*)")?\s*(\{)?/i;
 
 // Reads the levels of a ZDoom MAPINFO or ZMAPINFO lump, in either the old
 // line syntax or the newer one with braces and equals signs.
@@ -24,10 +26,10 @@ export function readMapinfo(source: string): MapinfoLevel[] {
     if (opened && !isBlock) {
       const slot = opened[1].toUpperCase();
       level = getIsMapLump(slot)
-        ? { slot, title: opened[2] ? null : (opened[3] ?? null), fields: [] }
+        ? { slot, title: opened[2] ?? null, fields: [] }
         : null;
       if (level) levels.push(level);
-      isBlock = Boolean(opened[4]);
+      isBlock = Boolean(opened[3]);
       isOpening = !isBlock;
       line = line.slice(opened[0].length).trim();
       if (!line) continue;
@@ -42,11 +44,13 @@ export function readMapinfo(source: string): MapinfoLevel[] {
     if (isBlock) {
       const closes = line.indexOf("}");
       if (closes >= 0) {
-        if (level) addField(level, line.slice(0, closes));
+        if (level) addFields(level, line.slice(0, closes));
         isBlock = false;
         level = null;
         continue;
       }
+      if (level) addFields(level, line);
+      continue;
     } else if (topLevel.test(line)) {
       level = null;
       continue;
@@ -65,6 +69,20 @@ const sameAs: Record<string, string> = {
   titlepatch: "levelpic",
 };
 
+// A block can hold several settings on one line, as in { par = 30 next = "MAP02" }.
+function addFields(level: MapinfoLevel, line: string) {
+  const starts = [...line.matchAll(/(?:^|\s)([A-Za-z_]\w*)\s*=/g)].map(
+    (match) => defined(match.index),
+  );
+  if (starts.length === 0) {
+    addField(level, line);
+    return;
+  }
+  starts.forEach((start, at) => {
+    addField(level, line.slice(start, starts[at + 1] ?? line.length));
+  });
+}
+
 function addField(level: MapinfoLevel, line: string) {
   const match = /^([A-Za-z_]\w*)\s*(?:=\s*)?(.*)$/.exec(line.trim());
   if (!match) return;
@@ -79,7 +97,8 @@ function addField(level: MapinfoLevel, line: string) {
 }
 
 function withoutComments(source: string) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/("[^"]*")|\/\/.*$|;.*$/gm, (_, quoted) => quoted ?? "");
+  return source.replace(
+    /("[^"\n]*")|\/\*[\s\S]*?\*\/|\/\/.*$|;.*$/gm,
+    (_, quoted) => quoted ?? "",
+  );
 }

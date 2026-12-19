@@ -14,7 +14,6 @@ import {
   importedRows,
   type LossItem,
   type LossRow,
-  maxLossItems,
 } from "@/lib/wad/import-losses";
 
 interface LossListProps {
@@ -134,7 +133,7 @@ function LossItems({ label, items, getCanShow, onShow }: LossItemsProps) {
           aria-hidden="true"
           className="transition-transform duration-150 group-data-closed/collapsible:-rotate-90 motion-reduce:transition-none"
         />
-        {items.length >= maxLossItems
+        {items.length < (Number.parseInt(label, 10) || 0)
           ? `First ${items.length}`
           : `Each of the ${items.length}`}
         <span className="sr-only">: {label}</span>
