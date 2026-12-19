@@ -98,6 +98,7 @@ import {
 } from "@/lib/episodes/episode-store";
 import {
   type LiveMap,
+  type LivePatch,
   type LivePeer,
   liveUrl,
   openLiveMap,
@@ -304,7 +305,7 @@ export function EpisodeScreen() {
   } | null>(null);
   // A wait before each map's next sync, so a burst of edits goes as one.
   const live = React.useRef<{ mapId: string; link: LiveMap } | null>(null);
-  const remoteListeners = React.useRef(new Set<(patch: MapPatch) => void>());
+  const remoteListeners = React.useRef(new Set<(patch: LivePatch) => void>());
   const [peers, setPeers] = React.useState<LivePeer[]>([]);
   const cloudTimers = React.useRef(
     new Map<string, ReturnType<typeof setTimeout>>(),
@@ -527,7 +528,7 @@ export function EpisodeScreen() {
     const takeRemote = (
       active: EpisodeStore,
       mapId: string,
-      patch: MapPatch,
+      patch: LivePatch,
     ) => {
       const name = patch.fields?.name;
       if (typeof name === "string") {
@@ -1092,7 +1093,7 @@ export function EpisodeScreen() {
   );
 
   const watchRemote = React.useCallback(
-    (listener: (patch: MapPatch) => void) => {
+    (listener: (patch: LivePatch) => void) => {
       remoteListeners.current.add(listener);
       return () => {
         remoteListeners.current.delete(listener);

@@ -1,6 +1,5 @@
 "use client";
 
-import { applyPatch, type MapPatch } from "@rooms/map-patch";
 import {
   announce,
   ariaKeyshortcuts,
@@ -30,7 +29,7 @@ import {
 import * as React from "react";
 
 import type { ProblemScope } from "@/lib/editor/selection-problems";
-import type { LivePeer } from "@/lib/episodes/live";
+import type { LivePatch, LivePeer } from "@/lib/episodes/live";
 import type {
   GameMap,
   LineActionKind,
@@ -419,7 +418,7 @@ interface AppProps {
   onSave: (map: GameMap, options?: { remote?: boolean }) => void;
   watchExternal: (listener: (map: GameMap) => void) => () => void;
   // Edits other people make to the map at the same time, as patches.
-  watchRemote?: (listener: (patch: MapPatch) => void) => () => void;
+  watchRemote?: (listener: (patch: LivePatch) => void) => () => void;
   // Everyone else editing the map, with where their pointers are.
   peers?: LivePeer[];
   // What happened with the map's online copy that the person should know.
@@ -2261,8 +2260,9 @@ export function EditorScreen({
 
   // Someone else's edit, or a new name, lands on the map as it stands,
   // without an undo step, and saves locally without sending anything back.
-  const showPatch = (patch: MapPatch) => {
-    const next = applyPatch(mapRef.current, patch);
+  const showPatch = (patch: LivePatch) => {
+    const next = history.applyRemote(mapRef.current, patch);
+    if (next === mapRef.current) return;
     camera.keep(next);
     clearRefusal();
     mapRef.current = next;

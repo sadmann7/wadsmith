@@ -1,6 +1,7 @@
 import {
   applyPatch,
   combinePatches,
+  createRemoteWrites,
   diffMaps,
   getIsEmptyPatch,
   keepLaterEdits,
@@ -8,6 +9,7 @@ import {
   missingCorners,
 } from "@rooms/map-patch";
 
+import type { LivePatch } from "@/lib/episodes/live";
 import type { GameMap } from "@/lib/map/types";
 
 import { sectorVertices } from "@/lib/map/geometry";
@@ -40,9 +42,8 @@ interface EditHistoryOptions {
   groupDelay: number;
 }
 
-// Undo and redo for one person's edits. Each step keeps what it changed, not
-// the whole map, and undoing puts back only the fields that still hold what
-// the step set, so an edit someone else made since stays.
+// Each step keeps only what one person changed. Edits from the room can
+// supersede fields on either stack, including steps past the batch limit.
 export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
   const done: Step[] = [];
   const undone: Step[] = [];
@@ -50,10 +51,38 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
   // takes back, as long as some of its steps are still in the history.
   let evicted: Step[] = [];
   let nextId = 1;
+  const remote = createRemoteWrites();
+  let shown: GameMap | undefined;
+  let lastRemote = 0;
+
+  // An incoming patch can be followed by another before the next local edit.
+  // For callers that only supply a current map, catch up from the last one.
+  function observe(current: GameMap, patch?: LivePatch) {
+    const before = shown;
+    shown = current;
+    if (!before || (before === current && !patch?.received)) return;
+    if (done.length === 0 && undone.length === 0) return;
+    const change =
+      patch && !patch.fields?.name ? patch : diffMaps(before, current);
+    const received = patch?.received;
+    if (getIsEmptyPatch(change) && !received) return;
+    lastRemote = nextId - 1;
+    remote.record(before, change, lastRemote);
+    if (received)
+      remote.record(received.before, received.patch, lastRemote, current);
+  }
+
   const getHasBatch = (batch: string) =>
     done.some((step) => step.batch === batch) ||
     undone.some((step) => step.batch === batch);
   return {
+    applyRemote(current: GameMap, patch: LivePatch) {
+      const next = getIsEmptyPatch(patch)
+        ? current
+        : applyPatch(current, patch);
+      observe(next, patch);
+      return next;
+    },
     // Edits of one group close together join one step, like a drag's moves.
     // Edits of one batch stay separate steps that can still be undone
     // together. Returns the id of the step the edit went into, if it changed
@@ -63,6 +92,8 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       after: GameMap,
       { group, batch, label }: RecordOptions = {},
     ) {
+      observe(before);
+      shown = after;
       const redo = diffMaps(before, after);
       if (getIsEmptyPatch(redo)) return;
       const undo = diffMaps(after, before);
@@ -74,6 +105,7 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       if (
         group &&
         last?.group === group &&
+        last.id > lastRemote &&
         last.batch === batch &&
         now - last.at < groupDelay
       ) {
@@ -98,11 +130,13 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     // A step none of whose changes are still its own is dropped, and the
     // one before it goes back instead.
     undoStep(current: GameMap): RestoredStep | undefined {
+      observe(current);
       for (let step = done.pop(); step; step = done.pop()) {
         const { patch, inverse } = keepLaterEdits(
           current,
           step.undo,
           step.redo,
+          remote.since(step.id),
         );
         if (getIsEmptyPatch(inverse)) continue;
         const next = keepCorners(current, applyPatch(current, patch));
@@ -110,6 +144,7 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
         // that step is gone.
         if (getHasLostCorners(current, next)) return undefined;
         undone.push({ ...step, undo: patch, redo: inverse });
+        shown = next;
         return { map: next, label: step.label };
       }
       return undefined;
@@ -118,16 +153,19 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       return this.undoStep(current)?.map;
     },
     redoStep(current: GameMap): RestoredStep | undefined {
+      observe(current);
       for (let step = undone.pop(); step; step = undone.pop()) {
         const { patch, inverse } = keepLaterEdits(
           current,
           step.redo,
           step.undo,
+          remote.since(step.id),
         );
         if (getIsEmptyPatch(inverse)) continue;
         const next = keepCorners(current, applyPatch(current, patch));
         if (getHasLostCorners(current, next)) return undefined;
         done.push({ ...step, undo: inverse, redo: patch, group: undefined });
+        shown = next;
         return { map: next, label: step.label };
       }
       return undefined;
@@ -139,11 +177,17 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     // Nothing changes if none of it is left, or if that would bring a room
     // back on lost corners.
     undoBatch(batch: string, current: GameMap) {
+      observe(current);
       if (!getHasBatch(batch)) return undefined;
       const ofBatch = (step: Step) => step.batch === batch;
       const steps = [...evicted.filter(ofBatch), ...done.filter(ofBatch)];
       const next = steps.toReversed().reduce((map, step) => {
-        const { patch } = keepLaterEdits(map, step.undo, step.redo);
+        const { patch } = keepLaterEdits(
+          map,
+          step.undo,
+          step.redo,
+          remote.since(step.id),
+        );
         return keepCorners(map, applyPatch(map, patch));
       }, current);
       if (getHasLostCorners(current, next)) return undefined;
@@ -154,6 +198,7 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
         undone.length,
         ...undone.filter((step) => !ofBatch(step)),
       );
+      shown = next;
       return next;
     },
     // Whether any step of one batch is still in the history.
@@ -168,6 +213,8 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       done.length = 0;
       undone.length = 0;
       evicted = [];
+      remote.clear();
+      shown = undefined;
     },
   };
 }
