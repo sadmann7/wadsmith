@@ -1,7 +1,12 @@
 import type { GameMap } from "@/lib/map/types";
 import type { TextureSource } from "@/lib/wad/resources";
 
-import { parseMapFile, serializeMap, storageProblem } from "@/lib/map/storage";
+import {
+  MapFileError,
+  parseMapFile as parseAnyMapFile,
+  serializeMap,
+  storageProblem,
+} from "@/lib/map/storage";
 import { type CheckContext, doorDepth, validateMap } from "@/lib/map/validate";
 import { compileMap } from "@/lib/wad/compile";
 import { customThingsOf } from "@/lib/wad/custom-things";
@@ -354,6 +359,18 @@ export function fileStore(
         return value;
       }),
   };
+}
+
+// Agent tools edit rooms, which a map that keeps its linedefs and sectors only
+// shows, so they leave such maps alone.
+function parseMapFile(text: string) {
+  const map = parseAnyMapFile(text);
+  if (map.graph) {
+    throw new MapFileError(
+      "This map keeps its linedefs and sectors, which agent tools can't edit yet.",
+    );
+  }
+  return map;
 }
 
 class RpcError extends Error {

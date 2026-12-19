@@ -23,6 +23,7 @@ import {
 import { compileGraph } from "@/lib/graph/compile";
 import { graphFromRooms } from "@/lib/graph/convert";
 import { demoRooms } from "@/lib/graph/demo";
+import { type MapSource, readMapDocument } from "@/lib/graph/document";
 import {
   commit,
   type History,
@@ -37,11 +38,7 @@ import {
   type Region,
   regionAt,
 } from "@/lib/graph/regions";
-import {
-  type MapSource,
-  readMapDocument,
-  serializeGraph,
-} from "@/lib/graph/storage";
+import { serializeGraph } from "@/lib/graph/storage";
 
 type Tool = "select" | "draw";
 

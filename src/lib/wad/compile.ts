@@ -45,6 +45,7 @@ import {
 } from "@/lib/map/lines";
 
 import { buildBlockmap } from "./blockmap";
+import { compileGraphLumps } from "./compile-graph";
 import { getUsesCustomThings, modLumps } from "./custom-things";
 import { type Box, buildNodes, type NodeLine } from "./nodes";
 import { packWad } from "./pack";
@@ -249,6 +250,7 @@ export function compileLumps(
   slot = mapLumpName,
   { hasNodes = true } = {},
 ): Lump[] {
+  if (map.graph) return compileGraphLumps(map.graph, slot);
   const built = buildLevel(map);
   const { vertices, sectors, lines, tags } = withLiftControls(
     built,

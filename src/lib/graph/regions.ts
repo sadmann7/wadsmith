@@ -11,8 +11,10 @@ interface HalfEdge {
 
 export interface Loop {
   points: Point[];
+  vertices: string[];
   sides: string[];
   area: number;
+  closed: boolean;
 }
 
 // One closed piece of a sector's floor: an outline, the holes cut in it, and
@@ -207,8 +209,10 @@ function traceLoops(graph: MapGraph, edges: HalfEdge[]): Loop[] {
     const points = loop.map((item) => graph.vertices[item.from]);
     loops.push({
       points,
+      vertices: loop.map((item) => item.from),
       sides: loop.map((item) => item.side),
       area: signedArea(points),
+      closed: edge === loop[0],
     });
   }
   return loops;

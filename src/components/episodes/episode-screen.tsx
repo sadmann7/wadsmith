@@ -221,6 +221,10 @@ const cloudDelayMs = 1500;
 const cloudUrl = cloudBase();
 const cloudApi = cloudUrl ? createCloudApi(cloudUrl) : null;
 const saveFailure = "Your browser couldn't save that change.";
+const graphShareNotice =
+  "Maps that keep their linedefs and sectors can't be shared for editing together yet. Publish it to give someone a link to play.";
+const sharedModelNotice =
+  "This map is shared for editing together, which maps that keep their linedefs and sectors can't do yet, so it stays as rooms.";
 
 const reconnectingNotice =
   "Reconnecting to the online copy. Edits wait here until then.";
@@ -411,7 +415,7 @@ export function EpisodeScreen() {
         sessionRef.current?.id === mapId ? sessionRef.current : null;
       await opened()?.saver.flush();
       const entry = await active.getMap(mapId);
-      if (!entry?.cloud || entry.broken) return;
+      if (!entry?.cloud || entry.broken || entry.map.graph) return;
       let outcome: Awaited<ReturnType<typeof syncMap>>;
       try {
         outcome = await syncMap(cloudApi, entry.cloud, entry.map);
@@ -557,6 +561,7 @@ export function EpisodeScreen() {
         !cloudUrl ||
         !entry.cloud ||
         !secret ||
+        entry.map.graph ||
         current?.id !== entry.id ||
         live.current?.mapId === entry.id
       ) {
@@ -1086,7 +1091,7 @@ export function EpisodeScreen() {
         });
         return;
       }
-      link?.send(map);
+      if (!map.graph) link?.send(map);
       current.saver.saveMap(map);
     },
     [],
@@ -1815,7 +1820,15 @@ export function EpisodeScreen() {
           onNewMap={() => openDialog("new")}
           onMapSettings={() => openDialog("settings")}
           onRename={(name) => void renameMap(session.id, name)}
-          onShare={cloudApi ? () => setSharing(true) : undefined}
+          onShare={
+            cloudApi
+              ? () => {
+                  if (session.saver.map.graph) setMessage(graphShareNotice);
+                  else setSharing(true);
+                }
+              : undefined
+          }
+          modelBlocked={current?.cloud ? sharedModelNotice : null}
           onPublish={
             publishBase ? () => setPublishing({ kind: "map" }) : undefined
           }
@@ -1885,6 +1898,7 @@ export function EpisodeScreen() {
               await session.saver.flush();
               const latest = await store.getMap(session.id);
               if (!latest) throw new Error("This map no longer exists.");
+              if (latest.map.graph) throw new Error(graphShareNotice);
               const made = await cloudApi.create(latest.map);
               await store.updateMap(session.id, (entry) => ({
                 ...entry,

@@ -1,4 +1,4 @@
-import type { Complevel, Point } from "@/lib/map/types";
+import type { Complevel, GameMap, Point } from "@/lib/map/types";
 
 // Coordinates are the editor's, with y running south. A side faces the
 // left of its line's direction here, which is the right in Doom's y-up space.
@@ -42,6 +42,9 @@ export interface MapGraph {
   sides: Record<string, GraphSide>;
   sectors: Record<string, GraphSector>;
   things: Record<string, GraphThing>;
+  // The rooms a map was converted from, kept so going back gives them back
+  // exactly.
+  rooms?: GameMap;
 }
 
 export const lineTwoSided = 0x0004;

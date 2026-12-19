@@ -1,7 +1,7 @@
 import type { Point } from "@/lib/map/types";
 
 import { complevels } from "@/lib/map/complevel";
-import { MapFileError, parseMapFile } from "@/lib/map/storage";
+import { MapFileError } from "@/lib/map/file-error";
 
 import type {
   GraphLine,
@@ -11,12 +11,10 @@ import type {
   MapGraph,
 } from "./types";
 
-import { graphFromRooms } from "./convert";
-
 // A format of its own while the graph is a prototype, so the editor's map
 // reader refuses these files instead of misreading them.
 export const graphFormat = "wadsmith-graph-prototype";
-const graphVersion = 1;
+export const graphVersion = 1;
 
 export function serializeGraph(graph: MapGraph) {
   return JSON.stringify({
@@ -127,30 +125,6 @@ export function parseGraph(value: unknown): MapGraph {
     sectors,
     things,
   };
-}
-
-export type MapSource = "rooms" | "graph";
-
-// Opens either kind of saved map. A room map goes through the compiler, so
-// it opens as the sectors the game would see.
-export function readMapDocument(text: string): {
-  graph: MapGraph;
-  source: MapSource;
-} {
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    fail("The file isn't valid JSON.");
-  }
-  const file = object(data, "The file");
-  if (file.format === graphFormat) {
-    if (file.version !== graphVersion) {
-      fail("This map was saved by a different version.");
-    }
-    return { graph: parseGraph(file.map), source: "graph" };
-  }
-  return { graph: graphFromRooms(parseMapFile(text)), source: "rooms" };
 }
 
 function fail(message: string): never {

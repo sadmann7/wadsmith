@@ -1,3 +1,6 @@
+import { graphMap } from "@/lib/graph/rooms-view";
+import { parseGraph } from "@/lib/graph/storage";
+
 import type {
   Complevel,
   DoorSettings,
@@ -22,6 +25,7 @@ import type {
 
 import { sectorEffects, thingKinds } from "./catalog";
 import { complevels } from "./complevel";
+import { MapFileError } from "./file-error";
 import {
   getIsLineActionKind,
   keyColors,
@@ -29,8 +33,15 @@ import {
   lineTriggers,
 } from "./lines";
 
+export { MapFileError };
+
 const fileFormat = "wadsmith-map";
-const fileVersion = 1;
+const roomsVersion = 1;
+// Version 2 adds the map's model. A map that keeps its linedefs and sectors
+// is saved only as version 2, so older readers refuse it instead of keeping
+// just its rooms.
+const graphVersion = 2;
+type MapModel = "rooms" | "graph";
 const storageKey = "wadsmith:map";
 const backupKey = "wadsmith:map:unreadable";
 
@@ -40,8 +51,6 @@ export const wordLimit = 32767;
 
 const maxItems = 20000;
 export const maxFileBytes = 64 * 1024 * 1024;
-
-export class MapFileError extends Error {}
 
 // Why a map is too big to keep, or null when it fits. Saved maps past these
 // counts can't be read back.
@@ -71,7 +80,127 @@ export function unsavedEdit(before: GameMap, after: GameMap) {
   return `The map is too big to save, so nothing changed. ${tooMany(stuck[0], stuck[1])} Remove some first.`;
 }
 
+// A map that keeps its graph is stored without the rooms shown for it, which
+// are read from the graph again. A reader from before graphs then refuses it
+// instead of keeping only the rooms.
+export function storedMap(map: GameMap): GameMap {
+  if (!map.graph) return map;
+  const { name, complevel, notes, graph } = map;
+  return {
+    ...(name !== undefined ? { name } : {}),
+    ...(complevel ? { complevel } : {}),
+    ...(notes ? { notes } : {}),
+    graph,
+  } as GameMap;
+}
+
 export function parseMap(value: unknown): GameMap {
+  const map = record(value, "The map");
+  if (map.graph !== undefined) return parseGraphMap(map);
+  return parseRooms(map);
+}
+
+export function serializeMap(map: GameMap) {
+  const model: MapModel = map.graph ? "graph" : "rooms";
+  return JSON.stringify(
+    map.graph
+      ? {
+          format: fileFormat,
+          version: graphVersion,
+          model,
+          map: storedMap(map),
+        }
+      : { format: fileFormat, version: roomsVersion, map },
+    null,
+    2,
+  );
+}
+
+export function parseMapFile(text: string): GameMap {
+  if (text.length > maxFileBytes) fail("The file is too large.");
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    fail("The file isn't valid JSON.");
+  }
+  const file = record(data, "The file");
+  if (file.format !== fileFormat) fail("This isn't a Wadsmith map.");
+  if (file.version === roomsVersion) return parseRooms(file.map);
+  if (file.version !== graphVersion) {
+    fail("This map was saved by a different version.");
+  }
+  if (file.model === "rooms") return parseRooms(file.map);
+  if (file.model !== "graph") fail("This map names an unknown model.");
+  const map = parseMap(file.map);
+  if (!map.graph) fail("This map is missing its linedefs and sectors.");
+  return map;
+}
+
+export function loadSavedMap() {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(storageKey);
+    return saved ? parseMapFile(saved) : null;
+  } catch {
+    // The next edit overwrites the main key, so keep what couldn't be read.
+    try {
+      if (saved) localStorage.setItem(backupKey, saved);
+    } catch {
+      return null;
+    }
+    return null;
+  }
+}
+
+export function watchSavedMap(listener: (map: GameMap) => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== storageKey || !event.newValue) return;
+    try {
+      listener(parseMapFile(event.newValue));
+    } catch {
+      return;
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+export function saveMap(map: GameMap) {
+  try {
+    localStorage.setItem(storageKey, serializeMap(map));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The rooms shown for a graph are read from it again, so what a file says
+// about them never outweighs its linedefs and sectors.
+function parseGraphMap(map: Record<string, unknown>): GameMap {
+  const { rooms, ...records } = record(
+    map.graph,
+    "The map's linedefs and sectors",
+  );
+  if (rooms !== undefined && record(rooms, "The rooms").graph !== undefined) {
+    fail("The rooms kept with the map are not valid.");
+  }
+  const graph = parseGraph(records);
+  delete graph.name;
+  delete graph.complevel;
+  if (rooms !== undefined) graph.rooms = parseRooms(rooms);
+  const details = parseRooms({
+    ...map,
+    vertices: {},
+    sectors: [],
+    things: [],
+    switches: [],
+    lines: undefined,
+  });
+  return graphMap(graph, details);
+}
+
+function parseRooms(value: unknown): GameMap {
   const map = record(value, "The map");
   const entries = Object.entries(record(map.vertices, "The corners"));
   if (entries.length > maxItems) fail(tooMany("corners", entries.length));
@@ -128,68 +257,6 @@ export function parseMap(value: unknown): GameMap {
   };
 }
 
-export function serializeMap(map: GameMap) {
-  return JSON.stringify(
-    { format: fileFormat, version: fileVersion, map },
-    null,
-    2,
-  );
-}
-
-export function parseMapFile(text: string): GameMap {
-  if (text.length > maxFileBytes) fail("The file is too large.");
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    fail("The file isn't valid JSON.");
-  }
-  const file = record(data, "The file");
-  if (file.format !== fileFormat) fail("This isn't a Wadsmith map.");
-  if (file.version !== fileVersion) {
-    fail("This map was saved by a different version.");
-  }
-  return parseMap(file.map);
-}
-
-export function loadSavedMap() {
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem(storageKey);
-    return saved ? parseMapFile(saved) : null;
-  } catch {
-    // The next edit overwrites the main key, so keep what couldn't be read.
-    try {
-      if (saved) localStorage.setItem(backupKey, saved);
-    } catch {
-      return null;
-    }
-    return null;
-  }
-}
-
-export function watchSavedMap(listener: (map: GameMap) => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== storageKey || !event.newValue) return;
-    try {
-      listener(parseMapFile(event.newValue));
-    } catch {
-      return;
-    }
-  };
-  window.addEventListener("storage", onStorage);
-  return () => window.removeEventListener("storage", onStorage);
-}
-
-export function saveMap(map: GameMap) {
-  try {
-    localStorage.setItem(storageKey, serializeMap(map));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function itemCounts(map: GameMap): [string, number][] {
   return [
     ["corners", Object.keys(map.vertices ?? {}).length],
@@ -197,6 +264,9 @@ function itemCounts(map: GameMap): [string, number][] {
     ["things", map.things?.length ?? 0],
     ["switches", map.switches?.length ?? 0],
     ["notes", map.notes?.length ?? 0],
+    ["lines", Object.keys(map.graph?.lines ?? {}).length],
+    ["sides", Object.keys(map.graph?.sides ?? {}).length],
+    ["sectors", Object.keys(map.graph?.sectors ?? {}).length],
   ];
 }
 

@@ -10,16 +10,25 @@ import {
 } from "@rooms/map-patch";
 
 import type { LivePatch } from "@/lib/episodes/live";
+import type { MapGraph } from "@/lib/graph/types";
 import type { GameMap } from "@/lib/map/types";
 
 import { sectorVertices } from "@/lib/map/geometry";
 
 import { describeEdit } from "./edit-label";
 
+// Patches leave out a map's graph, which a step that changes it carries
+// whole, with null for none.
+interface GraphChange {
+  undo: MapGraph | null;
+  redo: MapGraph | null;
+}
+
 interface Step {
   id: number;
   undo: MapPatch;
   redo: MapPatch;
+  graph?: GraphChange;
   label: string;
   group?: string;
   batch?: string;
@@ -35,6 +44,7 @@ interface RecordOptions {
 export interface RestoredStep {
   map: GameMap;
   label: string;
+  isRefused?: boolean;
 }
 
 interface EditHistoryOptions {
@@ -95,7 +105,11 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       observe(before);
       shown = after;
       const redo = diffMaps(before, after);
-      if (getIsEmptyPatch(redo)) return;
+      const graph =
+        before.graph === after.graph
+          ? undefined
+          : { undo: before.graph ?? null, redo: after.graph ?? null };
+      if (getIsEmptyPatch(redo) && !graph) return;
       const undo = diffMaps(after, before);
       const stepLabel = label ?? describeEdit(before, after, redo);
       const now = Date.now();
@@ -111,13 +125,28 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       ) {
         last.redo = combinePatches(last.redo, redo);
         last.undo = combinePatches(undo, last.undo);
+        if (graph) {
+          last.graph = {
+            undo: last.graph?.undo ?? graph.undo,
+            redo: graph.redo,
+          };
+        }
         if (label) last.label = label;
         last.at = now;
         return last.id;
       }
       const id = nextId;
       nextId += 1;
-      done.push({ id, undo, redo, label: stepLabel, group, batch, at: now });
+      done.push({
+        id,
+        undo,
+        redo,
+        ...(graph ? { graph } : {}),
+        label: stepLabel,
+        group,
+        batch,
+        at: now,
+      });
       const oldest = done.length > limit ? done.shift() : undefined;
       // A batch's last step out takes its evicted steps with it.
       if (oldest?.batch) {
@@ -129,17 +158,27 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     },
     // A step none of whose changes are still its own is dropped, and the
     // one before it goes back instead.
-    undoStep(current: GameMap): RestoredStep | undefined {
+    undoStep(
+      current: GameMap,
+      { isModelFixed = false } = {},
+    ): RestoredStep | undefined {
       observe(current);
       for (let step = done.pop(); step; step = done.pop()) {
+        if (isModelFixed && switchesModel(current, step.graph?.undo)) {
+          done.push(step);
+          return { map: current, label: step.label, isRefused: true };
+        }
         const { patch, inverse } = keepLaterEdits(
           current,
           step.undo,
           step.redo,
           remote.since(step.id),
         );
-        if (getIsEmptyPatch(inverse)) continue;
-        const next = keepCorners(current, applyPatch(current, patch));
+        if (getIsEmptyPatch(inverse) && !step.graph) continue;
+        const next = withGraph(
+          keepCorners(current, applyPatch(current, patch)),
+          step.graph?.undo,
+        );
         // A room can't come back on corners someone else removed since, so
         // that step is gone.
         if (getHasLostCorners(current, next)) return undefined;
@@ -152,17 +191,27 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     undo(current: GameMap) {
       return this.undoStep(current)?.map;
     },
-    redoStep(current: GameMap): RestoredStep | undefined {
+    redoStep(
+      current: GameMap,
+      { isModelFixed = false } = {},
+    ): RestoredStep | undefined {
       observe(current);
       for (let step = undone.pop(); step; step = undone.pop()) {
+        if (isModelFixed && switchesModel(current, step.graph?.redo)) {
+          undone.push(step);
+          return { map: current, label: step.label, isRefused: true };
+        }
         const { patch, inverse } = keepLaterEdits(
           current,
           step.redo,
           step.undo,
           remote.since(step.id),
         );
-        if (getIsEmptyPatch(inverse)) continue;
-        const next = keepCorners(current, applyPatch(current, patch));
+        if (getIsEmptyPatch(inverse) && !step.graph) continue;
+        const next = withGraph(
+          keepCorners(current, applyPatch(current, patch)),
+          step.graph?.redo,
+        );
         if (getHasLostCorners(current, next)) return undefined;
         done.push({ ...step, undo: inverse, redo: patch, group: undefined });
         shown = next;
@@ -188,7 +237,10 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
           step.redo,
           remote.since(step.id),
         );
-        return keepCorners(map, applyPatch(map, patch));
+        return withGraph(
+          keepCorners(map, applyPatch(map, patch)),
+          step.graph?.undo,
+        );
       }, current);
       if (getHasLostCorners(current, next)) return undefined;
       evicted = evicted.filter((step) => !ofBatch(step));
@@ -239,4 +291,16 @@ function keepCorners(current: GameMap, next: GameMap): GameMap {
       ...Object.fromEntries(missing.map((id) => [id, current.vertices[id]])),
     },
   };
+}
+
+function switchesModel(map: GameMap, graph: MapGraph | null | undefined) {
+  return graph !== undefined && !graph !== !map.graph;
+}
+
+function withGraph(map: GameMap, graph: MapGraph | null | undefined) {
+  if (graph === undefined) return map;
+  const next = { ...map };
+  if (graph) next.graph = graph;
+  else delete next.graph;
+  return next;
 }

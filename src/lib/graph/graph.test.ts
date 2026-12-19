@@ -33,9 +33,10 @@ import {
 import { compileGraphLumps } from "./compile";
 import { graphFromDoom, graphFromRooms } from "./convert";
 import { demoRooms } from "./demo";
+import { readMapDocument } from "./document";
 import { commit, redo, startHistory, undo } from "./history";
 import { sectorAt, sectorRegions } from "./regions";
-import { readMapDocument, serializeGraph } from "./storage";
+import { serializeGraph } from "./storage";
 
 const roomMaps: [string, GameMap][] = [
   ["test map", testMap],
