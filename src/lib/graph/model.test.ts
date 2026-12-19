@@ -152,12 +152,12 @@ describe("saving a map's model", () => {
 describe("edits to a graph map's rooms", () => {
   const map = converted(starterMap);
 
-  it("are refused while the room tools can't change the graph", () => {
+  it("land in the graph", () => {
     const [room] = map.sectors;
     const edited = updateSector(map, room.id, { light: 96 });
-    expect(landRoomEdit(map, edited)).toEqual({
-      problem: expect.stringMatching(/nothing changed/),
-    });
+    const landed = landRoomEdit(map, edited);
+    if ("problem" in landed) throw new Error(landed.problem);
+    expect(landed.map.graph?.sectors[room.id].light).toBe(96);
   });
 
   it("never drop the graph as a side effect", () => {

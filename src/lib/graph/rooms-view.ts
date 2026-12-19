@@ -184,6 +184,16 @@ export interface RoomsView {
 // sides are lines inside its room. Rooms the room compiler couldn't build
 // together are left out, and what rooms can't show stays only in the graph.
 export function roomsView(graph: MapGraph): RoomsView {
+  const cached = views.get(graph);
+  if (cached) return cached;
+  const view = buildView(graph);
+  views.set(graph, view);
+  return view;
+}
+
+const views = new WeakMap<MapGraph, RoomsView>();
+
+function buildView(graph: MapGraph): RoomsView {
   const lineOfSide = new Map<string, GraphLine>();
   for (const line of Object.values(graph.lines)) {
     lineOfSide.set(line.front, line);

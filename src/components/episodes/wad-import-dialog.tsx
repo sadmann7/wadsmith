@@ -74,7 +74,7 @@ export function WadImportDialog({
   onImport,
   onClose,
 }: WadImportDialogProps) {
-  const [model, setModel] = React.useState<Model>("rooms");
+  const [model, setModel] = React.useState<Model>("graph");
   const available = (mode: Model) =>
     maps.filter((entry) =>
       mode === "graph" ? entry.graph !== null : !entry.roomsProblem,
@@ -157,7 +157,7 @@ export function WadImportDialog({
             </SegmentedControl>
             <p className="m-0 text-sm text-muted-foreground">
               {model === "graph"
-                ? "Each map keeps every line, side, sector and thing, and builds as its WAD had it. The room tools can't change it yet."
+                ? "Each map keeps every line, side, sector and thing, and builds as its WAD had it. Room edits change only what they reach."
                 : "Each map becomes rooms that the room tools can change. Some lines and textures change on the way."}
             </p>
           </section>

@@ -1,0 +1,759 @@
+import type { GameMap, LineSettings, Sector, Thing } from "@/lib/map/types";
+import type { DoomMap } from "@/lib/wad/read-map";
+
+import { sectorSpecialOf } from "@/lib/map/boom";
+import { thingCatalog } from "@/lib/map/catalog";
+import { wallKey, wallPartTexture, wallTextureOf } from "@/lib/map/geometry";
+import { lineSpecial } from "@/lib/map/lines";
+import { compileLumps } from "@/lib/wad/compile";
+import { packWad } from "@/lib/wad/pack";
+import { readMaps } from "@/lib/wad/read-map";
+
+import type {
+  GraphLine,
+  GraphSector,
+  GraphSide,
+  GraphThing,
+  MapGraph,
+} from "./types";
+
+import { type RoomWall, roomWalls } from "./room-walls";
+import {
+  lineBlocks,
+  lineSettingFlags,
+  lineTwoSidedFlag,
+  noTexture,
+  type RoomsView,
+  roomsView,
+  sectorOfRoom,
+  thingSettingFlags,
+  thingSkillFlags,
+  viewThing,
+} from "./rooms-view";
+
+export type Reconciled = { graph: MapGraph; view: RoomsView } | { problem: string };
+
+type Wall = Extract<RoomWall, { from: string }>;
+
+const unsupported =
+  "Doors, lifts and switches can't be added to a map that keeps its linedefs and sectors yet, so nothing changed.";
+const unverified =
+  "That edit can't be kept in the map's linedefs and sectors yet, so nothing changed.";
+
+const roomFields = [
+  "name",
+  "floor",
+  "ceiling",
+  "light",
+  "floorTexture",
+  "ceilingTexture",
+  "effect",
+  "rawEffect",
+  "tag",
+] as const;
+const thingShownBits =
+  thingSkillFlags.reduce((bits, [, bit]) => bits | bit, 0) |
+  thingSettingFlags.reduce((bits, [, bit]) => bits | bit, 0);
+
+// Writes an edit made to the rooms of a map that keeps its graph back into
+// the graph, changing only the records the edit reaches. What the rooms
+// can't show stays as it was. The result is read back as rooms and must
+// show the edit exactly, or the edit is refused.
+export function reconcileRooms(
+  graph: MapGraph,
+  view: RoomsView,
+  after: GameMap,
+): Reconciled {
+  const was = view.map;
+  if (
+    after.switches.length > 0 ||
+    after.sectors.some((room) => room.door || room.lift) ||
+    Object.values(after.lines ?? {}).some(
+      (line) => line.shut || line.scrolls,
+    )
+  ) {
+    return { problem: unsupported };
+  }
+  const wallsAfter = roomWalls(after);
+  for (const wall of wallsAfter.values()) {
+    if ("conflict" in wall) {
+      return { problem: "Those rooms overlap, so nothing changed." };
+    }
+  }
+  const wallsBefore = roomWalls(was);
+
+  const next: MapGraph = {
+    ...graph,
+    vertices: { ...graph.vertices },
+    lines: { ...graph.lines },
+    sides: { ...graph.sides },
+    sectors: { ...graph.sectors },
+    things: reconcileThings(graph, was, after),
+  };
+  delete next.source;
+
+  for (const [id, point] of Object.entries(after.vertices)) {
+    const old = graph.vertices[id];
+    if (!old || old.x !== point.x || old.y !== point.y) {
+      next.vertices[id] = { x: point.x, y: point.y };
+    }
+  }
+
+  const roomSector = reconcileSectors(graph, view, after, next);
+
+  let built: Built | null | undefined;
+  const build = () => {
+    if (built === undefined) built = buildRooms(after);
+    return built;
+  };
+
+  const lineByKey = new Map<string, string>();
+  for (const [id, line] of Object.entries(graph.lines)) {
+    lineByKey.set(wallKey(line.from, line.to), id);
+  }
+  const removed: string[] = [];
+  // Sides that keep their own textures where the room tools moved a wall to
+  // another room or cut it, and know only the room's defaults for it.
+  const kept = new Set<string>();
+  const counter = { side: 0, line: 0 };
+  const newId = (prefix: "d" | "l", records: Record<string, unknown>) => {
+    const kind = prefix === "d" ? "side" : "line";
+    let id: string;
+    do {
+      counter[kind] += 1;
+      id = `${prefix}n${counter[kind]}`;
+    } while (Object.hasOwn(records, id));
+    return id;
+  };
+  const sectorFor = (room: string | null) =>
+    room === null ? null : (roomSector.get(room) ?? null);
+
+  for (const id of view.lines) {
+    const line = graph.lines[id];
+    const key = wallKey(line.from, line.to);
+    const now = wallsAfter.get(key) as Wall | undefined;
+    if (!now) {
+      removed.push(id);
+      continue;
+    }
+    const then = wallsBefore.get(key) as Wall;
+    const frontRoom = view.sideRooms.get(line.front) ?? null;
+    const atFront =
+      then.front === then.back
+        ? then.from === line.from
+        : frontRoom === then.front;
+    const turned = now.from !== then.from;
+    const onFront = atFront !== turned ? now.front : now.back;
+    const onBack = atFront !== turned ? now.back : now.front;
+    const shown = { front: onFront, back: onBack };
+    if (shown.front === null && shown.back !== null) {
+      next.lines[id] = {
+        ...line,
+        from: line.to,
+        to: line.from,
+        front: line.back ?? line.front,
+        back: line.back ? line.front : null,
+      };
+      [shown.front, shown.back] = [shown.back, null];
+      if (!line.back) {
+        const result = rebuildSides(id, shown, key);
+        if (result) return result;
+        continue;
+      }
+    }
+    const current = next.lines[id];
+    const isTwoSided = shown.back !== null;
+    if (isTwoSided !== (current.back !== null)) {
+      const result = rebuildSides(id, shown, key);
+      if (result) return result;
+      continue;
+    }
+    for (const [sideId, room] of [
+      [current.front, shown.front],
+      [current.back, shown.back],
+    ] as const) {
+      if (!sideId) continue;
+      const sector = sectorFor(room);
+      if (!sector) return { problem: unverified };
+      if (room !== view.sideRooms.get(sideId)) kept.add(`${key}|${room}`);
+      if (next.sides[sideId].sector !== sector) {
+        next.sides[sideId] = { ...next.sides[sideId], sector };
+      }
+    }
+  }
+
+  function rebuildSides(
+    id: string,
+    shown: { front: string | null; back: string | null },
+    key: string,
+  ): { problem: string } | null {
+    const line = next.lines[id];
+    const source = build()?.faces(key);
+    const front = sectorFor(shown.front);
+    const back = sectorFor(shown.back);
+    if (!source || !front) return { problem: unverified };
+    const frontSide = source.get(shown.front ?? "");
+    if (!frontSide) return { problem: unverified };
+    next.sides[line.front] = {
+      ...next.sides[line.front],
+      ...frontSide,
+      sector: front,
+    };
+    let backId = line.back;
+    if (back && shown.back) {
+      const backSide = source.get(shown.back);
+      if (!backSide) return { problem: unverified };
+      backId ??= newId("d", next.sides);
+      next.sides[backId] = {
+        ...(next.sides[backId] ?? backSide),
+        ...backSide,
+        sector: back,
+      };
+    } else if (backId) {
+      delete next.sides[backId];
+      backId = null;
+    }
+    next.lines[id] = {
+      ...line,
+      back: backId,
+      flags: backId
+        ? (line.flags | lineTwoSidedFlag) & ~lineBlocks
+        : (line.flags & ~lineTwoSidedFlag) | lineBlocks,
+    };
+    return null;
+  }
+
+  for (const [key, wall] of wallsAfter as Map<string, Wall>) {
+    const existing = lineByKey.get(key);
+    if (existing && !removed.includes(existing)) {
+      if (!view.lines.has(existing)) return { problem: unverified };
+      continue;
+    }
+    if (existing && !view.lines.has(existing)) return { problem: unverified };
+    const parent = removed
+      .map((id) => graph.lines[id])
+      .find((line) => contains(graph, line, after, wall));
+    const front = sectorFor(wall.front);
+    const back = wall.back === wall.front ? front : sectorFor(wall.back);
+    if (!front || (wall.back !== null && !back)) return { problem: unverified };
+    const id = newId("l", next.lines);
+    if (parent) {
+      const sameWay =
+        parent.back === null ||
+        distance(graph, after, parent.from, wall.from) <=
+          distance(graph, after, parent.from, wall.to);
+      const [from, to] = sameWay ? [wall.from, wall.to] : [wall.to, wall.from];
+      const shift = Math.round(distance(graph, after, parent.from, from));
+      const piece = (sideId: string, room: string | null): GraphSide => {
+        kept.add(`${key}|${room}`);
+        return {
+          ...graph.sides[sideId],
+          offsetX: graph.sides[sideId].offsetX + shift,
+          sector: defined(sectorFor(room)),
+        };
+      };
+      if (Boolean(parent.back) !== (wall.back !== null)) {
+        return { problem: unverified };
+      }
+      const frontRoom = sameWay ? wall.front : (wall.back ?? wall.front);
+      const backRoom = sameWay ? wall.back : wall.front;
+      const frontId = newId("d", next.sides);
+      next.sides[frontId] = piece(parent.front, frontRoom);
+      let backId: string | null = null;
+      if (parent.back) {
+        backId = newId("d", next.sides);
+        next.sides[backId] = piece(parent.back, backRoom);
+      }
+      next.lines[id] = { ...parent, from, to, front: frontId, back: backId };
+      continue;
+    }
+    const faces = build()?.faces(key);
+    const source = build()?.line(key);
+    if (!faces || !source) return { problem: unverified };
+    const frontSide = faces.get(wall.front);
+    if (!frontSide) return { problem: unverified };
+    const frontId = newId("d", next.sides);
+    next.sides[frontId] = { ...frontSide, sector: front };
+    let backId: string | null = null;
+    if (wall.back !== null && back) {
+      const backSide =
+        wall.back === wall.front ? frontSide : faces.get(wall.back);
+      if (!backSide) return { problem: unverified };
+      backId = newId("d", next.sides);
+      next.sides[backId] = { ...backSide, sector: back };
+    }
+    next.lines[id] = {
+      from: wall.from,
+      to: wall.to,
+      front: frontId,
+      back: backId,
+      flags: source.flags,
+      special: source.special,
+      tag: source.tag,
+    };
+  }
+
+  for (const id of removed) {
+    const line = graph.lines[id];
+    delete next.lines[id];
+    delete next.sides[line.front];
+    if (line.back) delete next.sides[line.back];
+  }
+
+  const settled = applyLineSettings(graph, view, after, next);
+  if (settled) return settled;
+
+  const usedSectors = new Set(
+    Object.values(next.sides).map((side) => side.sector),
+  );
+  const shownSectors = new Set(
+    was.sectors.map((room) => sectorOfRoom(graph, room.id)),
+  );
+  // A sector without a name shows its number, so the ones after a removed
+  // sector keep the names they showed.
+  let isShifted = false;
+  for (const [index, id] of Object.keys(next.sectors).entries()) {
+    if (!usedSectors.has(id) && shownSectors.has(id)) {
+      delete next.sectors[id];
+      isShifted = true;
+    } else if (isShifted && next.sectors[id].name === undefined) {
+      next.sectors[id] = { ...next.sectors[id], name: `Sector ${index + 1}` };
+    }
+  }
+  const usedVertices = new Set(
+    Object.values(next.lines).flatMap((line) => [line.from, line.to]),
+  );
+  for (const id of Object.keys(was.vertices)) {
+    if (!after.vertices[id] && !usedVertices.has(id)) {
+      delete next.vertices[id];
+    }
+  }
+
+  const nextView = roomsView(next);
+  return showsEdit(nextView.map, after, kept) ? { graph: next, view: nextView } : {
+    problem: unverified,
+  };
+}
+
+function reconcileThings(graph: MapGraph, was: GameMap, after: GameMap) {
+  const shown = new Map(was.things.map((thing) => [thing.id, thing]));
+  const wanted = new Map(after.things.map((thing) => [thing.id, thing]));
+  const things: MapGraph["things"] = {};
+  for (const [id, thing] of Object.entries(graph.things)) {
+    const before = shown.get(id);
+    if (!before) {
+      things[id] = thing;
+      continue;
+    }
+    const now = wanted.get(id);
+    if (!now) continue;
+    things[id] = sameJson(before, now) ? thing : graphThing(now, thing);
+  }
+  let count = 0;
+  for (const thing of after.things) {
+    if (shown.has(thing.id)) continue;
+    let id = thing.id;
+    while (Object.hasOwn(things, id) || Object.hasOwn(graph.things, id)) {
+      count += 1;
+      id = `tn${count}`;
+    }
+    things[id] = graphThing(thing);
+  }
+  return things;
+}
+
+function graphThing(thing: Thing, old?: GraphThing): GraphThing {
+  const skills = thing.skills
+    ? thingSkillFlags.reduce(
+        (bits, [skill, bit]) =>
+          thing.skills?.includes(skill) ? bits | bit : bits,
+        0,
+      )
+    : thingSkillFlags.reduce((bits, [, bit]) => bits | bit, 0);
+  const settings = thingSettingFlags.reduce(
+    (bits, [flag, bit]) => (thing[flag] ? bits | bit : bits),
+    0,
+  );
+  const angle =
+    old && ((old.angle % 360) + 360) % 360 === thing.angle
+      ? old.angle
+      : thing.angle;
+  return {
+    x: thing.x,
+    y: thing.y,
+    type:
+      thing.kind === "custom"
+        ? (thing.type ?? 0)
+        : thingCatalog[thing.kind].doomType,
+    angle,
+    flags: ((old?.flags ?? 0) & ~thingShownBits) | skills | settings,
+  };
+}
+
+// Each room the edit leaves lands on a sector: its own when the sector
+// changes with it, a new one when only some of the sector's rooms change,
+// and one copied from the room it was cut from when it's new.
+function reconcileSectors(
+  graph: MapGraph,
+  view: RoomsView,
+  after: GameMap,
+  next: MapGraph,
+) {
+  const was = view.map;
+  const wasRooms = new Map(was.sectors.map((room) => [room.id, room]));
+  const afterRooms = new Map(after.sectors.map((room) => [room.id, room]));
+  const roomSector = new Map<string, string>();
+  const hiddenSides = new Set<string>();
+  const shownSides = new Set(view.sideRooms.keys());
+  for (const [id, side] of Object.entries(graph.sides)) {
+    if (!shownSides.has(id)) hiddenSides.add(side.sector);
+  }
+  let count = 0;
+  const freshSector = (room: Sector) => {
+    let id = room.id;
+    while (
+      Object.hasOwn(next.sectors, id) ||
+      sectorOfRoom(graph, id) !== null ||
+      !/^[\w-]+$/.test(id)
+    ) {
+      count += 1;
+      id = `sn${count}`;
+    }
+    return id;
+  };
+  const roomsOf = new Map<string, Sector[]>();
+  for (const room of was.sectors) {
+    const sector = defined(sectorOfRoom(graph, room.id));
+    roomsOf.set(sector, [...(roomsOf.get(sector) ?? []), room]);
+  }
+  for (const room of after.sectors) {
+    const old = wasRooms.get(room.id);
+    if (!old) continue;
+    const sector = defined(sectorOfRoom(graph, room.id));
+    if (sameFields(old, room)) {
+      roomSector.set(room.id, sector);
+      continue;
+    }
+    const siblings = roomsOf.get(sector) ?? [];
+    const isWhole =
+      !hiddenSides.has(sector) &&
+      siblings.every((sibling) => {
+        const now = afterRooms.get(sibling.id);
+        return !now || sameFields(fieldsOf(now), fieldsOf(room));
+      });
+    if (isWhole) {
+      next.sectors[sector] = withFields(graph.sectors[sector], old, room);
+      roomSector.set(room.id, sector);
+    } else {
+      const id = freshSector(room);
+      next.sectors[id] = {
+        ...withFields(graph.sectors[sector], old, room),
+        name: room.name,
+      };
+      roomSector.set(room.id, id);
+    }
+  }
+  for (const room of after.sectors) {
+    if (wasRooms.has(room.id)) continue;
+    const outline = new Set(room.vertices);
+    let origin: Sector | undefined;
+    let shared = 0;
+    for (const old of was.sectors) {
+      const count = old.vertices.filter((id) => outline.has(id)).length;
+      if (count > shared) {
+        origin = old;
+        shared = count;
+      }
+    }
+    const id = freshSector(room);
+    next.sectors[id] = origin
+      ? {
+          ...withFields(
+            graph.sectors[defined(sectorOfRoom(graph, origin.id))],
+            origin,
+            room,
+          ),
+          name: room.name,
+        }
+      : {
+          name: room.name,
+          floor: room.floor,
+          ceiling: room.ceiling,
+          floorTexture: room.floorTexture,
+          ceilingTexture: room.ceilingTexture,
+          light: room.light,
+          special: sectorSpecialOf(room),
+          tag: room.tag ?? 0,
+        };
+    roomSector.set(room.id, id);
+  }
+  return roomSector;
+}
+
+function fieldsOf(room: Sector) {
+  return Object.fromEntries(roomFields.map((field) => [field, room[field]]));
+}
+
+function sameFields(a: Sector | object, b: Sector | object) {
+  const pick = (room: object) =>
+    roomFields.map((field) => (room as Record<string, unknown>)[field]);
+  return sameJson(pick(a), pick(b));
+}
+
+function withFields(base: GraphSector, old: Sector, room: Sector) {
+  const sector = { ...base };
+  if (old.name !== room.name) sector.name = room.name;
+  for (const field of [
+    "floor",
+    "ceiling",
+    "light",
+    "floorTexture",
+    "ceilingTexture",
+  ] as const) {
+    if (old[field] !== room[field]) {
+      (sector as Record<string, unknown>)[field] = room[field];
+    }
+  }
+  if (old.effect !== room.effect || old.rawEffect !== room.rawEffect) {
+    sector.special = sectorSpecialOf(room);
+  }
+  if (old.tag !== room.tag) sector.tag = room.tag ?? 0;
+  return sector;
+}
+
+// Flags, actions and textures a line shows, written back only where the
+// edit changed them.
+function applyLineSettings(
+  graph: MapGraph,
+  view: RoomsView,
+  after: GameMap,
+  next: MapGraph,
+): { problem: string } | null {
+  const was = view.map;
+  const wasRooms = new Map(was.sectors.map((room) => [room.id, room]));
+  const afterRooms = new Map(after.sectors.map((room) => [room.id, room]));
+  for (const id of view.lines) {
+    const line = next.lines[id];
+    if (!line) continue;
+    const old = graph.lines[id];
+    const key = wallKey(line.from, line.to);
+    const then: LineSettings = was.lines?.[key] ?? {};
+    const now: LineSettings = after.lines?.[key] ?? {};
+    let flags = line.flags;
+    for (const [flag, bit] of lineSettingFlags) {
+      if (Boolean(then[flag]) !== Boolean(now[flag])) {
+        flags = now[flag] ? flags | bit : flags & ~bit;
+      }
+    }
+    if (line.back !== null && Boolean(then.blocksAll) !== Boolean(now.blocksAll)) {
+      flags = now.blocksAll ? flags | lineBlocks : flags & ~lineBlocks;
+    }
+    let { special, tag } = line;
+    if (!sameJson([then.action, then.raw], [now.action, now.raw])) {
+      if (now.action) {
+        special = lineSpecial(now.action) ?? 0;
+        tag = now.action.tag;
+      } else if (now.raw) {
+        ({ special, tag } = now.raw);
+      } else {
+        special = 0;
+        tag = 0;
+      }
+    }
+    if (flags !== line.flags || special !== line.special || tag !== line.tag) {
+      next.lines[id] = { ...line, flags, special, tag };
+    }
+    const wasSides = (old.back === null) === (line.back === null);
+    for (const sideId of [line.front, line.back]) {
+      if (!sideId || !wasSides) continue;
+      const side = next.sides[sideId];
+      const thenRoom = view.sideRooms.get(sideId);
+      if (!thenRoom) continue;
+      const nowRoom = [...afterRooms.values()].find(
+        (room) => room.id === thenRoom,
+      )
+        ? thenRoom
+        : null;
+      if (!nowRoom) continue;
+      const isTwoSided = line.back !== null;
+      const thenFace = face(was, wasRooms.get(thenRoom), key, isTwoSided);
+      const nowFace = face(after, afterRooms.get(nowRoom), key, isTwoSided);
+      const changed: Partial<GraphSide> = {};
+      for (const part of ["upper", "lower", "middle", "offsetX", "offsetY"] as const) {
+        if (thenFace[part] !== nowFace[part]) {
+          (changed as Record<string, unknown>)[part] = nowFace[part];
+        }
+      }
+      if (Object.keys(changed).length > 0) {
+        next.sides[sideId] = { ...side, ...changed };
+      }
+    }
+  }
+  return null;
+}
+
+// What one side of a wall shows in a room map, with the textures the room
+// compiler fills in where the side names none.
+function face(
+  map: GameMap,
+  room: Sector | undefined,
+  key: string,
+  isTwoSided: boolean,
+): Partial<GraphSide> {
+  const side = (room && map.lines?.[key]?.sides?.[room.id]) || {};
+  const offsets = { offsetX: side.offsetX ?? 0, offsetY: side.offsetY ?? 0 };
+  if (!room) return offsets;
+  if (!isTwoSided) return { ...offsets, middle: wallTextureOf(room, key) };
+  return {
+    ...offsets,
+    upper: wallPartTexture(map, room, key, "upper") ?? noTexture,
+    lower: wallPartTexture(map, room, key, "lower") ?? noTexture,
+    middle: side.middle ?? noTexture,
+  };
+}
+
+interface Built {
+  faces: (key: string) => Map<string, Omit<GraphSide, "sector">> | null;
+  line: (key: string) => { flags: number; special: number; tag: number } | null;
+}
+
+// The room compiler's build of the edited rooms, for walls the graph has no
+// line for yet.
+function buildRooms(map: GameMap): Built | null {
+  let doom: DoomMap;
+  try {
+    const { graph: _, ...rooms } = map;
+    [doom] = readMaps([
+      {
+        name: "rooms.wad",
+        data: packWad(compileLumps(rooms, "MAP01", { hasNodes: false })),
+      },
+    ]);
+  } catch {
+    return null;
+  }
+  const vertexAt = new Map(
+    Object.entries(map.vertices).map(([id, point]) => [
+      `${Math.round(point.x)},${-Math.round(point.y)}`,
+      id,
+    ]),
+  );
+  const lines = new Map<string, DoomMap["lines"][number]>();
+  for (const line of doom.lines) {
+    const ends = [line.start, line.end].map((index) => {
+      const point = doom.vertices[index];
+      return vertexAt.get(`${point.x},${point.y}`);
+    });
+    if (ends[0] && ends[1]) lines.set(wallKey(ends[0], ends[1]), line);
+  }
+  return {
+    faces(key) {
+      const line = lines.get(key);
+      if (!line) return null;
+      const faces = new Map<string, Omit<GraphSide, "sector">>();
+      for (const index of [line.front, line.back]) {
+        if (index === null) continue;
+        const { sector, ...side } = doom.sides[index];
+        const room = map.sectors[sector]?.id;
+        if (room && !faces.has(room)) faces.set(room, side);
+      }
+      return faces;
+    },
+    line(key) {
+      const line = lines.get(key);
+      return line
+        ? { flags: line.flags, special: line.special, tag: line.tag }
+        : null;
+    },
+  };
+}
+
+function point(graph: MapGraph, after: GameMap, id: string) {
+  return after.vertices[id] ?? graph.vertices[id];
+}
+
+function distance(graph: MapGraph, after: GameMap, a: string, b: string) {
+  const p = point(graph, after, a);
+  const q = point(graph, after, b);
+  return Math.hypot(p.x - q.x, p.y - q.y);
+}
+
+// Whether a wall is a piece of a removed line, as when a corner is added
+// on it.
+function contains(graph: MapGraph, line: GraphLine, after: GameMap, wall: Wall) {
+  const a = graph.vertices[line.from];
+  const b = graph.vertices[line.to];
+  if (!a || !b) return false;
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  if (length === 0) return false;
+  return [wall.from, wall.to].every((id) => {
+    const p = point(graph, after, id);
+    if (!p) return false;
+    const across = ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length;
+    const along = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length;
+    return Math.abs(across) < 0.5 && along > -0.5 && along < length + 0.5;
+  });
+}
+
+// The rooms read back from the graph show the edit: the same outlines with
+// the same fields, the same things, and the same line settings and faces.
+function showsEdit(shown: GameMap, after: GameMap, kept: Set<string>) {
+  const outline = (room: Sector) => [...room.vertices].toSorted().join(",");
+  const rooms = new Map(shown.sectors.map((room) => [outline(room), room]));
+  const renamed = new Map<string, string>();
+  const afterRooms = new Map(after.sectors.map((room) => [room.id, room]));
+  const shownRooms = new Map(shown.sectors.map((room) => [room.id, room]));
+  for (const room of after.sectors) {
+    const match = rooms.get(outline(room));
+    if (!match || !sameFields(fieldsOf(match), fieldsOf(room))) return false;
+    if ((match.holes?.length ?? 0) !== (room.holes?.length ?? 0)) return false;
+    renamed.set(room.id, match.id);
+  }
+  if (shown.sectors.length !== after.sectors.length) return false;
+  const things = (map: GameMap) =>
+    map.things
+      .map(({ id: _, ...thing }) => JSON.stringify(thing))
+      .toSorted()
+      .join("|");
+  if (things(shown) !== things(after)) return false;
+  for (const [key, wall] of roomWalls(after)) {
+    if ("conflict" in wall) return false;
+    const now = after.lines?.[key] ?? {};
+    const there = shown.lines?.[key] ?? {};
+    const { sides: _a, front: nowFront, ...nowFlags } = now;
+    const { sides: _b, front: _c, ...thereFlags } = there;
+    if (!sameJson(sorted(nowFlags), sorted(thereFlags))) return false;
+    for (const room of [wall.front, wall.back]) {
+      if (room === null || kept.has(`${key}|${room}`)) continue;
+      const mapped = renamed.get(room);
+      const isTwoSided = wall.back !== null && wall.back !== wall.front;
+      const a = face(after, afterRooms.get(room), key, isTwoSided);
+      const b = face(shown, shownRooms.get(mapped ?? ""), key, isTwoSided);
+      if (!sameJson(sorted(a), sorted(b))) return false;
+    }
+    if (nowFront && wall.back !== null && wall.back !== wall.front) {
+      if (renamed.get(nowFront) !== there.front) return false;
+    }
+  }
+  return true;
+}
+
+function sorted(value: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, item]) => item !== undefined && item !== false)
+      .toSorted(([a], [b]) => (a < b ? -1 : 1)),
+  );
+}
+
+function sameJson(a: unknown, b: unknown) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function defined<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) {
+    throw new Error("A room has no sector.");
+  }
+  return value;
+}
+
