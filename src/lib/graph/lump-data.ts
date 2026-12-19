@@ -29,24 +29,33 @@ const classicParts = [
   "REJECT",
   "BLOCKMAP",
 ];
-const rebuiltParts = new Set(["REJECT", "BLOCKMAP"]);
+const filledParts = [
+  "LINEDEFS",
+  "SIDEDEFS",
+  "VERTEXES",
+  "SEGS",
+  "SSECTORS",
+  "SECTORS",
+];
+const subsectorSize = 4;
 
 export function getIsMapPart(name: string) {
   return classicParts.includes(name);
 }
 
 // A map's own lumps build it only with nodes. Ports rebuild a missing reject
-// table or blockmap, but not missing nodes.
+// table or blockmap, but not missing nodes, and a map of one subsector has
+// no nodes to write.
 export function getIsWholeMap(lumps: { name: string; size: number }[]) {
-  const names = lumps.map((lump) => lump.name);
+  const sizes = new Map(lumps.map((lump) => [lump.name, lump.size]));
+  const size = (name: string) => sizes.get(name) ?? 0;
   return (
-    new Set(names).size === names.length &&
-    names.every(getIsMapPart) &&
-    classicParts.every(
-      (part) =>
-        rebuiltParts.has(part) ||
-        lumps.some((lump) => lump.name === part && lump.size > 0),
-    )
+    sizes.size === lumps.length &&
+    lumps.every((lump) => getIsMapPart(lump.name)) &&
+    sizes.has("THINGS") &&
+    sizes.has("NODES") &&
+    filledParts.every((name) => size(name) > 0) &&
+    (size("NODES") > 0 || size("SSECTORS") === subsectorSize)
   );
 }
 
