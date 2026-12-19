@@ -1,7 +1,7 @@
 import * as React from "react";
 
-import type { LevelDetails } from "@/lib/episodes/episode-data";
 import type { GameInfo } from "@/lib/engine/game";
+import type { LevelDetails } from "@/lib/episodes/episode-data";
 import type { GraphImport } from "@/lib/graph/import";
 import type { GameMap } from "@/lib/map/types";
 import type { LeftOutFile } from "@/lib/wad/conversion";
@@ -230,8 +230,8 @@ export function WadImportDialog({
             {model === "graph"
               ? "Nothing is rebuilt as rooms."
               : split > 0
-              ? `${plural(split, "sector")} made of separate areas become several rooms.`
-              : "Each sector becomes a room."}
+                ? `${plural(split, "sector")} made of separate areas become several rooms.`
+                : "Each sector becomes a room."}
           </p>
           <Button
             variant="primary"
@@ -263,7 +263,11 @@ export function WadImportDialog({
 
 // Maps that keep their linedefs and sectors keep their own slot when it's
 // free, since the settings they came with may name the maps around them.
-function slotTargets(chosen: string[], slots: string[], isKeepingSlots: boolean) {
+function slotTargets(
+  chosen: string[],
+  slots: string[],
+  isKeepingSlots: boolean,
+) {
   const targets = new Map<string, string>();
   const free = [...slots];
   if (isKeepingSlots) {

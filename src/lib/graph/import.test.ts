@@ -22,8 +22,7 @@ const fixture = (name: string): GameFile => ({
 });
 const records = (lumps: Lump[]) => {
   const [doom] = readMaps([{ name: "built.wad", data: packWad(lumps) }]);
-  const { name: _, ...graph } = graphFromDoom(doom);
-  return graph;
+  return graphFromDoom(doom);
 };
 const freedoom = (() => {
   try {
@@ -52,7 +51,7 @@ describe("importing maps as linedefs and sectors", () => {
           records(compileLumps(map, doom.slot)),
         );
         if (!doom.udmf) {
-          const { name: _, ...graph } = graphFromDoom(doom);
+          const graph = graphFromDoom(doom);
           expect(records(compileLumps(reopened, doom.slot))).toEqual(graph);
         }
       }
@@ -132,10 +131,13 @@ describe("importing maps as linedefs and sectors", () => {
     expect(info).toContain('next = "MAP09"');
   });
 
-  it.skipIf(freedoom.length === 0)("keeps no lumps from a game's own WAD", () => {
-    const [doom] = readMaps(freedoom);
-    expect(importGraphMap(doom, freedoom).kept).toEqual([]);
-  });
+  it.skipIf(freedoom.length === 0)(
+    "keeps no lumps from a game's own WAD",
+    () => {
+      const [doom] = readMaps(freedoom);
+      expect(importGraphMap(doom, freedoom).kept).toEqual([]);
+    },
+  );
 
   it.skipIf(freedoom.length === 0)(
     "keeps every record of all 32 Freedoom Phase 2 maps, and builds each untouched",
@@ -147,7 +149,7 @@ describe("importing maps as linedefs and sectors", () => {
         const { map } = importGraphMap(doom, freedoom);
         const reopened = parseMapFile(serializeMap(map));
         const built = compileLumps(reopened, doom.slot);
-        const { name: _, ...graph } = graphFromDoom(doom);
+        const graph = graphFromDoom(doom);
         expect(records(built)).toEqual(graph);
         const at = lumps.findIndex((lump) => lump.name === doom.slot);
         expect(built.slice(1).map((lump) => lump.data)).toEqual(
@@ -175,9 +177,11 @@ describe("importing maps as linedefs and sectors", () => {
       expect(built.sides).toEqual(doom.sides);
       const wall = built.lines.find((line) => {
         const ends = [built.vertices[line.start], built.vertices[line.end]];
-        return ends.every((end) => end.y === 1088) &&
+        return (
+          ends.every((end) => end.y === 1088) &&
           ends.some((end) => end.x === -3680) &&
-          ends.some((end) => end.x === -3648);
+          ends.some((end) => end.x === -3648)
+        );
       });
       const sides = [wall?.front, wall?.back].flatMap((side) =>
         side === null || side === undefined ? [] : [built.sides[side]],

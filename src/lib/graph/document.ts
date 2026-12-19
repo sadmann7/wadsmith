@@ -32,7 +32,8 @@ export function readMapDocument(text: string): {
   }
   const map = parseMapFile(text);
   if (map.graph) {
-    const { rooms: _, ...graph } = map.graph;
+    const graph = { ...map.graph };
+    delete graph.rooms;
     return {
       graph: {
         ...graph,

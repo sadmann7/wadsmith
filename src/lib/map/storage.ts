@@ -1,4 +1,4 @@
-import type { MapGraph, StoredLump } from "@/lib/graph/types";
+import type { StoredLump } from "@/lib/graph/types";
 
 import { graphMap } from "@/lib/graph/rooms-view";
 import { parseGraph } from "@/lib/graph/storage";
@@ -82,149 +82,36 @@ export function unsavedEdit(before: GameMap, after: GameMap) {
   return `The map is too big to save, so nothing changed. ${tooMany(stuck[0], stuck[1])} Remove some first.`;
 }
 
+// A map that keeps its graph is stored without the rooms shown for it, which
+// are read from the graph again. A reader from before graphs then refuses it
+// instead of keeping only the rooms.
+export function storedMap(map: GameMap): GameMap {
+  if (!map.graph) return map;
+  const { name, complevel, notes, graph } = map;
+  return {
+    ...(name !== undefined ? { name } : {}),
+    ...(complevel ? { complevel } : {}),
+    ...(notes ? { notes } : {}),
+    graph,
+  } as GameMap;
+}
+
 export function parseMap(value: unknown): GameMap {
   const map = record(value, "The map");
   if (map.graph !== undefined) return parseGraphMap(map);
   return parseRooms(map);
 }
 
-// The rooms stored with a graph are what the editor last showed. When they
-// can't be read, they are shown again from the graph, which is what counts.
-function parseGraphMap(map: Record<string, unknown>): GameMap {
-  const { rooms, source, kept, info, ...records } = record(
-    map.graph,
-    "The map's linedefs and sectors",
-  );
-  if (rooms !== undefined && record(rooms, "The rooms").graph !== undefined) {
-    fail("The rooms kept with the map are not valid.");
-  }
-  const parsed = parseGraph(records);
-  const { name: _, complevel: __, ...graphRecords } = parsed;
-  const graph: MapGraph = {
-    ...graphRecords,
-    ...(rooms === undefined ? {} : { rooms: parseRooms(rooms) }),
-    ...(source === undefined ? {} : { source: storedLumps(source) }),
-    ...(kept === undefined ? {} : { kept: storedLumps(kept) }),
-    ...(info === undefined ? {} : { info: levelInfo(info) }),
-  };
-  let view: GameMap;
-  try {
-    view = parseRooms(map);
-  } catch (error) {
-    if (!(error instanceof MapFileError)) throw error;
-    const rest = parseRooms({
-      ...map,
-      vertices: {},
-      sectors: [],
-      things: [],
-      switches: [],
-      lines: undefined,
-    });
-    view = graphMap(graph, rest);
-  }
-  return { ...view, graph };
-}
-
-const maxStoredLumps = 4096;
-const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
-
-function storedLumps(value: unknown): StoredLump[] {
-  const lumps = list(value, "The map's lumps");
-  if (lumps.length > maxStoredLumps) fail("The map keeps too many lumps.");
-  return lumps.map((item) => {
-    const lump = record(item, "A lump");
-    if (
-      typeof lump.name !== "string" ||
-      lump.name.length === 0 ||
-      lump.name.length > 8 ||
-      typeof lump.data !== "string" ||
-      lump.data.length % 4 !== 0 ||
-      !base64.test(lump.data)
-    ) {
-      fail("A lump kept with the map is not valid.");
-    }
-    return { name: lump.name, data: lump.data };
-  });
-}
-
-function levelInfo(value: unknown): [string, string][] {
-  return list(value, "The map's level info").map((item) => {
-    if (
-      !Array.isArray(item) ||
-      item.length !== 2 ||
-      typeof item[0] !== "string" ||
-      typeof item[1] !== "string" ||
-      !/^[A-Za-z_]\w{0,31}$/.test(item[0]) ||
-      item[1].length > maxNoteLength * 8
-    ) {
-      fail("The map's level info is not valid.");
-    }
-    return [item[0], item[1]];
-  });
-}
-
-function parseRooms(value: unknown): GameMap {
-  const map = record(value, "The map");
-  const entries = Object.entries(record(map.vertices, "The corners"));
-  if (entries.length > maxItems) fail(tooMany("corners", entries.length));
-  const vertices = Object.fromEntries(
-    entries.map(([vertex, point]) => [
-      id(vertex, "A corner"),
-      parsePoint(point, "A corner"),
-    ]),
-  );
-  const sectors = list(map.sectors, "The rooms", "rooms").map((sector) =>
-    parseSector(sector, vertices),
-  );
-  const rooms = new Set(sectors.map((sector) => sector.id));
-  const things = list(map.things, "The things", "things").map(parseThing);
-  const switches = list(map.switches, "The switches", "switches").map((item) =>
-    parseSwitch(item, vertices, rooms),
-  );
-  const lines =
-    map.lines === undefined
-      ? undefined
-      : Object.fromEntries(
-          Object.entries(record(map.lines, "The lines")).map(([wall, line]) => [
-            wallId(wall, "A line"),
-            parseLine(line, rooms),
-          ]),
-        );
-  const notes =
-    map.notes === undefined
-      ? undefined
-      : list(map.notes, "The notes", "notes").map(parseNote);
-  uniqueIds(notes ?? [], "Note");
-  uniqueIds(sectors, "Room");
-  uniqueIds(things, "Thing");
-  uniqueIds(switches, "Switch");
-  if (
-    map.complevel !== undefined &&
-    !complevels.includes(map.complevel as Complevel)
-  ) {
-    fail("The map names an unknown compatibility level.");
-  }
-  return {
-    ...(map.complevel === undefined
-      ? {}
-      : { complevel: map.complevel as Complevel }),
-    ...(typeof map.name === "string"
-      ? { name: map.name.slice(0, maxNameLength) }
-      : {}),
-    vertices,
-    sectors,
-    things,
-    switches,
-    ...(lines ? { lines } : {}),
-    ...(notes ? { notes } : {}),
-  };
-}
-
 export function serializeMap(map: GameMap) {
   const model: MapModel = map.graph ? "graph" : "rooms";
   return JSON.stringify(
     map.graph
-      ? { format: fileFormat, version: graphVersion, model, map }
+      ? {
+          format: fileFormat,
+          version: graphVersion,
+          model,
+          map: storedMap(map),
+        }
       : { format: fileFormat, version: roomsVersion, map },
     null,
     2,
@@ -290,6 +177,91 @@ export function saveMap(map: GameMap) {
   }
 }
 
+// The rooms shown for a graph are read from it again, so what a file says
+// about them never outweighs its linedefs and sectors.
+function parseGraphMap(map: Record<string, unknown>): GameMap {
+  const { rooms, source, kept, info, ...records } = record(
+    map.graph,
+    "The map's linedefs and sectors",
+  );
+  if (rooms !== undefined && record(rooms, "The rooms").graph !== undefined) {
+    fail("The rooms kept with the map are not valid.");
+  }
+  const graph = parseGraph(records);
+  delete graph.name;
+  delete graph.complevel;
+  if (rooms !== undefined) graph.rooms = parseRooms(rooms);
+  if (source !== undefined) graph.source = storedLumps(source);
+  if (kept !== undefined) graph.kept = storedLumps(kept);
+  if (info !== undefined) graph.info = levelInfo(info);
+  const details = parseRooms({
+    ...map,
+    vertices: {},
+    sectors: [],
+    things: [],
+    switches: [],
+    lines: undefined,
+  });
+  return graphMap(graph, details);
+}
+
+function parseRooms(value: unknown): GameMap {
+  const map = record(value, "The map");
+  const entries = Object.entries(record(map.vertices, "The corners"));
+  if (entries.length > maxItems) fail(tooMany("corners", entries.length));
+  const vertices = Object.fromEntries(
+    entries.map(([vertex, point]) => [
+      id(vertex, "A corner"),
+      parsePoint(point, "A corner"),
+    ]),
+  );
+  const sectors = list(map.sectors, "The rooms", "rooms").map((sector) =>
+    parseSector(sector, vertices),
+  );
+  const rooms = new Set(sectors.map((sector) => sector.id));
+  const things = list(map.things, "The things", "things").map(parseThing);
+  const switches = list(map.switches, "The switches", "switches").map((item) =>
+    parseSwitch(item, vertices, rooms),
+  );
+  const lines =
+    map.lines === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(record(map.lines, "The lines")).map(([wall, line]) => [
+            wallId(wall, "A line"),
+            parseLine(line, rooms),
+          ]),
+        );
+  const notes =
+    map.notes === undefined
+      ? undefined
+      : list(map.notes, "The notes", "notes").map(parseNote);
+  uniqueIds(notes ?? [], "Note");
+  uniqueIds(sectors, "Room");
+  uniqueIds(things, "Thing");
+  uniqueIds(switches, "Switch");
+  if (
+    map.complevel !== undefined &&
+    !complevels.includes(map.complevel as Complevel)
+  ) {
+    fail("The map names an unknown compatibility level.");
+  }
+  return {
+    ...(map.complevel === undefined
+      ? {}
+      : { complevel: map.complevel as Complevel }),
+    ...(typeof map.name === "string"
+      ? { name: map.name.slice(0, maxNameLength) }
+      : {}),
+    vertices,
+    sectors,
+    things,
+    switches,
+    ...(lines ? { lines } : {}),
+    ...(notes ? { notes } : {}),
+  };
+}
+
 function itemCounts(map: GameMap): [string, number][] {
   return [
     ["corners", Object.keys(map.vertices ?? {}).length],
@@ -297,6 +269,9 @@ function itemCounts(map: GameMap): [string, number][] {
     ["things", map.things?.length ?? 0],
     ["switches", map.switches?.length ?? 0],
     ["notes", map.notes?.length ?? 0],
+    ["lines", Object.keys(map.graph?.lines ?? {}).length],
+    ["sides", Object.keys(map.graph?.sides ?? {}).length],
+    ["sectors", Object.keys(map.graph?.sectors ?? {}).length],
   ];
 }
 
@@ -747,4 +722,42 @@ function uniqueIds(items: { id: string }[], label: string) {
   if (new Set(items.map((item) => item.id)).size !== items.length) {
     fail(`${label} ids must be unique.`);
   }
+}
+
+const maxStoredLumps = 4096;
+const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+function storedLumps(value: unknown): StoredLump[] {
+  const lumps = list(value, "The map's lumps");
+  if (lumps.length > maxStoredLumps) fail("The map keeps too many lumps.");
+  return lumps.map((item) => {
+    const lump = record(item, "A lump");
+    if (
+      typeof lump.name !== "string" ||
+      lump.name.length === 0 ||
+      lump.name.length > 8 ||
+      typeof lump.data !== "string" ||
+      lump.data.length % 4 !== 0 ||
+      !base64.test(lump.data)
+    ) {
+      fail("A lump kept with the map is not valid.");
+    }
+    return { name: lump.name, data: lump.data };
+  });
+}
+
+function levelInfo(value: unknown): [string, string][] {
+  return list(value, "The map's level info").map((item) => {
+    if (
+      !Array.isArray(item) ||
+      item.length !== 2 ||
+      typeof item[0] !== "string" ||
+      typeof item[1] !== "string" ||
+      !/^[A-Za-z_]\w{0,31}$/.test(item[0]) ||
+      item[1].length > maxNoteLength * 8
+    ) {
+      fail("The map's level info is not valid.");
+    }
+    return [item[0], item[1]];
+  });
 }

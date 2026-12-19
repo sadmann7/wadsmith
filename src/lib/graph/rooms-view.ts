@@ -100,10 +100,6 @@ export function viewThing(id: string, thing: GraphThing): Thing | null {
   };
 }
 
-function clampWord(value: number) {
-  return Math.max(-wordLimit, Math.min(wordLimit, value));
-}
-
 interface LoopPart {
   vertices: string[];
   sides: string[];
@@ -114,61 +110,6 @@ interface Shown {
   outline: LoopPart;
   holes: LoopPart[];
   details: [string, string][];
-}
-
-// A loop that doubles back on itself holds lines with the sector on both
-// sides, and one that meets itself at a corner is two loops.
-function simpleLoops(loop: Loop) {
-  const vertices = [...loop.vertices];
-  const sides = [...loop.sides];
-  const spurs: [string, string][] = [];
-  let isChanged = true;
-  while (isChanged && vertices.length > 2) {
-    isChanged = false;
-    for (let at = 0; at < vertices.length; at += 1) {
-      const count = vertices.length;
-      const before = (at - 1 + count) % count;
-      const after = (at + 1) % count;
-      if (vertices[before] !== vertices[after]) continue;
-      spurs.push([vertices[before], vertices[at]]);
-      for (const index of [at, after].toSorted((a, b) => b - a)) {
-        vertices.splice(index, 1);
-        sides.splice(index, 1);
-      }
-      isChanged = true;
-      break;
-    }
-  }
-  if (vertices.length === 2) {
-    spurs.push([vertices[0], vertices[1]]);
-    return { loops: [], spurs };
-  }
-  const loops: LoopPart[] = [];
-  const split = (part: LoopPart) => {
-    const seen = new Map<string, number>();
-    for (const [index, vertex] of part.vertices.entries()) {
-      const first = seen.get(vertex);
-      if (first === undefined) {
-        seen.set(vertex, index);
-        continue;
-      }
-      split({
-        vertices: part.vertices.slice(first, index),
-        sides: part.sides.slice(first, index),
-      });
-      split({
-        vertices: [
-          ...part.vertices.slice(index),
-          ...part.vertices.slice(0, first),
-        ],
-        sides: [...part.sides.slice(index), ...part.sides.slice(0, first)],
-      });
-      return;
-    }
-    if (part.vertices.length >= 3) loops.push(part);
-  };
-  split({ vertices, sides });
-  return { loops, spurs };
 }
 
 export interface RoomsView {
@@ -247,8 +188,8 @@ function buildView(graph: MapGraph): RoomsView {
     const sectors = rooms.map((room) =>
       room === null ? null : sectorOfRoom(graph, room),
     );
-    const want = [front.sector, back?.sector ?? null].toSorted().join("|");
-    if (sectors.toSorted().join("|") !== want) continue;
+    const want = sortedJoin([front.sector, back?.sector ?? null]);
+    if (sortedJoin(sectors) !== want) continue;
     const roomOf = (sector: string) => defined(rooms[sectors.indexOf(sector)]);
     represented.add(id);
     sideRooms.set(line.front, roomOf(front.sector));
@@ -274,7 +215,8 @@ function buildView(graph: MapGraph): RoomsView {
         const overrides = wallOverrides.get(room) ?? {};
         overrides[key] = shown.middle;
         wallOverrides.set(room, overrides);
-        const { middle: _, ...offsets } = shown;
+        const offsets: Partial<typeof shown> = { ...shown };
+        delete offsets.middle;
         if (Object.keys(offsets).length > 0) sides[room] = offsets;
       } else {
         sides[room] = withoutNone(shown);
@@ -339,7 +281,9 @@ export function graphMap(
   graph: MapGraph,
   details: Pick<GameMap, "name" | "complevel" | "notes"> = {},
 ): GameMap {
-  const { name: _, complevel: __, ...records } = graph;
+  const records = { ...graph };
+  delete records.name;
+  delete records.complevel;
   return {
     ...(details.complevel ? { complevel: details.complevel } : {}),
     ...(details.name !== undefined ? { name: details.name } : {}),
@@ -356,14 +300,6 @@ export function isDetail(graph: MapGraph, line: GraphLine) {
   );
 }
 
-function sidesOf(graph: MapGraph, line: GraphLine): [string, GraphSide][] {
-  const sides: [string, GraphSide][] = [[line.front, graph.sides[line.front]]];
-  if (line.back && !isDetail(graph, line)) {
-    sides.push([line.back, graph.sides[line.back]]);
-  }
-  return sides;
-}
-
 // The settings a line shows in the room view: its flags, and its special as
 // an action when the action gives the same special back.
 export function lineView(line: GraphLine): LineSettings {
@@ -374,10 +310,36 @@ export function lineView(line: GraphLine): LineSettings {
     lineSpecial(action) === line.special &&
     action.tag === line.tag
   ) {
-    const { raw: _, ...rest } = flagsView(line);
-    return { ...rest, action };
+    const settings = flagsView(line);
+    delete settings.raw;
+    return { ...settings, action };
   }
   return flagsView(line);
+}
+
+// The parts of a side the room view shows: a one-sided wall's middle, both
+// sides' offsets, and a two-sided wall's upper, lower and middle. Both sides
+// of a line inside a room show the front side's middle.
+export function sideView(side: GraphSide, line: GraphLine) {
+  return {
+    ...(side.offsetX ? { offsetX: side.offsetX } : {}),
+    ...(side.offsetY ? { offsetY: side.offsetY } : {}),
+    ...(line.back === null
+      ? { middle: viewTexture(side.middle) }
+      : {
+          upper: viewTexture(side.upper),
+          lower: viewTexture(side.lower),
+          middle: viewTexture(side.middle),
+        }),
+  };
+}
+
+function sidesOf(graph: MapGraph, line: GraphLine): [string, GraphSide][] {
+  const sides: [string, GraphSide][] = [[line.front, graph.sides[line.front]]];
+  if (line.back && !isDetail(graph, line)) {
+    sides.push([line.back, graph.sides[line.back]]);
+  }
+  return sides;
 }
 
 function flagsView(line: GraphLine): LineSettings {
@@ -395,23 +357,6 @@ function flagsView(line: GraphLine): LineSettings {
     line.tag <= wordLimit
       ? { raw: { special: line.special, tag: line.tag } }
       : {}),
-  };
-}
-
-// The parts of a side the room view shows: a one-sided wall's middle, both
-// sides' offsets, and a two-sided wall's upper, lower and middle. Both sides
-// of a line inside a room show the front side's middle.
-export function sideView(side: GraphSide, line: GraphLine) {
-  return {
-    ...(side.offsetX ? { offsetX: side.offsetX } : {}),
-    ...(side.offsetY ? { offsetY: side.offsetY } : {}),
-    ...(line.back === null
-      ? { middle: viewTexture(side.middle) }
-      : {
-          upper: viewTexture(side.upper),
-          lower: viewTexture(side.lower),
-          middle: viewTexture(side.middle),
-        }),
   };
 }
 
@@ -449,6 +394,10 @@ function roomFields(
       : {}),
     ...(sector.tag > 0 && sector.tag <= wordLimit ? { tag: sector.tag } : {}),
   };
+}
+
+function clampWord(value: number) {
+  return Math.max(-wordLimit, Math.min(wordLimit, value));
 }
 
 function shownRooms(
@@ -495,6 +444,61 @@ function shownRooms(
   return shown;
 }
 
+// A loop that doubles back on itself holds lines with the sector on both
+// sides, and one that meets itself at a corner is two loops.
+function simpleLoops(loop: Loop) {
+  const vertices = [...loop.vertices];
+  const sides = [...loop.sides];
+  const spurs: [string, string][] = [];
+  let isChanged = true;
+  while (isChanged && vertices.length > 2) {
+    isChanged = false;
+    for (let at = 0; at < vertices.length; at += 1) {
+      const count = vertices.length;
+      const before = (at - 1 + count) % count;
+      const after = (at + 1) % count;
+      if (vertices[before] !== vertices[after]) continue;
+      spurs.push([vertices[before], vertices[at]]);
+      for (const index of [at, after].toSorted((a, b) => b - a)) {
+        vertices.splice(index, 1);
+        sides.splice(index, 1);
+      }
+      isChanged = true;
+      break;
+    }
+  }
+  if (vertices.length === 2) {
+    spurs.push([vertices[0], vertices[1]]);
+    return { loops: [], spurs };
+  }
+  const loops: LoopPart[] = [];
+  const split = (part: LoopPart) => {
+    const seen = new Map<string, number>();
+    for (const [index, vertex] of part.vertices.entries()) {
+      const first = seen.get(vertex);
+      if (first === undefined) {
+        seen.set(vertex, index);
+        continue;
+      }
+      split({
+        vertices: part.vertices.slice(first, index),
+        sides: part.sides.slice(first, index),
+      });
+      split({
+        vertices: [
+          ...part.vertices.slice(index),
+          ...part.vertices.slice(0, first),
+        ],
+        sides: [...part.sides.slice(index), ...part.sides.slice(0, first)],
+      });
+      return;
+    }
+    if (part.vertices.length >= 3) loops.push(part);
+  };
+  split({ vertices, sides });
+  return { loops, spurs };
+}
+
 function uniqueDetails(details: [string, string][]) {
   const seen = new Set<string>();
   return details.filter(([a, b]) => {
@@ -524,4 +528,11 @@ function mostCommon(names: string[]) {
     }
   }
   return best;
+}
+
+function sortedJoin(items: (string | null)[]) {
+  return items
+    .map((item) => item ?? "")
+    .toSorted((a, b) => a.localeCompare(b))
+    .join("|");
 }

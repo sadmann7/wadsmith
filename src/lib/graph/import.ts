@@ -35,19 +35,7 @@ const classicParts = new Set([
   "BLOCKMAP",
 ]);
 const lumpName = /^[A-Z0-9_\-\\[\]]{1,8}$/;
-const rangeMarker = /^([PFS]{1,2})\d?_(START|END)$/;
-const soundLump = /^D[SP][A-Z0-9_]+$/;
-const textureLump = /^(PNAMES|TEXTURE[12])$/;
-const writtenLumps = new Set([
-  "UMAPINFO",
-  "MAPINFO",
-  "ZMAPINFO",
-  "COMPLVL",
-  "DEHACKED",
-]);
-// Past this, the lumps that come with a map are more of a game than a map,
-// so they're left out and listed instead.
-const maxKeptBytes = 4 * 1024 * 1024;
+
 const maxPar = 99_999;
 const text = new TextDecoder("latin1");
 
@@ -60,7 +48,9 @@ export function importGraphMap(doom: DoomMap, files: GameFile[]): GraphImport {
     readLumps(file).some((lump) => lump.name === doom.slot),
   );
   const lumps = owner ? readLumps(owner) : [];
-  const isIwad = owner ? text.decode(owner.data.subarray(0, 4)) === "IWAD" : true;
+  const isIwad = owner
+    ? text.decode(owner.data.subarray(0, 4)) === "IWAD"
+    : true;
   const source = doom.udmf ? undefined : mapLumps(lumps, doom.slot);
   const entries = levelEntries(files);
   const fields = entries.get(doom.slot) ?? [];
@@ -151,6 +141,20 @@ function mapLumps(
   return parts.some((part) => part.name === "LINEDEFS") ? parts : undefined;
 }
 
+const rangeMarker = /^([PFS]{1,2})\d?_(START|END)$/;
+const soundLump = /^D[SP][A-Z0-9_]+$/;
+const textureLump = /^(PNAMES|TEXTURE[12])$/;
+const writtenLumps = new Set([
+  "UMAPINFO",
+  "MAPINFO",
+  "ZMAPINFO",
+  "COMPLVL",
+  "DEHACKED",
+]);
+// Past this, the lumps that come with a map are more of a game than a map,
+// so they're left out and listed instead.
+const maxKeptBytes = 4 * 1024 * 1024;
+
 // Lumps outside maps and resource ranges, which ports load as they are.
 // Patches, sprites, sounds and DEHACKED change the whole game, so they go
 // through the textures and patches a project keeps instead.
@@ -160,7 +164,7 @@ function plainLumps(lumps: { name: string; data: Uint8Array }[]) {
   let inRange = false;
   let total = 0;
   for (const [index, lump] of lumps.entries()) {
-    if (getIsMapLump(lump.name) || /^GL_/.test(lump.name)) {
+    if (getIsMapLump(lump.name) || lump.name.startsWith("GL_")) {
       inMap = lumps[index + 1]?.name === "TEXTMAP" ? "udmf" : "classic";
       continue;
     }
@@ -168,7 +172,10 @@ function plainLumps(lumps: { name: string; data: Uint8Array }[]) {
       if (lump.name === "ENDMAP") inMap = null;
       continue;
     }
-    if (inMap === "classic" && (classicParts.has(lump.name) || /^GL_/.test(lump.name))) {
+    if (
+      inMap === "classic" &&
+      (classicParts.has(lump.name) || lump.name.startsWith("GL_"))
+    ) {
       continue;
     }
     inMap = null;
@@ -202,7 +209,9 @@ function levelEntries(files: GameFile[]) {
   for (const file of files) {
     for (const lump of readLumps(file)) {
       if (lump.name !== "UMAPINFO") continue;
-      for (const [, slot, body] of text.decode(lump.data).matchAll(levelEntry)) {
+      for (const [, slot, body] of text
+        .decode(lump.data)
+        .matchAll(levelEntry)) {
         const keys = [...body.matchAll(fieldKey)];
         entries.set(
           slot.toUpperCase(),
@@ -220,10 +229,7 @@ function levelEntries(files: GameFile[]) {
   return entries;
 }
 
-function graphReport(
-  doom: DoomMap,
-  mapInfo: [string, string][],
-): ImportReport {
+function graphReport(doom: DoomMap, mapInfo: [string, string][]): ImportReport {
   const nearestActions: ImportReport["nearestActions"] = {};
   for (const line of doom.lines) {
     if (!line.approximates || line.special === 0) continue;
