@@ -2,7 +2,7 @@ import type { MapGraph } from "@/lib/graph/types";
 import type { Point } from "@/lib/map/types";
 
 import { graphFromDoom } from "@/lib/graph/from-doom";
-import { lumpData } from "@/lib/graph/lump-data";
+import { getIsWholeMap, lumpData } from "@/lib/graph/lump-data";
 import { formatLimitMessage, formatLimits } from "@/lib/map/format-limits";
 
 import type { Lump } from "./compile";
@@ -179,12 +179,28 @@ export function compileGraphLumps(graph: MapGraph, slot = "MAP01"): Lump[] {
 
 // A map's own lumps build it byte for byte while they still read back as
 // exactly its records.
+const checkedSources = new WeakMap<MapGraph, Lump[] | null>();
+
 function sourceLumps(graph: MapGraph) {
   if (!graph.source) return null;
-  const lumps = graph.source.map((lump) => ({
+  if (checkedSources.has(graph)) return checkedSources.get(graph) ?? null;
+  const lumps = readSource(graph);
+  checkedSources.set(graph, lumps);
+  return lumps;
+}
+
+function readSource(graph: MapGraph) {
+  const lumps = (graph.source ?? []).map((lump) => ({
     name: lump.name,
     data: lumpData(lump),
   }));
+  if (
+    !getIsWholeMap(
+      lumps.map((lump) => ({ name: lump.name, size: lump.data.length })),
+    )
+  ) {
+    return null;
+  }
   try {
     const [level] = readMaps([
       {

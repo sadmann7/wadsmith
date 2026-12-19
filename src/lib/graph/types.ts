@@ -36,7 +36,7 @@ export type GraphThing = Point & { type: number; angle: number; flags: number };
 
 export interface StoredLump {
   name: string;
-  // Base64.
+  // The lump's bytes as base64 text.
   data: string;
 }
 

@@ -5,12 +5,20 @@ import type { DoomMap } from "@/lib/wad/read-map";
 
 import { getIsMapLump } from "@/lib/engine/game";
 import { orderedChanges } from "@/lib/map/hexen-actions";
+import { parseMapFile, serializeMap, storageProblem } from "@/lib/map/storage";
 import { type GameFile, readLumps } from "@/lib/wad/inspect";
 
 import type { StoredLump } from "./types";
 
 import { graphFromDoom } from "./from-doom";
-import { storeLump } from "./lump-data";
+import {
+  getIsKeptLumpName,
+  getIsMapPart,
+  getIsWholeMap,
+  lumpName,
+  storeLump,
+  umapinfoValue,
+} from "./lump-data";
 import { graphMap } from "./rooms-view";
 
 export interface GraphImport {
@@ -18,31 +26,28 @@ export interface GraphImport {
   map: GameMap;
   level: { par: number | null; music?: string; sky?: string };
   report: ImportReport;
-  // The lumps from the map's WAD that go out with it.
-  kept: string[];
+  kept: { file: string; name: string }[];
 }
-
-const classicParts = new Set([
-  "THINGS",
-  "LINEDEFS",
-  "SIDEDEFS",
-  "VERTEXES",
-  "SEGS",
-  "SSECTORS",
-  "NODES",
-  "SECTORS",
-  "REJECT",
-  "BLOCKMAP",
-]);
-const lumpName = /^[A-Z0-9_\-\\[\]]{1,8}$/;
 
 const maxPar = 99_999;
 const text = new TextDecoder("latin1");
 
+// UMAPINFO fields that name other slots or the episode menu, which stop
+// meaning the same once the map moves or joins another episode.
+const slotFields = new Set([
+  "next",
+  "nextsecret",
+  "endgame",
+  "endpic",
+  "endbunny",
+  "endcast",
+  "episode",
+]);
+
 // A map read straight into linedefs and sectors keeps every record, its own
 // lumps for building it unchanged, the plain lumps its WAD carries, and the
-// UMAPINFO fields its settings don't hold. Music another map names stays
-// with that map, so a megawad's music isn't copied into every map.
+// UMAPINFO fields its settings don't hold. Music stays only with the map
+// whose UMAPINFO entry names it.
 export function importGraphMap(doom: DoomMap, files: GameFile[]): GraphImport {
   const owner = files.findLast((file) =>
     readLumps(file).some((lump) => lump.name === doom.slot),
@@ -54,35 +59,29 @@ export function importGraphMap(doom: DoomMap, files: GameFile[]): GraphImport {
   const source = doom.udmf ? undefined : mapLumps(lumps, doom.slot);
   const entries = levelEntries(files);
   const fields = entries.get(doom.slot) ?? [];
-  const music = new Set(
-    [...entries.values()].flatMap((entry) =>
-      entry.flatMap(([key, value]) =>
-        key === "music" ? [value.replace(/"/g, "").toUpperCase()] : [],
-      ),
-    ),
-  );
-  const own = fields.find(([key]) => key === "music")?.[1];
-  const kept = isIwad
-    ? []
-    : plainLumps(lumps).filter(
-        (lump) =>
-          !music.has(lump.name) ||
-          lump.name === own?.replace(/"/g, "").toUpperCase(),
-      );
+  const own = fields
+    .find(([key]) => key === "music")?.[1]
+    .replace(/"/g, "")
+    .toUpperCase();
+  const kept = isIwad ? [] : plainLumps(lumps, own);
   const level: GraphImport["level"] = { par: null };
   const info: [string, string][] = [];
+  const keptKeys = new Set(["levelname"]);
   for (const [key, value] of fields) {
     const bare = value.replace(/^"(.*)"$/s, "$1");
-    if (key === "levelname") continue;
+    if (key === "levelname" || slotFields.has(key)) continue;
     if (key === "partime" && /^\d+$/.test(bare) && Number(bare) <= maxPar) {
       level.par = Number(bare) || null;
     } else if (key === "music" && lumpName.test(bare.toUpperCase())) {
       level.music = bare.toUpperCase();
     } else if (key === "skytexture" && lumpName.test(bare.toUpperCase())) {
       level.sky = bare.toUpperCase();
-    } else {
+    } else if (umapinfoValue.test(value)) {
       info.push([key, value]);
+    } else {
+      continue;
     }
+    keptKeys.add(key);
   }
   const graph = {
     ...graphFromDoom(doom),
@@ -94,7 +93,6 @@ export function importGraphMap(doom: DoomMap, files: GameFile[]): GraphImport {
     name: doom.title ?? doom.slot,
     ...(doom.complevel ? { complevel: doom.complevel } : {}),
   });
-  const umapinfoKeys = new Set(fields.map(([key]) => key));
   return {
     slot: doom.slot,
     map,
@@ -102,12 +100,27 @@ export function importGraphMap(doom: DoomMap, files: GameFile[]): GraphImport {
     report: {
       ...graphReport(
         doom,
-        (doom.info ?? []).filter(([key]) => !umapinfoKeys.has(key)),
+        (doom.info ?? []).filter(([key]) => !keptKeys.has(key)),
       ),
       rooms: map.sectors.length,
     },
-    kept: kept.map((lump) => lump.name),
+    kept: kept.map((lump) => ({ file: owner?.name ?? "", name: lump.name })),
   };
+}
+
+// The graph import of a map, when it can be saved and opened again.
+export function savableGraphImport(
+  doom: DoomMap,
+  files: GameFile[],
+): GraphImport | null {
+  try {
+    const imported = importGraphMap(doom, files);
+    if (storageProblem(imported.map)) return null;
+    parseMapFile(serializeMap(imported.map));
+    return imported;
+  } catch {
+    return null;
+  }
 }
 
 // What importing leaves out when the map keeps its graph: the lumps nothing
@@ -116,10 +129,16 @@ export function graphLeftOut(
   leftOut: LeftOutFile[],
   imports: GraphImport[],
 ): LeftOutFile[] {
-  const kept = new Set(imports.flatMap((entry) => entry.kept));
+  const kept = new Set(
+    imports.flatMap((entry) =>
+      entry.kept.map((lump) => `${lump.file}\n${lump.name}`),
+    ),
+  );
   return leftOut.flatMap((file) => {
     if (!file.lumps) return [file];
-    const lumps = file.lumps.filter((name) => !kept.has(name));
+    const lumps = file.lumps.filter(
+      (name) => !kept.has(`${file.file}\n${name}`),
+    );
     return lumps.length > 0 || file.replaced || file.mod
       ? [{ ...file, lumps }]
       : [];
@@ -132,18 +151,24 @@ function mapLumps(
 ): StoredLump[] | undefined {
   const at = lumps.findLastIndex((lump) => lump.name === slot);
   if (at < 0) return undefined;
-  const parts: StoredLump[] = [];
+  const parts: { name: string; data: Uint8Array; size: number }[] = [];
   for (const lump of lumps.slice(at + 1)) {
-    if (!classicParts.has(lump.name)) break;
+    if (!getIsMapPart(lump.name)) break;
     if (parts.some((part) => part.name === lump.name)) break;
-    parts.push(storeLump(lump.name, lump.data));
+    parts.push({ ...lump, size: lump.data.length });
   }
-  return parts.some((part) => part.name === "LINEDEFS") ? parts : undefined;
+  return getIsWholeMap(parts)
+    ? parts.map((part) => storeLump(part.name, part.data))
+    : undefined;
 }
 
 const rangeMarker = /^([PFS]{1,2})\d?_(START|END)$/;
 const soundLump = /^D[SP][A-Z0-9_]+$/;
+const musicLump = /^D_[A-Z0-9_]+$/;
 const textureLump = /^(PNAMES|TEXTURE[12])$/;
+// Lumps the game itself has, which change every map that's played with them.
+const gameLump =
+  /^(PLAYPAL|COLORMAP|TRANMAP|WATERMAP|TINTTAB|XLATAB|ENDOOM|ENDBOOM|GENMIDI|DMXGUSC?|DEMO\d|ANIMATED|SWITCHES|SNDCURVE|SNDINFO|SNDSEQ|DECORATE|ZSCRIPT|LANGUAGE|GAMEINFO|KEYCONF|TERRAIN|ANIMDEFS|LOCKDEFS|GLDEFS|DECALDEF|FONTDEFS|MENUDEF|SBARINFO|MUSINFO|TEXTURES|CVARINFO|TITLEPIC|CREDIT|HELP\d?|VICTORY2|ENDPIC|BOSSBACK|INTERPIC|PFUB[12]|END\d|STBAR|STARMS|ST[A-Z0-9_]+|M_[A-Z0-9_]+|WI[A-Z0-9_]+|C?WILV\d\d|AMMNUM\d|BRDR_[A-Z0-9_]+|BEHAVIOR|SCRIPTS)$/;
 const writtenLumps = new Set([
   "UMAPINFO",
   "MAPINFO",
@@ -155,11 +180,13 @@ const writtenLumps = new Set([
 // so they're left out and listed instead.
 const maxKeptBytes = 4 * 1024 * 1024;
 
-// Lumps outside maps and resource ranges, which ports load as they are.
-// Patches, sprites, sounds and DEHACKED change the whole game, so they go
-// through the textures and patches a project keeps instead.
-function plainLumps(lumps: { name: string; data: Uint8Array }[]) {
-  const kept: StoredLump[] = [];
+// Lumps outside maps and resource ranges that only this map's build needs.
+// Anything the game has of its own is left out and listed instead.
+function plainLumps(
+  lumps: { name: string; data: Uint8Array }[],
+  music: string | undefined,
+) {
+  const kept: { name: string; data: Uint8Array }[] = [];
   let inMap: "classic" | "udmf" | null = null;
   let inRange = false;
   let total = 0;
@@ -174,7 +201,7 @@ function plainLumps(lumps: { name: string; data: Uint8Array }[]) {
     }
     if (
       inMap === "classic" &&
-      (classicParts.has(lump.name) || lump.name.startsWith("GL_"))
+      (getIsMapPart(lump.name) || lump.name.startsWith("GL_"))
     ) {
       continue;
     }
@@ -189,18 +216,23 @@ function plainLumps(lumps: { name: string; data: Uint8Array }[]) {
       writtenLumps.has(lump.name) ||
       soundLump.test(lump.name) ||
       textureLump.test(lump.name) ||
-      !lumpName.test(lump.name)
+      gameLump.test(lump.name) ||
+      (musicLump.test(lump.name) && lump.name !== music) ||
+      !getIsKeptLumpName(lump.name)
     ) {
       continue;
     }
     total += lump.data.length;
-    kept.push(storeLump(lump.name, lump.data));
+    if (total > maxKeptBytes) return [];
+    kept.push(lump);
   }
-  return total > maxKeptBytes ? [] : kept;
+  return kept.map((lump) => storeLump(lump.name, lump.data));
 }
 
-const levelEntry = /^\s*map\s+(MAP\d\d|E\dM\d)\s*\{([^}]*)\}/gim;
-const fieldKey = /^\s*([A-Za-z_]\w*)\s*=/gm;
+const umapinfoToken =
+  /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"[^"]*"|[^\s{}=,"]+|[{}=,]/g;
+const levelSlot = /^(MAP\d\d|E\dM\d)$/;
+const fieldName = /^[A-Za-z_]\w*$/;
 
 // Each slot's fields from the last UMAPINFO entry for it, each value as
 // written.
@@ -209,20 +241,36 @@ function levelEntries(files: GameFile[]) {
   for (const file of files) {
     for (const lump of readLumps(file)) {
       if (lump.name !== "UMAPINFO") continue;
-      for (const [, slot, body] of text
-        .decode(lump.data)
-        .matchAll(levelEntry)) {
-        const keys = [...body.matchAll(fieldKey)];
-        entries.set(
-          slot.toUpperCase(),
-          keys.map((match, at) => {
-            const start = (match.index ?? 0) + match[0].length;
-            const value = body
-              .slice(start, keys[at + 1]?.index ?? body.length)
-              .trim();
-            return [match[1].toLowerCase(), value];
-          }),
-        );
+      const tokens = [...text.decode(lump.data).matchAll(umapinfoToken)]
+        .map(([token]) => token)
+        .filter((token) => !/^(\s|\/\/|\/\*)/.test(token));
+      let at = 0;
+      while (at < tokens.length) {
+        const slot = tokens[at + 1]?.toUpperCase() ?? "";
+        if (tokens[at].toLowerCase() !== "map" || tokens[at + 2] !== "{") {
+          at += 1;
+          continue;
+        }
+        at += 3;
+        const fields: [string, string][] = [];
+        while (at < tokens.length && tokens[at] !== "}") {
+          const key = tokens[at];
+          const values = [tokens[at + 2]];
+          if (tokens[at + 1] !== "=" || values[0] === undefined) {
+            at += 1;
+            continue;
+          }
+          at += 3;
+          while (tokens[at] === "," && tokens[at + 1] !== undefined) {
+            values.push(tokens[at + 1]);
+            at += 2;
+          }
+          if (fieldName.test(key)) {
+            fields.push([key.toLowerCase(), values.join(", ")]);
+          }
+        }
+        at += 1;
+        if (levelSlot.test(slot)) entries.set(slot, fields);
       }
     }
   }
@@ -240,10 +288,18 @@ function graphReport(doom: DoomMap, mapInfo: [string, string][]): ImportReport {
       changes: orderedChanges([...(counted?.changes ?? []), ...changes]),
     };
   }
+  const hasSector = (index: number | null) =>
+    index !== null &&
+    (doom.sides[index]?.sector ?? Infinity) < doom.sectors.length;
   return {
     rooms: 0,
     splitSectors: 0,
     skippedSectors: 0,
+    brokenRecords:
+      doom.lines.filter(
+        (line) => !hasSector(line.front) && !hasSector(line.back),
+      ).length +
+      doom.sides.filter((side) => side.sector >= doom.sectors.length).length,
     droppedThings: {},
     multiplayerThings: 0,
     outsideThings: 0,
