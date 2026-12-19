@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameMap } from "@/lib/map/types";
 
+import { createEditHistory } from "@/lib/editor/edit-history";
 import {
   addNote,
   addRoom,
@@ -71,6 +72,34 @@ describe("live editing in the browser", () => {
     }
     expect(ana.seen.dropped).toEqual([]);
     expect(bo.seen.dropped).toEqual(["changed"]);
+  });
+
+  it("keeps a matching edit that arrived while mine was pending", async () => {
+    const server = fakeServer(testMap);
+    const history = createEditHistory({ limit: 10, groupDelay: 500 });
+    const ana = server.join("Ana", testMap, { history });
+    const bo = server.join("Bo");
+    await ready(server);
+    server.hold(ana);
+    const shared = { light: 160, wallOverrides: { "v9|v10": "METAL" } };
+    ana.edit((map) => {
+      const next = updateSector(map, "sector-3", {
+        ...shared,
+        floor: 8,
+        wallOverrides: { ...shared.wallOverrides, "v10|v11": "SKIN2" },
+      });
+      history.record(map, next);
+      return next;
+    });
+    bo.edit((map) => updateSector(map, "sector-3", shared));
+    server.run();
+    server.release(ana);
+    server.run();
+    ana.edit((map) => history.undo(map) ?? map);
+    server.run();
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(map.sectors[2]).toEqual({ ...testMap.sectors[2], ...shared });
+    }
   });
 
   it("lets a later edit to a field change it again", async () => {
@@ -620,9 +649,11 @@ function fakeServer(start: GameMap) {
     {
       isPongless = false,
       network = null,
+      history,
     }: {
       isPongless?: boolean;
       network?: ReturnType<typeof fakeNetwork> | null;
+      history?: ReturnType<typeof createEditHistory>;
     } = {},
   ) => {
     let local = from;
@@ -656,7 +687,9 @@ function fakeServer(start: GameMap) {
         return socket as unknown as WebSocket;
       },
       onChange: (patch) => {
-        local = applyPatch(local, patch);
+        local = history
+          ? history.applyRemote(local, patch)
+          : applyPatch(local, patch);
       },
       onPeers: (peers) => {
         seenBy.peers = peers.map((peer) => ({ ...peer }));

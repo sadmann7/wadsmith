@@ -22,10 +22,15 @@ export interface LivePeer {
   at?: Point | null;
 }
 
+export interface LivePatch extends MapPatch {
+  // Replaying pending edits can hide a matching write from the visible diff.
+  received?: { before: GameMap; patch: MapPatch };
+}
+
 export interface LiveEvents {
   // What changed in the map this browser shows because of someone else, as
   // a patch to apply to it. It can carry a new name.
-  onChange: (patch: MapPatch) => void;
+  onChange: (patch: LivePatch) => void;
   onPeers: (peers: LivePeer[]) => void;
   // The server has every edit this browser made, as of its revision.
   onIdle: (revision: number) => void;
@@ -117,7 +122,7 @@ export function openLiveMap({
 
   // Shows the confirmed map with this browser's edits on top, and hands the
   // editor what that changed.
-  const replay = () => {
+  const replay = (received?: LivePatch["received"]) => {
     if (!confirmed) return;
     let next = confirmed;
     // Each waiting edit lands as the server will land it, and one it will
@@ -133,7 +138,8 @@ export function openLiveMap({
       renamed === undefined
         ? change
         : { ...change, fields: { ...change.fields, name: renamed } };
-    if (!getIsEmptyPatch(patch)) events.onChange(patch);
+    if (received) events.onChange({ ...patch, received });
+    else if (!getIsEmptyPatch(patch)) events.onChange(patch);
   };
 
   const idle = () => {
@@ -278,7 +284,7 @@ export function openLiveMap({
           shown = confirmed;
           const forwarded = remoteChange(patch, previous.name, confirmed.name);
           if (!getIsEmptyPatch(forwarded)) events.onChange(forwarded);
-        } else replay();
+        } else replay({ before: previous, patch });
         idle();
       } else if (data.type === "ack") {
         // An edit sent again that the server had already taken.

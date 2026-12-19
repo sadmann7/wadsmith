@@ -478,6 +478,82 @@ interface Fitted {
 }
 type Parts = Partial<Record<Collection, Record<string, Json>>>;
 
+type LaterWrites = (key: string) => LaterWrites | undefined;
+
+interface Write {
+  at: number;
+  keys?: Map<string, Write>;
+}
+
+// A remote write supersedes every local step up to that point, even when
+// its value happens to match one of them.
+export function createRemoteWrites() {
+  const writes = new Map<string, Write>();
+  return {
+    clear: () => writes.clear(),
+    since(id: number): LaterWrites | undefined {
+      if (writes.size === 0) return;
+      function lookup(group?: Map<string, Write>): LaterWrites {
+        return (key) => {
+          const write = group?.get(key);
+          return write && write.at >= id ? lookup(write.keys) : undefined;
+        };
+      }
+      return lookup(writes);
+    },
+    record(before: object, patch: MapPatch, at: number, replayed?: object) {
+      const shown = replayed as Json | undefined;
+      for (const [name, value] of Object.entries(patch.fields ?? {})) {
+        if (shown && !getIsSame(shown[name] ?? null, value)) continue;
+        writes.set(`field:${name}`, { at });
+      }
+      for (const name of listed) {
+        const order = patch.order?.[name];
+        if (!order) continue;
+        // Restoring a removed item can send an order without moving any
+        // of the items that were already there.
+        const held = entries(before as Json, name);
+        const kept = order.filter((key) => held.has(key));
+        if (getIsReordered(kept, held, new Set(kept))) {
+          writes.set(`order:${name}`, { at });
+        }
+      }
+      for (const name of [...keyed, ...listed]) {
+        for (const key of Object.keys(patch.set?.[name] ?? {})) {
+          writes.set(`set:${name}:${key}`, { at });
+        }
+        let held: Map<string, unknown> | undefined;
+        let visible: Map<string, unknown> | undefined;
+        for (const [key, fields] of Object.entries(patch.merge?.[name] ?? {})) {
+          if (shown) visible ??= entries(shown, name);
+          const entity = shown ? visible?.get(key) : fields;
+          if (!getIsRecord(entity)) continue;
+          const path = `${name}:${key}`;
+          const keys = writes.get(path)?.keys ?? new Map<string, Write>();
+          writes.set(path, { at, keys });
+          for (const [field, value] of Object.entries(fields)) {
+            if (!perKey.has(field)) {
+              if (getIsSame(entity[field] ?? null, value))
+                keys.set(field, { at });
+              continue;
+            }
+            held ??= entries(before as Json, name);
+            const old = held.get(key);
+            markKeys(
+              keys,
+              field,
+              getIsRecord(old) ? old[field] : null,
+              value,
+              entity[field],
+              at,
+            );
+          }
+        }
+      }
+    },
+  };
+}
+
 // A step's patch cut to what still holds the values its inverse would put
 // back, so later edits stay. A step whose corners or room outlines someone
 // changed since stays whole, since its walls' settings hang on that shape. A
@@ -486,6 +562,7 @@ export function keepLaterEdits(
   source: object,
   patch: MapPatch,
   inverse: MapPatch,
+  later?: LaterWrites,
 ): { patch: MapPatch; inverse: MapPatch } {
   const map = source as Json;
   const set: NonNullable<MapPatch["set"]> = {};
@@ -506,9 +583,11 @@ export function keepLaterEdits(
     const added: Record<string, unknown> = {};
     const addedBack: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(patch.set?.[name] ?? {})) {
+      if (later?.(`set:${name}:${key}`)) continue;
       const now = held.get(key) ?? null;
       const expected = inverse.set?.[name]?.[key];
-      if (expected === undefined || getIsSame(now, expected)) {
+      const edits = name === "lines" ? later?.(`${name}:${key}`) : undefined;
+      if (expected === undefined || (!edits && getIsSame(now, expected))) {
         added[key] = value;
         if (expected !== undefined) addedBack[key] = expected;
         continue;
@@ -523,7 +602,13 @@ export function keepLaterEdits(
       const left: Json = { ...now };
       const removed: Record<string, Fitted> = {};
       for (const [field, was] of Object.entries(expected)) {
-        const fitted = fitValue(now[field], was, null, perKey.has(field));
+        const fitted = fitValue(
+          now[field],
+          was,
+          null,
+          perKey.has(field),
+          edits?.(field),
+        );
         if (!fitted) continue;
         removed[field] = fitted;
         if (fitted.value === null) delete left[field];
@@ -546,11 +631,17 @@ export function keepLaterEdits(
     set[name] = added;
     backSet[name] = addedBack;
     for (const [key, fields] of Object.entries(patch.merge?.[name] ?? {})) {
+      const replaced = later?.(`set:${name}:${key}`);
+      const edits = later?.(`${name}:${key}`);
       const entity = held.get(key);
       if (!getIsRecord(entity)) continue;
       const expected = expectedFields(inverse, name, key);
       const results = new Map<string, Fitted | null>();
       for (const [field, value] of Object.entries(fields)) {
+        if (replaced) {
+          results.set(field, null);
+          continue;
+        }
         if (!expected || !Object.hasOwn(expected, field)) {
           merge[name] = { ...merge[name] };
           merge[name][key] = { ...merge[name][key], [field]: value };
@@ -558,7 +649,13 @@ export function keepLaterEdits(
         }
         results.set(
           field,
-          fitValue(entity[field], expected[field], value, perKey.has(field)),
+          fitValue(
+            entity[field],
+            expected[field],
+            value,
+            perKey.has(field),
+            edits?.(field),
+          ),
         );
       }
       for (const group of linked) {
@@ -586,6 +683,7 @@ export function keepLaterEdits(
     Field,
     unknown,
   ][]) {
+    if (later?.(`field:${name}`)) continue;
     if (!Object.hasOwn(inverse.fields ?? {}, name)) {
       fields[name] = value;
       continue;
@@ -595,12 +693,20 @@ export function keepLaterEdits(
     fields[name] = fitted.value ?? null;
     backFields[name] = fitted.inverse ?? null;
   }
-  const fitted = tidy({ set, merge, fields, order: { ...patch.order } });
+  const order = { ...patch.order };
+  const backOrder = { ...inverse.order };
+  for (const name of listed) {
+    if (later?.(`order:${name}`)) {
+      delete order[name];
+      delete backOrder[name];
+    }
+  }
+  const fitted = tidy({ set, merge, fields, order });
   const back = tidy({
     set: backSet,
     merge: backMerge,
     fields: backFields,
-    order: { ...inverse.order },
+    order: backOrder,
   });
   return {
     patch: patch.was ? { ...fitted, was: patch.was } : fitted,
@@ -733,6 +839,35 @@ export function keepNewerEdits(
   };
 }
 
+function markKeys(
+  writes: Map<string, Write>,
+  key: string,
+  before: unknown,
+  after: unknown,
+  shown: unknown,
+  at: number,
+) {
+  if (getIsSame(before ?? null, after ?? null)) return;
+  const from = before ?? {};
+  const to = after ?? {};
+  if (!getIsRecord(from) || !getIsRecord(to)) {
+    if (getIsSame(shown ?? null, after ?? null)) writes.set(key, { at });
+    return;
+  }
+  const keys = writes.get(key)?.keys ?? new Map<string, Write>();
+  writes.set(key, { at, keys });
+  for (const part of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    markKeys(
+      keys,
+      part,
+      from[part],
+      to[part],
+      getIsRecord(shown) ? shown[part] : null,
+      at,
+    );
+  }
+}
+
 function fitNewer(now: unknown, base: unknown, wanted: unknown, field: string) {
   if (getIsSame(now ?? null, wanted ?? null)) {
     return { value: wanted ?? null, isPart: false };
@@ -786,8 +921,9 @@ function fitValue(
   expected: unknown,
   value: unknown,
   isPerKey: boolean,
+  later?: LaterWrites,
 ): Fitted | null {
-  if (getIsSame(now ?? null, expected ?? null)) {
+  if (!later && getIsSame(now ?? null, expected ?? null)) {
     return { value: value ?? null, inverse: expected ?? null };
   }
   if (
@@ -805,7 +941,13 @@ function fitValue(
   let isFitted = false;
   for (const key of new Set([...Object.keys(was), ...Object.keys(wanted)])) {
     if (getIsSame(was[key] ?? null, wanted[key] ?? null)) continue;
-    const fitted = fitValue(next[key], was[key], wanted[key], true);
+    const fitted = fitValue(
+      next[key],
+      was[key],
+      wanted[key],
+      true,
+      later?.(key),
+    );
     if (!fitted) continue;
     isFitted = true;
     if (fitted.value === null) delete next[key];
@@ -922,7 +1064,7 @@ function sameListIds(wasList: Json[], nowList: Json[]) {
 function getIsReordered(
   ids: string[],
   was: Map<string, unknown>,
-  now: Map<string, unknown>,
+  now: Map<string, unknown> | Set<string>,
 ) {
   let at = 0;
   for (const key of was.keys()) {

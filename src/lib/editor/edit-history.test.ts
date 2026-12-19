@@ -86,6 +86,74 @@ describe("an edit history", () => {
     expect(history.canRedo()).toBe(false);
   });
 
+  it("doesn't undo someone else's sky through an older step that set it", () => {
+    const history = createEditHistory(options);
+    const sky = updateSector(testMap, "sector-3", { ceilingTexture: "F_SKY1" });
+    const back = updateSector(sky, "sector-3", { ceilingTexture: "CEIL5_1" });
+    history.record(testMap, sky);
+    history.record(sky, back);
+    const theirs = updateSector(back, "sector-3", { ceilingTexture: "F_SKY1" });
+    expect(history.undo(theirs)).toBeUndefined();
+    expect(history.canRedo()).toBe(false);
+  });
+
+  it("doesn't redo past someone else's sky into a step that replaced it", () => {
+    const history = createEditHistory(options);
+    const sky = updateSector(testMap, "sector-3", { ceilingTexture: "F_SKY1" });
+    const back = updateSector(sky, "sector-3", { ceilingTexture: "CEIL5_1" });
+    history.record(testMap, sky);
+    history.record(sky, back);
+    const start = defined(history.undo(defined(history.undo(back))));
+    const theirs = updateSector(start, "sector-3", {
+      ceilingTexture: "F_SKY1",
+    });
+    expect(history.redo(theirs)).toBeUndefined();
+    expect(history.canUndo()).toBe(false);
+  });
+
+  it("takes a grouped edit back only as far as another editor's change", () => {
+    const history = createEditHistory(options);
+    const first = updateThing(testMap, "imp-1", { x: 800 });
+    history.record(testMap, first, { group: "nudge" });
+    const theirs = updateThing(first, "imp-1", { x: 720 });
+    const mine = updateThing(theirs, "imp-1", { x: 760 });
+    history.record(theirs, mine, { group: "nudge" });
+    const undone = defined(history.undo(mine));
+    expect(imp(undone)).toBe(720);
+    expect(history.undo(undone)).toBeUndefined();
+    expect(history.redo(undone)).toEqual(mine);
+  });
+
+  it("undoes the other wall even when someone restores one wall's paint", () => {
+    const history = createEditHistory(options);
+    const both = updateSector(testMap, "sector-3", {
+      wallOverrides: { "v9|v10": "METAL", "v10|v11": "SKIN2" },
+    });
+    history.record(testMap, both);
+    const mine = updateSector(both, "sector-3", {
+      wallOverrides: { "v9|v10": "BROWN1", "v10|v11": "SKIN2" },
+    });
+    history.record(both, mine);
+    const theirs = updateSector(mine, "sector-3", {
+      wallOverrides: room(both).wallOverrides,
+    });
+    const undone = defined(history.undo(theirs));
+    expect(room(undone).wallOverrides).toEqual({ "v9|v10": "METAL" });
+    expect(history.redo(undone)).toEqual(theirs);
+  });
+
+  it("keeps a later light level matching an evicted step of a batch", () => {
+    const history = createEditHistory({ ...options, limit: 1 });
+    const first = updateSector(testMap, "sector-3", { light: 240, floor: 8 });
+    history.record(testMap, first, { batch: "agent-1" });
+    const mine = updateSector(first, "sector-3", { light: 160 });
+    history.record(first, mine, { batch: "agent-1" });
+    const theirs = updateSector(mine, "sector-3", { light: 240 });
+    const undone = defined(history.undoBatch("agent-1", theirs));
+    expect(room(undone).light).toBe(240);
+    expect(room(undone).floor).toBe(room(testMap).floor);
+  });
+
   it("takes back a door whole or not at all", () => {
     const history = createEditHistory(options);
     const door = { opensBy: "use", closes: true, texture: "BIGDOOR1" } as const;
