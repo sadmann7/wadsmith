@@ -112,6 +112,7 @@ import {
   pathOf,
   type Route,
 } from "@/lib/episodes/routes";
+import { importGraphMap } from "@/lib/graph/import";
 import { type FeaturedMap, featuredMaps } from "@/lib/map/featured";
 import {
   MapFileError,
@@ -139,7 +140,6 @@ import {
   type WadSummary,
 } from "@/lib/wad/inspect";
 import { readMaps } from "@/lib/wad/read-map";
-import { importGraphMap } from "@/lib/graph/import";
 import { getHasTextures } from "@/lib/wad/resources";
 import { getIsZip, unzip } from "@/lib/wad/zip";
 
@@ -1532,9 +1532,7 @@ export function EpisodeScreen() {
           });
         } else {
           refused.push(
-            found.length === 1
-              ? roomsProblem
-              : `${doom.slot}: ${roomsProblem}`,
+            found.length === 1 ? roomsProblem : `${doom.slot}: ${roomsProblem}`,
           );
         }
       }

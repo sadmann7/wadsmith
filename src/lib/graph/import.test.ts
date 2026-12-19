@@ -132,10 +132,13 @@ describe("importing maps as linedefs and sectors", () => {
     expect(info).toContain('next = "MAP09"');
   });
 
-  it.skipIf(freedoom.length === 0)("keeps no lumps from a game's own WAD", () => {
-    const [doom] = readMaps(freedoom);
-    expect(importGraphMap(doom, freedoom).kept).toEqual([]);
-  });
+  it.skipIf(freedoom.length === 0)(
+    "keeps no lumps from a game's own WAD",
+    () => {
+      const [doom] = readMaps(freedoom);
+      expect(importGraphMap(doom, freedoom).kept).toEqual([]);
+    },
+  );
 
   it.skipIf(freedoom.length === 0)(
     "keeps every record of all 32 Freedoom Phase 2 maps, and builds each untouched",
@@ -175,9 +178,11 @@ describe("importing maps as linedefs and sectors", () => {
       expect(built.sides).toEqual(doom.sides);
       const wall = built.lines.find((line) => {
         const ends = [built.vertices[line.start], built.vertices[line.end]];
-        return ends.every((end) => end.y === 1088) &&
+        return (
+          ends.every((end) => end.y === 1088) &&
           ends.some((end) => end.x === -3680) &&
-          ends.some((end) => end.x === -3648);
+          ends.some((end) => end.x === -3648)
+        );
       });
       const sides = [wall?.front, wall?.back].flatMap((side) =>
         side === null || side === undefined ? [] : [built.sides[side]],

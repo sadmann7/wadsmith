@@ -1,12 +1,11 @@
 import type { MapGraph } from "@/lib/graph/types";
 import type { Point } from "@/lib/map/types";
 
+import { graphFromDoom } from "@/lib/graph/from-doom";
+import { lumpData } from "@/lib/graph/lump-data";
 import { formatLimitMessage, formatLimits } from "@/lib/map/format-limits";
 
 import type { Lump } from "./compile";
-
-import { graphFromDoom } from "@/lib/graph/from-doom";
-import { lumpData } from "@/lib/graph/lump-data";
 
 import { buildBlockmap } from "./blockmap";
 import { type Box, buildNodes, type NodeLine } from "./nodes";
@@ -208,14 +207,19 @@ function sourceLumps(graph: MapGraph) {
 function sameRecords(a: MapGraph, b: MapGraph) {
   const records = (graph: MapGraph) =>
     JSON.stringify(
-      [graph.vertices, graph.lines, graph.sides, graph.sectors, graph.things].map(
-        (kind) =>
-          Object.entries(kind).map(([id, record]) => [
-            id,
-            Object.entries(record as object)
-              .filter(([field]) => field !== "name")
-              .sort(([x], [y]) => (x < y ? -1 : 1)),
-          ]),
+      [
+        graph.vertices,
+        graph.lines,
+        graph.sides,
+        graph.sectors,
+        graph.things,
+      ].map((kind) =>
+        Object.entries(kind).map(([id, record]) => [
+          id,
+          Object.entries(record as object)
+            .filter(([field]) => field !== "name")
+            .sort(([x], [y]) => (x < y ? -1 : 1)),
+        ]),
       ),
     );
   return records(a) === records(b);
