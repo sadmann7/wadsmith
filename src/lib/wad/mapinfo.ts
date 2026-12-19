@@ -60,15 +60,6 @@ export function readMapinfo(source: string): MapinfoLevel[] {
   return levels;
 }
 
-// MAPINFO's names for the settings UMAPINFO also has, so a setting reads the
-// same whichever lump it came from.
-const sameAs: Record<string, string> = {
-  par: "partime",
-  sky1: "skytexture",
-  secretnext: "nextsecret",
-  titlepatch: "levelpic",
-};
-
 // A block can hold several settings on one line, as in { par = 30 next = "MAP02" }.
 function addFields(level: MapinfoLevel, line: string) {
   const starts = [...line.matchAll(/(?:^|\s)([A-Za-z_]\w*)\s*=/g)].map(
@@ -82,6 +73,15 @@ function addFields(level: MapinfoLevel, line: string) {
     addField(level, line.slice(start, starts[at + 1] ?? line.length));
   });
 }
+
+// MAPINFO's names for the settings UMAPINFO also has, so a setting reads the
+// same whichever lump it came from.
+const sameAs: Record<string, string> = {
+  par: "partime",
+  sky1: "skytexture",
+  secretnext: "nextsecret",
+  titlepatch: "levelpic",
+};
 
 function addField(level: MapinfoLevel, line: string) {
   const match = /^([A-Za-z_]\w*)\s*(?:=\s*)?(.*)$/.exec(line.trim());
