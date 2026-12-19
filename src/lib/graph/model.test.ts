@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { GameMap } from "@/lib/map/types";
 import type { Lump } from "@/lib/wad/compile";
 
+import { defined } from "@/lib/defined";
+import { createEditHistory } from "@/lib/editor/edit-history";
 import {
   createMapEntry,
   parseEpisodeBackup,
@@ -135,6 +137,21 @@ describe("saving a map's model", () => {
     expect(JSON.parse(text).version).toBe(2);
     const { maps } = parseEpisodeBackup(text);
     expect(maps.map((entry) => entry.map)).toEqual([rooms.map, graph.map]);
+  });
+});
+
+describe("undoing a conversion", () => {
+  it("takes the graph away, and redoing brings it back", () => {
+    const history = createEditHistory({ limit: 10, groupDelay: 0 });
+    const graphed = converted(starterMap);
+    history.record(starterMap, graphed);
+    const undone = defined(history.undo(graphed));
+    expect(undone.graph).toBeUndefined();
+    expect(bytes(compileLumps(undone))).toEqual(
+      bytes(compileLumps(starterMap)),
+    );
+    const redone = defined(history.redo(undone));
+    expect(redone.graph).toBe(graphed.graph);
   });
 });
 
