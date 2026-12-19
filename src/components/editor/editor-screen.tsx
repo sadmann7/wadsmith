@@ -982,8 +982,20 @@ export function EditorScreen({
     setSelection([]);
     if (verb) showUndoToast(`${verb}: ${step.label}`);
   };
-  const undo = () => restore(history.undoStep(mapRef.current), "Undid");
-  const redo = () => restore(history.redoStep(mapRef.current), "Redid");
+  const takeStep = (verb: "Undid" | "Redid") => {
+    const isModelFixed = Boolean(modelBlocked);
+    const found =
+      verb === "Undid"
+        ? history.undoStep(mapRef.current, { isModelFixed })
+        : history.redoStep(mapRef.current, { isModelFixed });
+    if (found?.isRefused) {
+      if (modelBlocked) setNotice(modelBlocked);
+      return;
+    }
+    restore(found, verb);
+  };
+  const undo = () => takeStep("Undid");
+  const redo = () => takeStep("Redid");
 
   const clearSelection = () => {
     setSurface(null);

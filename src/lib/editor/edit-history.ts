@@ -44,6 +44,7 @@ interface RecordOptions {
 export interface RestoredStep {
   map: GameMap;
   label: string;
+  isRefused?: boolean;
 }
 
 interface EditHistoryOptions {
@@ -157,9 +158,16 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     },
     // A step none of whose changes are still its own is dropped, and the
     // one before it goes back instead.
-    undoStep(current: GameMap): RestoredStep | undefined {
+    undoStep(
+      current: GameMap,
+      { isModelFixed = false } = {},
+    ): RestoredStep | undefined {
       observe(current);
       for (let step = done.pop(); step; step = done.pop()) {
+        if (isModelFixed && switchesModel(current, step.graph?.undo)) {
+          done.push(step);
+          return { map: current, label: step.label, isRefused: true };
+        }
         const { patch, inverse } = keepLaterEdits(
           current,
           step.undo,
@@ -183,9 +191,16 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     undo(current: GameMap) {
       return this.undoStep(current)?.map;
     },
-    redoStep(current: GameMap): RestoredStep | undefined {
+    redoStep(
+      current: GameMap,
+      { isModelFixed = false } = {},
+    ): RestoredStep | undefined {
       observe(current);
       for (let step = undone.pop(); step; step = undone.pop()) {
+        if (isModelFixed && switchesModel(current, step.graph?.redo)) {
+          undone.push(step);
+          return { map: current, label: step.label, isRefused: true };
+        }
         const { patch, inverse } = keepLaterEdits(
           current,
           step.redo,
@@ -276,6 +291,10 @@ function keepCorners(current: GameMap, next: GameMap): GameMap {
       ...Object.fromEntries(missing.map((id) => [id, current.vertices[id]])),
     },
   };
+}
+
+function switchesModel(map: GameMap, graph: MapGraph | null | undefined) {
+  return graph !== undefined && !graph !== !map.graph;
 }
 
 function withGraph(map: GameMap, graph: MapGraph | null | undefined) {
