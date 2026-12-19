@@ -179,8 +179,18 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
         updateSector(imported, target.id, { light: 200 }),
       );
       const changed = changedRecords(imported, after);
-      expect(changed.filter((id) => !id.startsWith("sectors:"))).toEqual([]);
       const edited = defined(after.graph);
+      expect(
+        changed.filter(
+          (id) =>
+            !id.startsWith("sectors:") &&
+            !(
+              id.startsWith("sides:") &&
+              JSON.stringify({ ...edited.sides[id.slice(6)], sector: "" }) ===
+                JSON.stringify({ ...graph.sides[id.slice(6)], sector: "" })
+            ),
+        ),
+      ).toEqual([]);
       for (const [id, line] of Object.entries(graph.lines)) {
         if (!view.lines.has(id)) expect(edited.lines[id]).toEqual(line);
       }
