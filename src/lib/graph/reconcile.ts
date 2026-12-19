@@ -65,9 +65,10 @@ interface Built {
 export function reconcileRooms(
   graph: MapGraph,
   view: RoomsView,
-  after: GameMap,
+  edited: GameMap,
 ): Reconciled {
   const was = view.map;
+  const after = withFreeVertexIds(graph, was, edited);
   if (
     after.switches.length > 0 ||
     after.sectors.some((room) => room.door || room.lift) ||
@@ -188,13 +189,13 @@ export function reconcileRooms(
     shown: { front: string | null; back: string | null },
     key: string,
   ): { problem: string } | null {
-    const line = next.lines[id];
     const source = build()?.faces(key);
     const front = sectorFor(shown.front);
     const back = sectorFor(shown.back);
     if (!source || !front) return { problem: unverified };
     const frontSide = source.get(shown.front ?? "");
     if (!frontSide) return { problem: unverified };
+    const line = next.lines[id];
     next.sides[line.front] = {
       ...next.sides[line.front],
       ...frontSide,
@@ -227,10 +228,11 @@ export function reconcileRooms(
   for (const [key, wall] of wallsAfter as Map<string, Wall>) {
     const existing = lineByKey.get(key);
     if (existing && !removed.includes(existing)) {
-      if (!view.lines.has(existing)) return { problem: unverified };
+      if (!view.lines.has(existing) && wallChanged(key, wall)) {
+        return { problem: unverified };
+      }
       continue;
     }
-    if (existing && !view.lines.has(existing)) return { problem: unverified };
     const parent = removed
       .map((id) => graph.lines[id])
       .find((line) => contains(graph, line, after, wall));
@@ -244,9 +246,13 @@ export function reconcileRooms(
         distance(graph, after, parent.from, wall.from) <=
           distance(graph, after, parent.from, wall.to);
       const [from, to] = sameWay ? [wall.from, wall.to] : [wall.to, wall.from];
-      const shift = Math.round(distance(graph, after, parent.from, from));
-      const piece = (sideId: string, room: string | null): GraphSide => {
+      const piece = (
+        sideId: string,
+        room: string | null,
+        start: [string, string],
+      ): GraphSide => {
         kept.add(`${key}|${room}`);
+        const shift = Math.round(distance(graph, after, ...start));
         return {
           ...graph.sides[sideId],
           offsetX: graph.sides[sideId].offsetX + shift,
@@ -259,11 +265,11 @@ export function reconcileRooms(
       const frontRoom = sameWay ? wall.front : (wall.back ?? wall.front);
       const backRoom = sameWay ? wall.back : wall.front;
       const frontId = newId("d", next.sides);
-      next.sides[frontId] = piece(parent.front, frontRoom);
+      next.sides[frontId] = piece(parent.front, frontRoom, [parent.from, from]);
       let backId: string | null = null;
       if (parent.back) {
         backId = newId("d", next.sides);
-        next.sides[backId] = piece(parent.back, backRoom);
+        next.sides[backId] = piece(parent.back, backRoom, [parent.to, to]);
       }
       next.lines[id] = { ...parent, from, to, front: frontId, back: backId };
       continue;
@@ -317,7 +323,11 @@ export function reconcileRooms(
     if (!usedSectors.has(id) && shownSectors.has(id)) {
       delete next.sectors[id];
       isShifted = true;
-    } else if (isShifted && next.sectors[id].name === undefined) {
+    } else if (
+      isShifted &&
+      shownSectors.has(id) &&
+      next.sectors[id].name === undefined
+    ) {
       next.sectors[id] = { ...next.sectors[id], name: `Sector ${index + 1}` };
     }
   }
@@ -330,12 +340,73 @@ export function reconcileRooms(
     }
   }
 
+  function wallChanged(key: string, wall: Wall) {
+    const then = wallsBefore.get(key);
+    return (
+      !then ||
+      !sameJson(then, wall) ||
+      !sameJson(was.lines?.[key] ?? {}, after.lines?.[key] ?? {}) ||
+      [wall.front, wall.back].some(
+        (room) =>
+          room !== null && sectorFor(room) !== sectorOfRoom(graph, room),
+      )
+    );
+  }
+
   const nextView = roomsView(next);
   return showsEdit(nextView.map, after, kept)
     ? { graph: next, view: nextView }
     : {
         problem: unverified,
       };
+}
+
+// The room tools number new corners after the ones the rooms show, which can
+// pick the id of a vertex only hidden lines use.
+function withFreeVertexIds(graph: MapGraph, was: GameMap, after: GameMap) {
+  const renamed = new Map<string, string>();
+  let count = 0;
+  for (const id of Object.keys(after.vertices)) {
+    if (Object.hasOwn(was.vertices, id) || !Object.hasOwn(graph.vertices, id)) {
+      continue;
+    }
+    let free: string;
+    do {
+      count += 1;
+      free = `vn${count}`;
+    } while (
+      Object.hasOwn(graph.vertices, free) ||
+      Object.hasOwn(after.vertices, free)
+    );
+    renamed.set(id, free);
+  }
+  if (renamed.size === 0) return after;
+  const to = (id: string) => renamed.get(id) ?? id;
+  const rekey = <T>(record: Record<string, T>) =>
+    Object.fromEntries(
+      Object.entries(record).map(([key, value]) => {
+        const [a, b] = key.split("|");
+        return [wallKey(to(a), to(b)), value];
+      }),
+    );
+  return {
+    ...after,
+    vertices: Object.fromEntries(
+      Object.entries(after.vertices).map(([id, point]) => [to(id), point]),
+    ),
+    sectors: after.sectors.map((room) => ({
+      ...room,
+      vertices: room.vertices.map(to),
+      ...(room.holes ? { holes: room.holes.map((loop) => loop.map(to)) } : {}),
+      ...(room.details
+        ? { details: room.details.map((loop) => loop.map(to)) }
+        : {}),
+      ...(room.wallOverrides
+        ? { wallOverrides: rekey(room.wallOverrides) }
+        : {}),
+    })),
+    ...(after.lines ? { lines: rekey(after.lines) } : {}),
+  };
 }
 
 function reconcileThings(graph: MapGraph, was: GameMap, after: GameMap) {
@@ -530,8 +601,6 @@ function withFields(base: GraphSector, old: Sector, room: Sector) {
   return sector;
 }
 
-// Flags, actions and textures a line shows, written back only where the
-// edit changed them.
 function applyLineSettings(
   graph: MapGraph,
   view: RoomsView,
@@ -578,18 +647,11 @@ function applyLineSettings(
     const wasSides = (old.back === null) === (line.back === null);
     for (const sideId of [line.front, line.back]) {
       if (!sideId || !wasSides) continue;
-      const side = next.sides[sideId];
       const thenRoom = view.sideRooms.get(sideId);
-      if (!thenRoom) continue;
-      const nowRoom = [...afterRooms.values()].find(
-        (room) => room.id === thenRoom,
-      )
-        ? thenRoom
-        : null;
-      if (!nowRoom) continue;
+      if (!thenRoom || !afterRooms.has(thenRoom)) continue;
       const isTwoSided = line.back !== null;
       const thenFace = face(was, wasRooms.get(thenRoom), key, isTwoSided);
-      const nowFace = face(after, afterRooms.get(nowRoom), key, isTwoSided);
+      const nowFace = face(after, afterRooms.get(thenRoom), key, isTwoSided);
       const changed: Partial<GraphSide> = {};
       for (const part of [
         "upper",
@@ -603,7 +665,7 @@ function applyLineSettings(
         }
       }
       if (Object.keys(changed).length > 0) {
-        next.sides[sideId] = { ...side, ...changed };
+        next.sides[sideId] = { ...next.sides[sideId], ...changed };
       }
     }
   }
@@ -716,8 +778,6 @@ function contains(
   });
 }
 
-// The rooms read back from the graph show the edit: the same outlines with
-// the same fields, the same things, and the same line settings and faces.
 function showsEdit(shown: GameMap, after: GameMap, kept: Set<string>) {
   const rooms = new Map(shown.sectors.map((room) => [outline(room), room]));
   const renamed = new Map<string, string>();

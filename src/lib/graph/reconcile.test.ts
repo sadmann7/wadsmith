@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
-import { setRoomDoor, updateSector } from "@/lib/map/edit";
+import { createEditHistory } from "@/lib/editor/edit-history";
+import { setRoomDoor, splitWall, updateSector } from "@/lib/map/edit";
+import { wallKey } from "@/lib/map/geometry";
 import { drawLines, joinRooms } from "@/lib/map/reshape";
 import { starterMap } from "@/lib/map/starter-map";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
@@ -17,7 +19,7 @@ import { graphFromDoom } from "./from-doom";
 import { importGraphMap } from "./import";
 import { convertToGraph } from "./model";
 import { landRoomEdit } from "./room-edits";
-import { roomsView } from "./rooms-view";
+import { graphMap, roomsView } from "./rooms-view";
 
 const freedoom = (() => {
   try {
@@ -40,6 +42,19 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
     expect(after.sectors.find((item) => item.id === room.id)?.light).toBe(96);
     const reopened = parseMapFile(serializeMap(after));
     expect(built(reopened).sectors.map((sector) => sector.light)).toContain(96);
+  });
+
+  it("undoes a light change in the sector it changed", () => {
+    const history = createEditHistory({ limit: 10, groupDelay: 0 });
+    const after = landed(map, updateSector(map, room.id, { light: 96 }));
+    history.record(map, after);
+    const undone = defined(history.undo(after));
+    expect(undone.graph?.sectors[room.id].light).toBe(
+      map.graph?.sectors[room.id].light,
+    );
+    expect(defined(history.redo(undone)).graph?.sectors[room.id].light).toBe(
+      96,
+    );
   });
 
   it("changes only the sides whose texture changed", () => {
@@ -88,12 +103,73 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
     expect("problem" in landRoomEdit(map, after)).toBe(true);
   });
 
-  it.skipIf(freedoom.length === 0)(
-    "keeps every line the rooms can't show through an edit to a Freedoom map",
-    () => {
-      const [doom] = readMaps(freedoom).filter(
-        (level) => level.slot === "MAP12",
-      );
+  it("measures the back of a cut two-sided wall from its own start", () => {
+    const graph = defined(map.graph);
+    const [parentId, parent] = defined(
+      Object.entries(graph.lines).find(([, line]) => line.back !== null),
+    );
+    const back = defined(parent.back);
+    const shifted = graphMap(
+      {
+        ...graph,
+        sides: { ...graph.sides, [back]: { ...graph.sides[back], offsetX: 5 } },
+      },
+      map,
+    );
+    const a = graph.vertices[parent.from];
+    const b = graph.vertices[parent.to];
+    const cut = defined(
+      splitWall(
+        shifted,
+        wallKey(parent.from, parent.to),
+        { x: a.x + (b.x - a.x) / 4, y: a.y + (b.y - a.y) / 4 },
+        1,
+        true,
+      ),
+    );
+    const edited = defined(landed(shifted, cut.map).graph);
+    expect(edited.lines[parentId]).toBeUndefined();
+    const offsets = Object.values(edited.lines)
+      .filter((line) => line.back && [line.from, line.to].includes(parent.to))
+      .filter((line) => [line.from, line.to].includes(cut.id))
+      .map((line) => edited.sides[defined(line.back)].offsetX);
+    expect(offsets).toEqual([5]);
+  });
+
+  it("gives a new corner an id no hidden vertex has", () => {
+    const graph = defined(map.graph);
+    const numbers = Object.keys(map.vertices).map((id) =>
+      Number(/^v(\d+)$/.exec(id)?.[1] ?? 0),
+    );
+    const hidden = `v${Math.max(...numbers) + 1}`;
+    const before = graphMap(
+      {
+        ...graph,
+        vertices: { ...graph.vertices, [hidden]: { x: 9999, y: 9999 } },
+      },
+      map,
+    );
+    const [first] = Object.values(graph.lines);
+    const a = graph.vertices[first.from];
+    const b = graph.vertices[first.to];
+    const cut = defined(
+      splitWall(
+        before,
+        wallKey(first.from, first.to),
+        { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        1,
+        true,
+      ),
+    );
+    expect(cut.id).toBe(hidden);
+    const edited = defined(landed(before, cut.map).graph);
+    expect(edited.vertices[hidden]).toEqual({ x: 9999, y: 9999 });
+  });
+
+  it.skipIf(freedoom.length === 0).each(["MAP12", "MAP20", "MAP24"])(
+    "keeps every line the rooms can't show through an edit to Freedoom's %s",
+    (slot) => {
+      const [doom] = readMaps(freedoom).filter((level) => level.slot === slot);
       const { map: imported } = importGraphMap(doom, freedoom);
       const graph = defined(imported.graph);
       const view = roomsView(graph);
