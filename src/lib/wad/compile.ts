@@ -17,6 +17,7 @@ import {
   indexSlot,
   slotCount,
 } from "@/lib/engine/game";
+import { lumpData } from "@/lib/graph/lump-data";
 import { sectorSpecialOf } from "@/lib/map/boom";
 import { doorTrackOf, thingCatalog } from "@/lib/map/catalog";
 import { getBlocksPlayer, higherLevel } from "@/lib/map/complevel";
@@ -524,6 +525,7 @@ export function compileMap(
     ...lumps,
     ...customLumps(lumps, [level], textures),
     ...customThingLumps([map], textures),
+    ...keptLumps([map]),
     ...umapinfoLump([{ slot, map, ...level }], defaultGame),
     complevelLump([map]),
   ]);
@@ -546,6 +548,7 @@ export function compileEpisode(
       maps.map(({ map }) => map),
       textures,
     ),
+    ...keptLumps(maps.map(({ map }) => map)),
     ...umapinfoLump(maps, game),
     complevelLump(maps.map(({ map }) => map)),
   ]);
@@ -823,12 +826,33 @@ function umapinfoLump(levels: EpisodeLevel[], game: GameInfo): Lump[] {
           ]
         : []),
     ];
+    // What the map's WAD said that its settings don't, as the WAD said it.
+    const written = new Set(lines.map((line) => line.split(" ")[0]));
+    for (const [key, value] of level?.map.graph?.info ?? []) {
+      if (!written.has(key.toLowerCase())) lines.push(`${key} = ${value}`);
+    }
     return lines.length > 0
       ? [`MAP ${slot}\n{\n${lines.map((line) => `  ${line}`).join("\n")}\n}\n`]
       : [];
   });
   if (entries.length === 0) return [];
   return [{ name: "UMAPINFO", data: latin1(entries.join("\n")) }];
+}
+
+// The lumps that came with maps read from WADs, once each. Lumps the build
+// writes itself win.
+function keptLumps(maps: GameMap[]): Lump[] {
+  const seen = new Set(["UMAPINFO", "COMPLVL", "DEHACKED"]);
+  const lumps: Lump[] = [];
+  for (const map of maps) {
+    for (const lump of map.graph?.kept ?? []) {
+      const key = `${lump.name}:${lump.data}`;
+      if (seen.has(lump.name) || seen.has(key)) continue;
+      seen.add(key);
+      lumps.push({ name: lump.name, data: lumpData(lump) });
+    }
+  }
+  return lumps;
 }
 
 function slotAfter(slot: string) {

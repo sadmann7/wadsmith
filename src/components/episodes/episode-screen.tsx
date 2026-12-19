@@ -80,6 +80,7 @@ import {
   getIsSlotConflict,
   lastEpisodeKey,
   lastMapKey,
+  type LevelDetails,
   levelDetails,
   mapFromTemplate,
   mapName,
@@ -138,6 +139,7 @@ import {
   type WadSummary,
 } from "@/lib/wad/inspect";
 import { readMaps } from "@/lib/wad/read-map";
+import { importGraphMap } from "@/lib/graph/import";
 import { getHasTextures } from "@/lib/wad/resources";
 import { getIsZip, unzip } from "@/lib/wad/zip";
 
@@ -1514,12 +1516,27 @@ export function EpisodeScreen() {
         await new Promise((done) => setTimeout(done));
         if (run !== importRun.current) return;
         const imported = convertMap(doom, importNames);
-        const problem = imported.levelProblem ?? storageProblem(imported.map);
-        if (problem) {
+        const roomsProblem =
+          imported.levelProblem ?? storageProblem(imported.map);
+        const graph = importGraphMap(doom, files);
+        const kept = storageProblem(graph.map) ? null : graph;
+        if (!roomsProblem) {
+          converted.push({ slot: doom.slot, ...imported, graph: kept });
+        } else if (kept) {
+          converted.push({
+            slot: doom.slot,
+            map: kept.map,
+            report: kept.report,
+            graph: kept,
+            roomsProblem,
+          });
+        } else {
           refused.push(
-            found.length === 1 ? problem : `${doom.slot}: ${problem}`,
+            found.length === 1
+              ? roomsProblem
+              : `${doom.slot}: ${roomsProblem}`,
           );
-        } else converted.push({ slot: doom.slot, ...imported });
+        }
       }
       const refusal = refused.length
         ? `Couldn't import ${found.length === 1 ? label : `${refused.length} of the maps in ${label}`}. ${refused.join(" ")}`
@@ -1570,7 +1587,12 @@ export function EpisodeScreen() {
 
   const saveImported = async (
     fileName: string,
-    picked: { map: GameMap; slot: string; imported: ImportedFrom | null }[],
+    picked: {
+      map: GameMap;
+      slot: string;
+      imported: ImportedFrom | null;
+      level: LevelDetails;
+    }[],
     textures: GameFile[],
   ) => {
     setWadImport(null);
@@ -1579,9 +1601,14 @@ export function EpisodeScreen() {
       /^MAP\d\d$/.test(map.name ?? "") ? `${base} ${map.name}` : map.name;
     try {
       await keepTextures(textures);
-      for (const { map, slot, imported } of picked) {
+      for (const { map, slot, imported, level } of picked) {
         await store.putMap({
-          ...createMapEntry(episode.id, slot, { ...map, name: nameOf(map) }),
+          ...createMapEntry(
+            episode.id,
+            slot,
+            { ...map, name: nameOf(map) },
+            level,
+          ),
           ...(imported ? { imported } : {}),
         });
       }

@@ -1,3 +1,5 @@
+import type { MapGraph, StoredLump } from "@/lib/graph/types";
+
 import { graphMap } from "@/lib/graph/rooms-view";
 import { parseGraph } from "@/lib/graph/storage";
 
@@ -89,7 +91,7 @@ export function parseMap(value: unknown): GameMap {
 // The rooms stored with a graph are what the editor last showed. When they
 // can't be read, they are shown again from the graph, which is what counts.
 function parseGraphMap(map: Record<string, unknown>): GameMap {
-  const { rooms, ...records } = record(
+  const { rooms, source, kept, info, ...records } = record(
     map.graph,
     "The map's linedefs and sectors",
   );
@@ -97,10 +99,13 @@ function parseGraphMap(map: Record<string, unknown>): GameMap {
     fail("The rooms kept with the map are not valid.");
   }
   const parsed = parseGraph(records);
-  const { name: _, complevel: __, ...kept } = parsed;
-  const graph = {
-    ...kept,
+  const { name: _, complevel: __, ...graphRecords } = parsed;
+  const graph: MapGraph = {
+    ...graphRecords,
     ...(rooms === undefined ? {} : { rooms: parseRooms(rooms) }),
+    ...(source === undefined ? {} : { source: storedLumps(source) }),
+    ...(kept === undefined ? {} : { kept: storedLumps(kept) }),
+    ...(info === undefined ? {} : { info: levelInfo(info) }),
   };
   let view: GameMap;
   try {
@@ -118,6 +123,44 @@ function parseGraphMap(map: Record<string, unknown>): GameMap {
     view = graphMap(graph, rest);
   }
   return { ...view, graph };
+}
+
+const maxStoredLumps = 4096;
+const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+function storedLumps(value: unknown): StoredLump[] {
+  const lumps = list(value, "The map's lumps");
+  if (lumps.length > maxStoredLumps) fail("The map keeps too many lumps.");
+  return lumps.map((item) => {
+    const lump = record(item, "A lump");
+    if (
+      typeof lump.name !== "string" ||
+      lump.name.length === 0 ||
+      lump.name.length > 8 ||
+      typeof lump.data !== "string" ||
+      lump.data.length % 4 !== 0 ||
+      !base64.test(lump.data)
+    ) {
+      fail("A lump kept with the map is not valid.");
+    }
+    return { name: lump.name, data: lump.data };
+  });
+}
+
+function levelInfo(value: unknown): [string, string][] {
+  return list(value, "The map's level info").map((item) => {
+    if (
+      !Array.isArray(item) ||
+      item.length !== 2 ||
+      typeof item[0] !== "string" ||
+      typeof item[1] !== "string" ||
+      !/^[A-Za-z_]\w{0,31}$/.test(item[0]) ||
+      item[1].length > maxNoteLength * 8
+    ) {
+      fail("The map's level info is not valid.");
+    }
+    return [item[0], item[1]];
+  });
 }
 
 function parseRooms(value: unknown): GameMap {
