@@ -305,7 +305,11 @@ function otherLosses(
         "wall texture",
       ),
       detail: `Changed when the rooms are rebuilt: ${walls.map(([change, count]) => `${change} ×${count}`).join(", ")}.`,
-      ...withItems(wallItems.filter((item) => !isRemoved(item))),
+      ...withItems(
+        wallItems
+          .filter((item) => !isRemoved(item))
+          .toSorted((a, b) => changeRank(walls, a) - changeRank(walls, b)),
+      ),
     });
   }
   const effects = sum(reports, (report) => report.droppedEffects);
@@ -376,6 +380,13 @@ function otherLosses(
 
 function isRemoved(item: LossItem) {
   return item.label.includes(" → no texture ");
+}
+
+function changeRank(changes: [string, number][], item: LossItem) {
+  const rank = changes.findIndex(([change]) =>
+    item.label.includes(`${change} at `),
+  );
+  return rank < 0 ? changes.length : rank;
 }
 
 function withItems(items: LossItem[]) {

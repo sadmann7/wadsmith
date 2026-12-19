@@ -139,13 +139,15 @@ function LossItems({ label, items, getCanShow, onShow }: LossItemsProps) {
         <span className="sr-only">: {label}</span>
       </CollapsibleTrigger>
       <CollapsibleContent className="data-closed:hidden">
-        <ul className="m-0 mt-1 grid max-h-48 list-none gap-1 overflow-y-auto p-0 pr-1">
+        <ul className="m-0 mt-1 grid max-h-48 list-none gap-1 overflow-y-auto p-0.5 pr-1">
           {items.map((item, index) => (
             <li
               key={index}
               className="flex items-baseline justify-between gap-2 font-mono text-xs"
             >
-              <span className="min-w-0 wrap-break-word">{item.label}</span>
+              <span className="min-w-0 wrap-break-word">
+                {item.label.replaceAll(", ", ",\u00a0")}
+              </span>
               {onShow && item.target && (getCanShow?.(item) ?? true) ? (
                 <button
                   type="button"

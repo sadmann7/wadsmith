@@ -184,7 +184,9 @@ export function EpisodeBuildDialog({
                   ? `Fix ${blocked.map((row) => row.entry.slot).join(", ")} before building.`
                   : checking
                     ? "Checking that every map builds…"
-                    : "Ready to download.")}
+                    : maps.some((entry) => entry.imported)
+                      ? "Ready to download. It leaves out what's listed under Not in the WAD."
+                      : "Ready to download.")}
           </p>
           <Button
             variant="primary"
