@@ -1,4 +1,5 @@
 import type { GameInfo } from "@/lib/engine/game";
+import type { MapGraph } from "@/lib/graph/types";
 
 import { defined } from "@/lib/defined";
 import { type CustomThings, thingLabel } from "@/lib/wad/custom-things";
@@ -1999,7 +2000,10 @@ function validateGame(
         message: `${name}: ${where} has no texture called ${texture}.`,
         target,
       });
-    for (const sector of map.sectors) {
+    if (map.graph) {
+      graphTextures(map.graph, walls, flats, missing);
+    }
+    for (const sector of map.graph ? [] : map.sectors) {
       const flat = [sector.floorTexture, sector.ceilingTexture].find(
         (texture) => !flats.has(texture),
       );
@@ -2018,7 +2022,9 @@ function validateGame(
         );
       }
     }
-    for (const [wall, line] of Object.entries(map.lines ?? {})) {
+    for (const [wall, line] of Object.entries(
+      map.graph ? {} : (map.lines ?? {}),
+    )) {
       const texture = Object.values(line.sides ?? {})
         .flatMap((side) => [side.upper, side.lower, side.middle])
         .find((name) => name !== undefined && !walls.has(name));
@@ -2043,6 +2049,39 @@ function validateGame(
         message: `${thingCatalog[thing.kind].label} isn't in ${game.label}.`,
         target: thing.id,
       });
+    }
+  }
+}
+
+// A map that keeps its graph builds from the graph, where "-" is no texture.
+function graphTextures(
+  graph: MapGraph,
+  walls: Set<string>,
+  flats: Set<string>,
+  missing: (id: string, name: string, texture: string, target: string) => void,
+) {
+  for (const [id, line] of Object.entries(graph.lines)) {
+    const texture = [line.front, line.back]
+      .flatMap((side) => {
+        const found = side ? graph.sides[side] : undefined;
+        return found ? [found.upper, found.lower, found.middle] : [];
+      })
+      .find((name) => name !== "-" && !walls.has(name));
+    if (texture) {
+      missing(
+        `texture-missing:${id}`,
+        "A line",
+        texture,
+        wallKey(line.from, line.to),
+      );
+    }
+  }
+  for (const [id, sector] of Object.entries(graph.sectors)) {
+    const texture = [sector.floorTexture, sector.ceilingTexture].find(
+      (name) => !flats.has(name),
+    );
+    if (texture) {
+      missing(`texture-missing:${id}`, sector.name ?? "A sector", texture, id);
     }
   }
 }
