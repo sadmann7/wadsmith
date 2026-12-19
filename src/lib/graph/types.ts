@@ -34,6 +34,12 @@ export interface GraphSector {
 
 export type GraphThing = Point & { type: number; angle: number; flags: number };
 
+export interface StoredLump {
+  name: string;
+  // The lump's bytes as base64 text.
+  data: string;
+}
+
 export interface MapGraph {
   name?: string;
   complevel?: Complevel;
@@ -45,6 +51,15 @@ export interface MapGraph {
   // The rooms a map was converted from, kept so going back gives them back
   // exactly.
   rooms?: GameMap;
+  // The map's lumps as its WAD had them, which it builds as while its records
+  // are still the ones read from them.
+  source?: StoredLump[];
+  // Lumps from the map's WAD that belong to no map, like credits and music,
+  // which go out with it.
+  kept?: StoredLump[];
+  // UMAPINFO fields from the map's WAD that its settings don't hold, as the
+  // WAD wrote them.
+  info?: [string, string][];
 }
 
 export const lineTwoSided = 0x0004;

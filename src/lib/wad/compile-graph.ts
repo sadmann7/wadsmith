@@ -1,18 +1,24 @@
 import type { MapGraph } from "@/lib/graph/types";
 import type { Point } from "@/lib/map/types";
 
+import { graphFromDoom } from "@/lib/graph/from-doom";
+import { getIsWholeMap, lumpData } from "@/lib/graph/lump-data";
 import { formatLimitMessage, formatLimits } from "@/lib/map/format-limits";
 
 import type { Lump } from "./compile";
 
 import { buildBlockmap } from "./blockmap";
 import { type Box, buildNodes, type NodeLine } from "./nodes";
+import { packWad } from "./pack";
+import { readMaps } from "./read-map";
 
 const noSidedef = 0xffff;
 
 // Writes the graph's records in their stored order. Only the nodes,
 // subsectors, segs and blockmap are derived.
 export function compileGraphLumps(graph: MapGraph, slot = "MAP01"): Lump[] {
+  const source = sourceLumps(graph);
+  if (source) return [{ name: slot, data: new Uint8Array() }, ...source];
   const lines = Object.values(graph.lines).filter(
     (line) =>
       graph.vertices[line.from] &&
@@ -169,6 +175,63 @@ export function compileGraphLumps(graph: MapGraph, slot = "MAP01"): Lump[] {
     if (count > limit) throw new Error(formatLimitMessage(what, count, limit));
   }
   return lumps;
+}
+
+// A map's own lumps build it byte for byte while they still read back as
+// exactly its records.
+const checkedSources = new WeakMap<MapGraph, Lump[] | null>();
+
+function sourceLumps(graph: MapGraph) {
+  if (!graph.source) return null;
+  if (checkedSources.has(graph)) return checkedSources.get(graph) ?? null;
+  const lumps = readSource(graph);
+  checkedSources.set(graph, lumps);
+  return lumps;
+}
+
+function readSource(graph: MapGraph) {
+  const lumps = (graph.source ?? []).map((lump) => ({
+    name: lump.name,
+    data: lumpData(lump),
+  }));
+  if (
+    !getIsWholeMap(
+      lumps.map((lump) => ({ name: lump.name, size: lump.data.length })),
+    )
+  ) {
+    return null;
+  }
+  try {
+    const [level] = readMaps([
+      {
+        name: "source.wad",
+        data: packWad([{ name: "MAP01", data: new Uint8Array() }, ...lumps]),
+      },
+    ]);
+    return sameRecords(graphFromDoom(level), graph) ? lumps : null;
+  } catch {
+    return null;
+  }
+}
+
+function sameRecords(a: MapGraph, b: MapGraph) {
+  return recordsKey(a) === recordsKey(b);
+}
+
+// A sector's name is the editor's own and never reaches the WAD. Records
+// compare in their stored order, field by field.
+function recordsKey(graph: MapGraph) {
+  return JSON.stringify(
+    [graph.vertices, graph.lines, graph.sides, graph.sectors, graph.things].map(
+      (kind) =>
+        Object.entries(kind).map(([id, record]) => [
+          id,
+          Object.entries(record as object)
+            .filter(([field]) => field !== "name")
+            .toSorted(([x], [y]) => (x < y ? -1 : 1)),
+        ]),
+    ),
+  );
 }
 
 function toDoom(point: Point): Point {

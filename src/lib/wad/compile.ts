@@ -17,6 +17,7 @@ import {
   indexSlot,
   slotCount,
 } from "@/lib/engine/game";
+import { lumpData, umapinfoValue } from "@/lib/graph/lump-data";
 import { sectorSpecialOf } from "@/lib/map/boom";
 import { doorTrackOf, thingCatalog } from "@/lib/map/catalog";
 import { getBlocksPlayer, higherLevel } from "@/lib/map/complevel";
@@ -520,10 +521,14 @@ export function compileMap(
   built?: Lump[] | null,
 ) {
   const lumps = built ? withSlot(built, slot) : compileLumps(map, slot);
-  return packWad([
+  const written = [
     ...lumps,
     ...customLumps(lumps, [level], textures),
     ...customThingLumps([map], textures),
+  ];
+  return packWad([
+    ...written,
+    ...keptLumps([map], written),
     ...umapinfoLump([{ slot, map, ...level }], defaultGame),
     complevelLump([map]),
   ]);
@@ -539,12 +544,19 @@ export function compileEpisode(
   const lumps = maps.flatMap(({ slot, map, lumps: built }) =>
     built ? withSlot(built, slot) : compileLumps(map, slot),
   );
-  return packWad([
+  const written = [
     ...lumps,
     ...customLumps(lumps, maps, textures),
     ...customThingLumps(
       maps.map(({ map }) => map),
       textures,
+    ),
+  ];
+  return packWad([
+    ...written,
+    ...keptLumps(
+      maps.map(({ map }) => map),
+      written,
     ),
     ...umapinfoLump(maps, game),
     complevelLump(maps.map(({ map }) => map)),
@@ -775,6 +787,8 @@ const latin1 = (text: string) =>
 // A map named after its slot has no title of its own.
 const slotNamed = /^(MAP\d\d|E\dM\d)$/i;
 
+const slotField = /^(next|nextsecret|endgame|endpic|endbunny|endcast|episode)$/;
+
 // A Doom 1 game ends an episode after its eighth map and sends the ninth back
 // into it, so there every slot from the first map to the last names the slot
 // after it, gaps included; a gap then plays the game's own level, as on Doom II.
@@ -823,12 +837,38 @@ function umapinfoLump(levels: EpisodeLevel[], game: GameInfo): Lump[] {
           ]
         : []),
     ];
+    const written = new Set(lines.map((line) => line.split(" ")[0]));
+    for (const [key, value] of level?.map.graph?.info ?? []) {
+      const field = key.toLowerCase();
+      if (written.has(field) || slotField.test(field)) continue;
+      if (umapinfoValue.test(value)) lines.push(`${key} = ${value}`);
+    }
     return lines.length > 0
       ? [`MAP ${slot}\n{\n${lines.map((line) => `  ${line}`).join("\n")}\n}\n`]
       : [];
   });
   if (entries.length === 0) return [];
   return [{ name: "UMAPINFO", data: latin1(entries.join("\n")) }];
+}
+
+// A lump the build writes itself wins, and where two maps keep a lump of the
+// same name, the first map's goes out.
+function keptLumps(maps: GameMap[], written: Lump[]): Lump[] {
+  const seen = new Set([
+    "UMAPINFO",
+    "COMPLVL",
+    "DEHACKED",
+    ...written.map((lump) => lump.name),
+  ]);
+  const lumps: Lump[] = [];
+  for (const map of maps) {
+    for (const lump of map.graph?.kept ?? []) {
+      if (seen.has(lump.name)) continue;
+      seen.add(lump.name);
+      lumps.push({ name: lump.name, data: lumpData(lump) });
+    }
+  }
+  return lumps;
 }
 
 function slotAfter(slot: string) {

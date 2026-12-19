@@ -1,3 +1,10 @@
+import type { StoredLump } from "@/lib/graph/types";
+
+import {
+  getIsKeptLumpName,
+  getIsMapPart,
+  umapinfoValue,
+} from "@/lib/graph/lump-data";
 import { graphMap } from "@/lib/graph/rooms-view";
 import { parseGraph } from "@/lib/graph/storage";
 
@@ -178,7 +185,7 @@ export function saveMap(map: GameMap) {
 // The rooms shown for a graph are read from it again, so what a file says
 // about them never outweighs its linedefs and sectors.
 function parseGraphMap(map: Record<string, unknown>): GameMap {
-  const { rooms, ...records } = record(
+  const { rooms, source, kept, info, ...records } = record(
     map.graph,
     "The map's linedefs and sectors",
   );
@@ -189,6 +196,9 @@ function parseGraphMap(map: Record<string, unknown>): GameMap {
   delete graph.name;
   delete graph.complevel;
   if (rooms !== undefined) graph.rooms = parseRooms(rooms);
+  if (source !== undefined) graph.source = storedLumps(source, getIsMapPart);
+  if (kept !== undefined) graph.kept = storedLumps(kept, getIsKeptLumpName);
+  if (info !== undefined) graph.info = levelInfo(info);
   const details = parseRooms({
     ...map,
     vertices: {},
@@ -717,4 +727,45 @@ function uniqueIds(items: { id: string }[], label: string) {
   if (new Set(items.map((item) => item.id)).size !== items.length) {
     fail(`${label} ids must be unique.`);
   }
+}
+
+const maxStoredLumps = 4096;
+const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+function storedLumps(
+  value: unknown,
+  getIsAllowed: (name: string) => boolean,
+): StoredLump[] {
+  const lumps = list(value, "The map's lumps");
+  if (lumps.length > maxStoredLumps) fail("The map keeps too many lumps.");
+  return lumps.map((item) => {
+    const lump = record(item, "A lump");
+    if (
+      typeof lump.name !== "string" ||
+      !getIsAllowed(lump.name) ||
+      typeof lump.data !== "string" ||
+      lump.data.length % 4 !== 0 ||
+      !base64.test(lump.data)
+    ) {
+      fail("A lump kept with the map is not valid.");
+    }
+    return { name: lump.name, data: lump.data };
+  });
+}
+
+function levelInfo(value: unknown): [string, string][] {
+  return list(value, "The map's level info").map((item) => {
+    if (
+      !Array.isArray(item) ||
+      item.length !== 2 ||
+      typeof item[0] !== "string" ||
+      typeof item[1] !== "string" ||
+      !/^[A-Za-z_]\w{0,31}$/.test(item[0]) ||
+      item[1].length > maxNoteLength * 8 ||
+      !umapinfoValue.test(item[1])
+    ) {
+      fail("The map's level info is not valid.");
+    }
+    return [item[0], item[1]];
+  });
 }
