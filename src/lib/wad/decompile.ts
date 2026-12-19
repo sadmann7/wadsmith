@@ -90,6 +90,15 @@ export interface ImportReport {
   largestShift: number;
   mergedPoints: number;
   changedWalls: Record<string, number>;
+  wallItems: LossItem[];
+  roundedItems: LossItem[];
+}
+
+// One object a conversion changes, with the editor's id for it when the
+// editor's copy still has it.
+export interface LossItem {
+  label: string;
+  target?: string;
 }
 
 interface Edge {
@@ -186,6 +195,8 @@ export function decompileMap(
     largestShift: wad.udmf?.rounded.largestShift ?? 0,
     mergedPoints: wad.udmf?.rounded.merged ?? 0,
     changedWalls: {},
+    wallItems: [],
+    roundedItems: [],
   };
   const { doom, clamped, fittedSides, pastSpecials } = fitWords(wad, report);
   const replaced = new Set<string>();

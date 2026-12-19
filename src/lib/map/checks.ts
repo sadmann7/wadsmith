@@ -224,6 +224,7 @@ const buildGroups: {
   ids: RegExp;
   needsValidRooms?: boolean;
   needsBuild?: boolean;
+  isImportOnly?: boolean;
 }[] = [
   {
     name: "Closed sectors",
@@ -276,6 +277,12 @@ const buildGroups: {
     passed: "Nothing past the map's level",
     ids: /^(line-level|sector-level|thing-level|texture-missing|thing-game)(:|$)/,
   },
+  {
+    name: "Imported data",
+    passed: "Keeps what the source file had",
+    ids: /^source-loss(:|$)/,
+    isImportOnly: true,
+  },
 ];
 
 // validateMap stops at the first layer of errors, so later groups stay unknown.
@@ -286,11 +293,18 @@ export function buildChecks(
     issues: [],
     pending: false,
   },
+  // What converting the map from its source file lost, for an imported map.
+  source?: CheckedIssue[],
 ) {
-  const issues = [...checkMap(map, context), ...limits.issues];
+  const issues = [
+    ...checkMap(map, context),
+    ...limits.issues,
+    ...(source ?? []),
+  ];
   const blocked = issues.some((issue) => issue.severity === "error");
-  const grouped = buildGroups.map(
-    ({ name, passed, ids, needsValidRooms, needsBuild }) => {
+  const grouped = buildGroups.flatMap(
+    ({ name, passed, ids, needsValidRooms, needsBuild, isImportOnly }) => {
+      if (isImportOnly && !source) return [];
       const found = issues.filter((issue) => ids.test(issue.id));
       return {
         name,

@@ -1,7 +1,7 @@
 import type { CheckedIssue } from "@/lib/map/checks";
 import type { Complevel, GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
-import type { ImportedFrom, LossRow } from "@/lib/wad/import-losses";
+import type { ImportedFrom, LossItem, LossRow } from "@/lib/wad/import-losses";
 
 import { defined } from "@/lib/defined";
 import {
@@ -17,6 +17,8 @@ import { formatLimitIssues } from "@/lib/map/format-limits";
 import { blankMap, starterMap } from "@/lib/map/starter-map";
 import { loadSavedMap, MapFileError, parseMap } from "@/lib/map/storage";
 import { compileLumps } from "@/lib/wad/compile";
+import { getUsesCustomThings } from "@/lib/wad/custom-things";
+import { importIssues, maxLossItems } from "@/lib/wad/import-losses";
 import { vanillaWarnings } from "@/lib/wad/vanilla-check";
 
 import { type CloudLink, parseCloudLink } from "./cloud";
@@ -169,7 +171,11 @@ export function mapStatus(
   vanilla: CheckedIssue[] = [],
 ) {
   if (entry.broken) return { kind: "error" as const, label: "Can't open" };
-  const checks = [...checksOf(entry, context), ...vanilla];
+  const checks = [
+    ...checksOf(entry, context),
+    ...vanilla,
+    ...importIssues(entry.imported, entry, getUsesCustomThings([entry.map])),
+  ];
   const errors = checks.filter((issue) => issue.severity === "error").length;
   const warnings = checks.length - errors;
   if (errors > 0) {
@@ -645,10 +651,21 @@ function importedField(value: unknown): ImportedFrom | undefined {
         file: file.slice(0, maxNameLength),
         slot: slot.slice(0, 8),
         settings: fields.map(([key, text]) => [key, text]),
-        losses: rows.map(({ label, detail }) => ({ label, detail })),
+        losses: rows.map(({ label, detail, items }) => {
+          const kept = Array.isArray(items) ? lossItems(items) : [];
+          return { label, detail, ...(kept.length > 0 ? { items: kept } : {}) };
+        }),
         mod: patches,
       }
     : undefined;
+}
+
+function lossItems(items: unknown[]): LossItem[] {
+  return items.slice(0, maxLossItems).flatMap((item) => {
+    const { label, target } = (item ?? {}) as Partial<LossItem>;
+    if (!isText(label)) return [];
+    return [{ label, ...(isText(target) ? { target } : {}) }];
+  });
 }
 
 function isText(value: unknown): value is string {

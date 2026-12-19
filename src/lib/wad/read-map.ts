@@ -6,6 +6,7 @@ import { getIsMapLump } from "@/lib/engine/game";
 import { complevels } from "@/lib/map/complevel";
 
 import { type GameFile, readLumps, WadFileError } from "./inspect";
+import { type MapinfoLevel, readMapinfo } from "./mapinfo";
 import { readTextmap, type UdmfImport } from "./udmf";
 
 export interface DoomLine {
@@ -53,8 +54,8 @@ export interface DoomMap {
   sectors: DoomSector[];
   things: DoomThing[];
   title?: string;
-  // The fields of its UMAPINFO entry besides the title, which the editor
-  // doesn't carry over.
+  // The fields of its UMAPINFO or MAPINFO entry besides the title, which
+  // the editor doesn't carry over.
   info?: [string, string][];
   // What the WAD's COMPLVL lump asks for.
   complevel?: Complevel;
@@ -68,6 +69,7 @@ export function readMaps(files: GameFile[]): DoomMap[] {
   const maps = new Map<string, DoomMap>();
   const titles = new Map<string, string>();
   const info = new Map<string, [string, string][]>();
+  const zdoomInfo = new Map<string, MapinfoLevel>();
   for (const file of files) {
     const lumps = readLumps(file);
     const complevel = declaredLevel(file.name, lumps);
@@ -80,6 +82,11 @@ export function readMaps(files: GameFile[]): DoomMap[] {
       if (lump.name === "UMAPINFO") {
         for (const [slot, fields] of readLevelInfo(lump.data)) {
           info.set(slot, fields);
+        }
+      }
+      if (lump.name === "MAPINFO" || lump.name === "ZMAPINFO") {
+        for (const level of readMapinfo(text.decode(lump.data))) {
+          zdoomInfo.set(level.slot, level);
         }
       }
       if (!getIsMapLump(lump.name)) continue;
@@ -107,8 +114,11 @@ export function readMaps(files: GameFile[]): DoomMap[] {
   }
   return [...maps.values()]
     .map((map) => {
-      const title = titles.get(map.slot);
-      const fields = info.get(map.slot) ?? [];
+      const zdoom = zdoomInfo.get(map.slot);
+      const title =
+        titles.get(map.slot) ??
+        (zdoom?.title ? titleOf(map.slot, zdoom.title) : null);
+      const fields = withMapinfo(info.get(map.slot) ?? [], zdoom);
       return {
         ...map,
         ...(title ? { title } : {}),
@@ -116,6 +126,16 @@ export function readMaps(files: GameFile[]): DoomMap[] {
       };
     })
     .toSorted((a, b) => a.slot.localeCompare(b.slot));
+}
+
+// UMAPINFO wins where a port reads both, so MAPINFO adds only what it lacks.
+function withMapinfo(
+  fields: [string, string][],
+  zdoom: MapinfoLevel | undefined,
+): [string, string][] {
+  if (!zdoom) return fields;
+  const keys = new Set(fields.map(([key]) => key));
+  return [...fields, ...zdoom.fields.filter(([key]) => !keys.has(key))];
 }
 
 // Ports read COMPLVL only when it holds exactly a level's name, in any case.

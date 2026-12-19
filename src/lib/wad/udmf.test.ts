@@ -66,7 +66,7 @@ describe("UDMF maps", () => {
       namespace: "doom",
       droppedFields: {},
       droppedActions: {},
-      rounded: { points: 0, largestShift: 0, merged: 0 },
+      rounded: { points: 0, largestShift: 0, merged: 0, moved: [] },
     });
     const { map, report } = decompileMap(udmf);
     expect(map).toEqual(decompileMap({ ...classic, title: undefined }).map);
@@ -119,7 +119,7 @@ describe("UDMF maps", () => {
           namespace: "zdoom",
           droppedFields: {},
           droppedActions: {},
-          rounded: { points: 0, largestShift: 0, merged: 0 },
+          rounded: { points: 0, largestShift: 0, merged: 0, moved: [] },
         });
         expect(
           read.lines.map(({ special, tag }) => [special, tag]),
