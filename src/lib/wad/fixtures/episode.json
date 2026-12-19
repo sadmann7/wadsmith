@@ -1,0 +1,469 @@
+{
+  "format": "wadsmith-project",
+  "version": 1,
+  "project": { "name": "Episode 1" },
+  "maps": [
+    {
+      "slot": "MAP01",
+      "description": "",
+      "par": null,
+      "map": {
+        "name": "First Light",
+        "vertices": {
+          "v1": { "x": 240, "y": 800 },
+          "v2": { "x": 1040, "y": 800 },
+          "v3": { "x": 1040, "y": 1520 },
+          "v4": { "x": 240, "y": 1520 },
+          "v5": { "x": 400, "y": 768 },
+          "v6": { "x": 560, "y": 768 },
+          "v7": { "x": 560, "y": 800 },
+          "v8": { "x": 400, "y": 800 },
+          "v9": { "x": 400, "y": 640 },
+          "v10": { "x": 560, "y": 640 },
+          "v11": { "x": 240, "y": 240 },
+          "v12": { "x": 640, "y": 240 },
+          "v13": { "x": 640, "y": 640 },
+          "v14": { "x": 240, "y": 640 },
+          "v15": { "x": 1040, "y": 1040 },
+          "v16": { "x": 1104, "y": 1040 },
+          "v17": { "x": 1104, "y": 1280 },
+          "v18": { "x": 1040, "y": 1280 },
+          "v19": { "x": 1104, "y": 1000 },
+          "v20": { "x": 1840, "y": 1000 },
+          "v21": { "x": 1840, "y": 1320 },
+          "v22": { "x": 1104, "y": 1320 },
+          "v23": { "x": 1840, "y": 640 },
+          "v24": { "x": 2368, "y": 640 },
+          "v25": { "x": 2368, "y": 960 },
+          "v26": { "x": 2304, "y": 960 },
+          "v27": { "x": 2304, "y": 1088 },
+          "v28": { "x": 2368, "y": 1088 },
+          "v29": { "x": 2368, "y": 1280 },
+          "v30": { "x": 2304, "y": 1280 },
+          "v31": { "x": 2304, "y": 1408 },
+          "v32": { "x": 2368, "y": 1408 },
+          "v33": { "x": 2368, "y": 1680 },
+          "v34": { "x": 1840, "y": 1680 },
+          "v35": { "x": 2640, "y": 640 },
+          "v36": { "x": 2640, "y": 1680 },
+          "v37": { "x": 2432, "y": 1408 },
+          "v38": { "x": 2432, "y": 1280 },
+          "v39": { "x": 2432, "y": 1088 },
+          "v40": { "x": 2432, "y": 960 },
+          "v41": { "x": 2080, "y": 240 },
+          "v42": { "x": 2248, "y": 240 },
+          "v43": { "x": 2312, "y": 240 },
+          "v44": { "x": 2480, "y": 240 },
+          "v45": { "x": 2480, "y": 640 },
+          "v46": { "x": 2080, "y": 640 },
+          "v47": { "x": 2640, "y": 1080 },
+          "v48": { "x": 2704, "y": 1080 },
+          "v49": { "x": 2704, "y": 1240 },
+          "v50": { "x": 2640, "y": 1240 },
+          "v51": { "x": 2704, "y": 1000 },
+          "v52": { "x": 3200, "y": 1000 },
+          "v53": { "x": 3200, "y": 1128 },
+          "v54": { "x": 3200, "y": 1192 },
+          "v55": { "x": 3200, "y": 1320 },
+          "v56": { "x": 2704, "y": 1320 }
+        },
+        "sectors": [
+          {
+            "id": "sector-1",
+            "name": "Courtyard",
+            "vertices": ["v1", "v8", "v7", "v2", "v15", "v18", "v3", "v4"],
+            "floor": 0,
+            "ceiling": 160,
+            "light": 208,
+            "floorTexture": "GRASS1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "BROWN1"
+          },
+          {
+            "id": "sector-2",
+            "name": "Hidden alcove",
+            "vertices": ["v5", "v6", "v7", "v8"],
+            "floor": 96,
+            "ceiling": 104,
+            "light": 160,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "BROWN1",
+            "tag": 1
+          },
+          {
+            "id": "sector-3",
+            "name": "Secret passage",
+            "vertices": ["v9", "v10", "v6", "v5"],
+            "floor": 0,
+            "ceiling": 104,
+            "light": 128,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "STARTAN3"
+          },
+          {
+            "id": "sector-4",
+            "name": "Secret",
+            "vertices": ["v11", "v12", "v13", "v10", "v9", "v14"],
+            "floor": 0,
+            "ceiling": 128,
+            "light": 144,
+            "floorTexture": "FLOOR7_2",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "STARTAN3",
+            "effect": "secret"
+          },
+          {
+            "id": "sector-5",
+            "name": "Hall door",
+            "vertices": ["v15", "v16", "v17", "v18"],
+            "floor": 0,
+            "ceiling": 112,
+            "light": 176,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "DOORTRAK",
+            "door": { "opensBy": "use", "closes": true, "texture": "BIGDOOR2" }
+          },
+          {
+            "id": "sector-6",
+            "name": "Hall",
+            "vertices": ["v19", "v20", "v21", "v22", "v17", "v16"],
+            "floor": 0,
+            "ceiling": 128,
+            "light": 176,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "STARTAN3"
+          },
+          {
+            "id": "sector-7",
+            "name": "Pipe room",
+            "vertices": [
+              "v23",
+              "v46",
+              "v24",
+              "v25",
+              "v26",
+              "v27",
+              "v28",
+              "v29",
+              "v30",
+              "v31",
+              "v32",
+              "v33",
+              "v34",
+              "v21",
+              "v20"
+            ],
+            "floor": 0,
+            "ceiling": 160,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "BROWN1"
+          },
+          {
+            "id": "sector-8",
+            "name": "Pipe room east",
+            "vertices": [
+              "v24",
+              "v45",
+              "v35",
+              "v47",
+              "v50",
+              "v36",
+              "v33",
+              "v32",
+              "v37",
+              "v38",
+              "v29",
+              "v28",
+              "v39",
+              "v40",
+              "v25"
+            ],
+            "floor": 0,
+            "ceiling": 160,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "BROWN1"
+          },
+          {
+            "id": "sector-9",
+            "name": "Switch room",
+            "vertices": ["v41", "v42", "v43", "v44", "v45", "v24", "v46"],
+            "floor": 24,
+            "ceiling": 136,
+            "light": 192,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "TLITE6_4",
+            "wallTexture": "STARTAN3"
+          },
+          {
+            "id": "sector-10",
+            "name": "Exit door",
+            "vertices": ["v47", "v48", "v49", "v50"],
+            "floor": 0,
+            "ceiling": 112,
+            "light": 160,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "DOORTRAK",
+            "door": {
+              "opensBy": "switch",
+              "closes": false,
+              "texture": "BIGDOOR4"
+            }
+          },
+          {
+            "id": "sector-11",
+            "name": "Exit",
+            "vertices": [
+              "v51",
+              "v52",
+              "v53",
+              "v54",
+              "v55",
+              "v56",
+              "v49",
+              "v48"
+            ],
+            "floor": 0,
+            "ceiling": 128,
+            "light": 208,
+            "floorTexture": "FLAT14",
+            "ceilingTexture": "TLITE6_4",
+            "wallTexture": "TEKWALL4"
+          }
+        ],
+        "things": [
+          {
+            "id": "player-1",
+            "kind": "player",
+            "angle": 0,
+            "x": 400,
+            "y": 1160
+          },
+          { "id": "lamp-1", "kind": "lamp", "angle": 0, "x": 320, "y": 880 },
+          { "id": "lamp-2", "kind": "lamp", "angle": 0, "x": 960, "y": 1440 },
+          {
+            "id": "stimpack-1",
+            "kind": "stimpack",
+            "angle": 0,
+            "x": 1200,
+            "y": 1280
+          },
+          {
+            "id": "zombieman-1",
+            "kind": "zombieman",
+            "angle": 180,
+            "x": 1320,
+            "y": 1080
+          },
+          {
+            "id": "zombieman-2",
+            "kind": "zombieman",
+            "angle": 180,
+            "x": 1520,
+            "y": 1200
+          },
+          {
+            "id": "shotgun-1",
+            "kind": "shotgun",
+            "angle": 0,
+            "x": 1680,
+            "y": 1248
+          },
+          {
+            "id": "zombieman-3",
+            "kind": "zombieman",
+            "angle": 180,
+            "x": 2160,
+            "y": 1000
+          },
+          { "id": "imp-1", "kind": "imp", "angle": 270, "x": 2240, "y": 800 },
+          { "id": "imp-2", "kind": "imp", "angle": 180, "x": 2480, "y": 1560 },
+          {
+            "id": "shells-1",
+            "kind": "shells",
+            "angle": 0,
+            "x": 1920,
+            "y": 720
+          },
+          {
+            "id": "medikit-1",
+            "kind": "medikit",
+            "angle": 0,
+            "x": 2000,
+            "y": 1600
+          },
+          {
+            "id": "zombieman-4",
+            "kind": "zombieman",
+            "angle": 270,
+            "x": 2280,
+            "y": 480
+          },
+          {
+            "id": "green-armor-1",
+            "kind": "green-armor",
+            "angle": 0,
+            "x": 440,
+            "y": 440
+          }
+        ],
+        "switches": [
+          {
+            "id": "switch-1",
+            "sector": "sector-9",
+            "from": "v42",
+            "to": "v43",
+            "door": "sector-10",
+            "texture": "SW1STRTN"
+          },
+          {
+            "id": "switch-2",
+            "sector": "sector-11",
+            "from": "v53",
+            "to": "v54",
+            "door": null,
+            "texture": "SW1COMP"
+          }
+        ],
+        "lines": {
+          "v7|v8": {
+            "hidden": true,
+            "action": {
+              "kind": "floor-lower",
+              "trigger": "switch",
+              "repeat": false,
+              "tag": 1
+            }
+          },
+          "v53|v54": {
+            "action": {
+              "kind": "exit",
+              "trigger": "switch",
+              "repeat": false,
+              "tag": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "slot": "MAP02",
+      "description": "",
+      "par": null,
+      "map": {
+        "name": "part",
+        "vertices": {
+          "v1": { "x": 0, "y": 0 },
+          "v2": { "x": 384, "y": 0 },
+          "v3": { "x": 384, "y": 256 },
+          "v4": { "x": 0, "y": 256 },
+          "v5": { "x": 768, "y": 0 },
+          "v6": { "x": 768, "y": 256 },
+          "v7": { "x": 368, "y": 0 },
+          "v8": { "x": 368, "y": 256 },
+          "v9": { "x": 384, "y": 64 },
+          "v10": { "x": 368, "y": 64 },
+          "v11": { "x": 384, "y": 192 },
+          "v12": { "x": 368, "y": 192 },
+          "v13": { "x": 768, "y": 112 },
+          "v14": { "x": 768, "y": 144 },
+          "v15": { "x": 200, "y": 42 },
+          "v16": { "x": 200, "y": 208 },
+          "v17": { "x": 516, "y": 128 },
+          "v18": { "x": 616, "y": 128 },
+          "v19": { "x": 616, "y": 224 },
+          "v20": { "x": 516, "y": 224 }
+        },
+        "sectors": [
+          {
+            "id": "sector-1",
+            "name": "Lab",
+            "vertices": ["v7", "v10", "v12", "v8", "v4", "v1"],
+            "details": [["v15", "v16"]],
+            "floor": 0,
+            "ceiling": 128,
+            "light": 196,
+            "floorTexture": "JADE",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "JADE"
+          },
+          {
+            "id": "sector-2",
+            "name": "Room 1",
+            "vertices": ["v2", "v5", "v13", "v14", "v6", "v3", "v11", "v9"],
+            "floor": 0,
+            "ceiling": 128,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "STARTAN3"
+          },
+          {
+            "id": "sector-3",
+            "name": "Door 1",
+            "vertices": ["v9", "v11", "v12", "v10"],
+            "floor": 0,
+            "ceiling": 128,
+            "light": 196,
+            "floorTexture": "JADE",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "JADE",
+            "door": { "opensBy": "use", "closes": true, "texture": "BIGDOOR2" }
+          },
+          {
+            "id": "sector-4",
+            "name": "Dais",
+            "vertices": ["v17", "v18", "v19", "v20"],
+            "floor": 32,
+            "ceiling": 160,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "STARTAN3",
+            "lift": { "trigger": "use", "repeat": true, "low": 0 }
+          }
+        ],
+        "things": [
+          { "id": "player-1", "kind": "player", "angle": 0, "x": 96, "y": 96 },
+          {
+            "id": "custom-1",
+            "kind": "custom",
+            "type": 3333,
+            "angle": 0,
+            "x": 640,
+            "y": 92
+          }
+        ],
+        "switches": [
+          {
+            "id": "switch-1",
+            "sector": "sector-2",
+            "from": "v13",
+            "to": "v14",
+            "door": null,
+            "texture": "SW1EXIT",
+            "split": { "from": 0, "to": 0 }
+          }
+        ],
+        "lines": {
+          "v13|v14": {
+            "action": {
+              "kind": "exit",
+              "trigger": "switch",
+              "repeat": false,
+              "tag": 0
+            }
+          }
+        }
+      }
+    }
+  ]
+}

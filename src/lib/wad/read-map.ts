@@ -1,10 +1,12 @@
 import type { ActionChange } from "@/lib/map/hexen-actions";
 import type { Complevel, Point } from "@/lib/map/types";
 
+import { defined } from "@/lib/defined";
 import { getIsMapLump } from "@/lib/engine/game";
 import { complevels } from "@/lib/map/complevel";
 
 import { type GameFile, readLumps, WadFileError } from "./inspect";
+import { type MapinfoLevel, readMapinfo } from "./mapinfo";
 import { readTextmap, type UdmfImport } from "./udmf";
 
 export interface DoomLine {
@@ -52,6 +54,9 @@ export interface DoomMap {
   sectors: DoomSector[];
   things: DoomThing[];
   title?: string;
+  // The fields of its UMAPINFO or MAPINFO entry besides the title, which
+  // the editor doesn't carry over.
+  info?: [string, string][];
   // What the WAD's COMPLVL lump asks for.
   complevel?: Complevel;
   udmf?: UdmfImport;
@@ -63,6 +68,8 @@ const text = new TextDecoder("latin1");
 export function readMaps(files: GameFile[]): DoomMap[] {
   const maps = new Map<string, DoomMap>();
   const titles = new Map<string, string>();
+  const info = new Map<string, [string, string][]>();
+  const zdoomInfo = new Map<string, MapinfoLevel>();
   for (const file of files) {
     const lumps = readLumps(file);
     const complevel = declaredLevel(file.name, lumps);
@@ -70,6 +77,16 @@ export function readMaps(files: GameFile[]): DoomMap[] {
       if (lump.name === "DEHACKED" || lump.name === "UMAPINFO") {
         for (const [slot, title] of readTitles(lump.name, lump.data)) {
           titles.set(slot, title);
+        }
+      }
+      if (lump.name === "UMAPINFO") {
+        for (const [slot, fields] of readLevelInfo(lump.data)) {
+          info.set(slot, fields);
+        }
+      }
+      if (lump.name === "MAPINFO" || lump.name === "ZMAPINFO") {
+        for (const level of readMapinfo(text.decode(lump.data))) {
+          zdoomInfo.set(level.slot, level);
         }
       }
       if (!getIsMapLump(lump.name)) continue;
@@ -96,10 +113,29 @@ export function readMaps(files: GameFile[]): DoomMap[] {
     throw new WadFileError("There are no maps in these files.");
   }
   return [...maps.values()]
-    .map((map) =>
-      titles.has(map.slot) ? { ...map, title: titles.get(map.slot) } : map,
-    )
+    .map((map) => {
+      const zdoom = zdoomInfo.get(map.slot);
+      const title =
+        titles.get(map.slot) ??
+        (zdoom?.title ? titleOf(map.slot, zdoom.title) : null);
+      const fields = withMapinfo(info.get(map.slot) ?? [], zdoom);
+      return {
+        ...map,
+        ...(title ? { title } : {}),
+        ...(fields.length > 0 ? { info: fields } : {}),
+      };
+    })
     .toSorted((a, b) => a.slot.localeCompare(b.slot));
+}
+
+// UMAPINFO wins where a port reads both, so MAPINFO adds only what it lacks.
+function withMapinfo(
+  fields: [string, string][],
+  zdoom: MapinfoLevel | undefined,
+): [string, string][] {
+  if (!zdoom) return fields;
+  const keys = new Set(fields.map(([key]) => key));
+  return [...fields, ...zdoom.fields.filter(([key]) => !keys.has(key))];
 }
 
 // Ports read COMPLVL only when it holds exactly a level's name, in any case.
@@ -132,8 +168,8 @@ function readUdmfMap(slot: string, fileName: string, data: Uint8Array) {
   }
 }
 
-const levelString = /^\s*HUSTR_(\d+)\s*=\s*(.*?)\s*$/gim;
 const levelInfo = /^\s*map\s+(MAP\d\d|E\dM\d)\s*\{([^}]*)\}/gim;
+const levelString = /^\s*HUSTR_(\d+)\s*=\s*(.*?)\s*$/gim;
 const levelName = /^\s*levelname\s*=\s*"([^"]*)"/im;
 
 function readTitles(lumpName: string, data: Uint8Array) {
@@ -161,6 +197,28 @@ function readTitles(lumpName: string, data: Uint8Array) {
 function titleOf(slot: string, value: string) {
   const title = value.replace(/^(MAP\d\d|level \d+)\s*:\s*/i, "").trim();
   return title && title.toUpperCase() !== slot ? title : null;
+}
+
+const infoKey = /^\s*([A-Za-z_]\w*)\s*=/gm;
+
+function readLevelInfo(data: Uint8Array) {
+  const levels: [string, [string, string][]][] = [];
+  for (const [, slot, body] of text.decode(data).matchAll(levelInfo)) {
+    const keys = [...body.matchAll(infoKey)];
+    const fields = keys.flatMap((match, at): [string, string][] => {
+      const key = match[1].toLowerCase();
+      if (key === "levelname") return [];
+      const start = defined(match.index) + match[0].length;
+      const value = body
+        .slice(start, keys[at + 1]?.index ?? body.length)
+        .replace(/"/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      return [[key, value]];
+    });
+    levels.push([slot.toUpperCase(), fields]);
+  }
+  return levels;
 }
 
 const noSide = 0xffff;

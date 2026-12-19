@@ -68,14 +68,17 @@ describe("control transitions", () => {
     }
   });
 
-  it("snaps for reduced motion, keyboard moves and theme switches", () => {
+  it("snaps for reduced motion", () => {
     const reduced = css.slice(
       css.indexOf("@media (prefers-reduced-motion: reduce)"),
     );
     expect(reduced).toMatch(/^[^}]*--duration-control:\s*0s;/);
+  });
+
+  it("limits keyboard and theme overrides to controls", () => {
     expect(
       block(':root:is([data-input-mode="keyboard"], [data-hold-transitions])'),
-    ).toMatch(/--duration-control:\s*0s;/);
+    ).toMatch(/\)\s+\.transition-control\s*\{\s*--duration-control:\s*0s;/);
   });
 });
 

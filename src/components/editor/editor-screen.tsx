@@ -40,6 +40,7 @@ import type {
   ThingCategory,
   ThingKind,
 } from "@/lib/map/types";
+import type { ImportedFrom } from "@/lib/wad/import-losses";
 
 import { useTouchOnly } from "@/components/device-notice";
 import { GameView, type PlayerSpot } from "@/components/play/play-panel";
@@ -264,9 +265,11 @@ import { compileMap, type Lump } from "@/lib/wad/compile";
 import {
   type CustomThings,
   customThingsOf,
+  getUsesCustomThings,
   thingCategory,
   thingLabel,
 } from "@/lib/wad/custom-things";
+import { importIssues } from "@/lib/wad/import-losses";
 
 import type {
   AgentReport,
@@ -411,6 +414,7 @@ interface AppProps {
   sky?: string;
   intertext?: string;
   description?: string;
+  imported?: ImportedFrom;
   saveStatus: "saving" | "saved" | "failed" | "session";
   onSave: (map: GameMap, options?: { remote?: boolean }) => void;
   watchExternal: (listener: (map: GameMap) => void) => () => void;
@@ -475,6 +479,7 @@ export function EditorScreen({
   sky,
   intertext,
   description = "",
+  imported,
   saveStatus,
   onSave,
   watchExternal,
@@ -831,13 +836,22 @@ export function EditorScreen({
   const isChecking = mapChecks === null;
   const checkedMap = mapChecks?.map ?? null;
   const storageIssue = React.useMemo(() => storageCheck(map), [map]);
+  const hasCustomThings = getUsesCustomThings([map]);
+  const sourceIssues = React.useMemo(
+    () =>
+      importIssues(imported, { par, music, sky }, hasCustomThings, (target) =>
+        Boolean(targetForIssue(map, target)),
+      ),
+    [imported, par, music, sky, hasCustomThings, map],
+  );
   const checks = React.useMemo(
     () => [
       ...(storageIssue ? [storageIssue] : []),
       ...(mapChecks?.issues ?? []),
       ...limitIssues,
+      ...sourceIssues,
     ],
-    [storageIssue, mapChecks, limitIssues],
+    [storageIssue, mapChecks, limitIssues, sourceIssues],
   );
   // A join fix reshapes rooms, too slow to redo on every render of a big map.
   const shownChecks = React.useMemo(
@@ -2489,13 +2503,16 @@ export function EditorScreen({
   const soundRoom =
     map.sectors.find((room) => room.id === activeSector) ??
     (playerStart ? sectorAt(map, playerStart) : undefined);
-  const soundReached =
-    sound && soundRoom
-      ? soundReach(map, soundRoom.id, assets, {
-          ...sound,
-          custom: customThings,
-        })
-      : null;
+  const soundReached = React.useMemo(
+    () =>
+      sound && soundRoom
+        ? soundReach(map, soundRoom.id, assets, {
+            ...sound,
+            custom: customThings,
+          })
+        : null,
+    [map, soundRoom, assets, sound, customThings],
+  );
 
   const thingRoom = thing ? sectorAt(map, thing) : null;
   const thingMeta = thing
@@ -4646,6 +4663,8 @@ export function EditorScreen({
           game={iwadGame}
           context={context}
           limits={limits}
+          imported={imported}
+          level={{ par, music, sky }}
           onBuild={(fileName) => {
             try {
               downloadWad(

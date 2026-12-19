@@ -67,7 +67,7 @@ export function registerMapTools(agent: ReturnType<typeof createAgent>) {
               {
                 ref: "Map",
                 action: action.name,
-                args: names.map((name) => input[name]),
+                args: [input],
               },
             ],
           },

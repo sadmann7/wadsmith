@@ -1,6 +1,9 @@
 import { Check, Copy } from "lucide-react";
 import * as React from "react";
 
+import type { Dependency } from "@/lib/episodes/dependencies";
+import type { EpisodeMap } from "@/lib/episodes/episode-data";
+
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -17,12 +20,15 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { playLink } from "@/lib/episodes/published";
 
+import { dependencyRows, ImportedLosses, LossList } from "./loss-list";
+
 interface PublishDialogProps {
   kind: "map" | "episode";
   title: string;
   author: string;
-  // Textures added from files, which travel inside the published WAD.
-  customTextures: number;
+  maps: EpisodeMap[];
+  // Files added to this browser that travel inside the published WAD.
+  dependencies: Dependency[];
   // Why it can't be published yet, or null when it can.
   blocked: string | null;
   onPublish: (details: {
@@ -37,7 +43,8 @@ export function PublishDialog({
   kind,
   title: initialTitle,
   author: initialAuthor,
-  customTextures,
+  maps,
+  dependencies,
   blocked,
   onPublish,
   onClose,
@@ -45,7 +52,7 @@ export function PublishDialog({
   const [title, setTitle] = React.useState(initialTitle);
   const [author, setAuthor] = React.useState(initialAuthor);
   const [listed, setListed] = React.useState(true);
-  const [mayShare, setMayShare] = React.useState(customTextures === 0);
+  const [mayShare, setMayShare] = React.useState(dependencies.length === 0);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [id, setId] = React.useState<string | null>(null);
@@ -76,7 +83,7 @@ export function PublishDialog({
           </div>
           <DialogCloseButton />
         </DialogHeader>
-        <div className="grid gap-4 p-5">
+        <div className="relative grid min-h-0 gap-4 overflow-y-auto p-5">
           {link ? (
             <div className="grid gap-1.5">
               <div className="flex gap-2">
@@ -126,21 +133,32 @@ export function PublishDialog({
                 List it in the gallery
                 <Switch checked={listed} onCheckedChange={setListed} />
               </label>
-              {customTextures > 0 ? (
-                <label className="flex items-start gap-2 text-sm">
-                  <Checkbox
-                    checked={mayShare}
-                    onCheckedChange={(checked) => setMayShare(checked === true)}
-                    className="mt-0.5"
+              {dependencies.length > 0 ? (
+                <>
+                  <LossList
+                    title="Sent with it"
+                    note={`${dependencies.length === 1 ? "This file" : `These ${dependencies.length} files`} added to this browser go out inside the published WAD.`}
+                    rows={dependencyRows(dependencies)}
                   />
-                  <span>
-                    The map uses {customTextures}{" "}
-                    {customTextures === 1 ? "texture file" : "texture files"}{" "}
-                    added to this browser. They go out inside the published WAD,
-                    and I may share them.
-                  </span>
-                </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      checked={mayShare}
+                      onCheckedChange={(checked) =>
+                        setMayShare(checked === true)
+                      }
+                      className="mt-0.5"
+                    />
+                    <span>
+                      I may share{" "}
+                      {dependencies.length === 1
+                        ? dependencies[0].file
+                        : "all of them"}
+                      .
+                    </span>
+                  </label>
+                </>
               ) : null}
+              <ImportedLosses maps={maps} />
             </>
           )}
           {blocked && !link ? (

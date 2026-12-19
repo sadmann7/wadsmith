@@ -1,3 +1,5 @@
+import type { Point } from "@/lib/map/types";
+
 import { getIsGeneralized } from "@/lib/map/boom";
 import {
   doomActionFor,
@@ -21,12 +23,30 @@ export interface UdmfImport {
   namespace: string;
   droppedFields: Record<string, number>;
   droppedActions: Record<string, number>;
+  rounded: RoundedPoints;
+}
+
+// Points with a fraction move to whole map units, and the distinct points
+// that land on the same spot become one.
+export interface RoundedPoints {
+  points: number;
+  largestShift: number;
+  merged: number;
+  moved: MovedPoint[];
+}
+
+export interface MovedPoint {
+  kind: "corner" | "thing";
+  index: number;
+  from: Point;
+  to: Point;
 }
 
 interface Fields {
   int: (key: string, fallback?: number) => number;
   word: (key: string, fallback: number) => number;
   coordinate: (key: string) => number;
+  exact: (key: string) => number;
   special: (key: string) => number;
   tag: (key: string) => number;
   flag: (key: string) => boolean;
@@ -120,10 +140,12 @@ export function readTextmap(slot: string, source: string): DoomMap {
     if (!(block.kind in kept)) drop(droppedFields, block.kind);
   }
 
-  const vertices = read("vertex", (vertex) => ({
-    x: vertex.coordinate("x"),
-    y: vertex.coordinate("y"),
-  }));
+  const exactVertices: Point[] = [];
+  const exactThings: Point[] = [];
+  const vertices = read("vertex", (vertex) => {
+    exactVertices.push({ x: vertex.exact("x"), y: vertex.exact("y") });
+    return { x: vertex.coordinate("x"), y: vertex.coordinate("y") };
+  });
   const sides = read("sidedef", (side) => ({
     offsetX: side.word("offsetx", 0),
     offsetY: side.word("offsety", 0),
@@ -170,6 +192,7 @@ export function readTextmap(slot: string, source: string): DoomMap {
       (sum, [flag, bit]) => (thing.flag(flag) ? sum | bit : sum),
       0,
     );
+    exactThings.push({ x: thing.exact("x"), y: thing.exact("y") });
     return {
       x: thing.coordinate("x"),
       y: thing.coordinate("y"),
@@ -189,8 +212,57 @@ export function readTextmap(slot: string, source: string): DoomMap {
     sides,
     sectors,
     things,
-    udmf: { namespace, droppedFields, droppedActions },
+    udmf: {
+      namespace,
+      droppedFields,
+      droppedActions,
+      rounded: roundedPoints(
+        [...exactVertices, ...exactThings],
+        [...vertices, ...things],
+        exactVertices,
+        vertices,
+      ),
+    },
   };
+}
+
+function roundedPoints(
+  exact: Point[],
+  rounded: Point[],
+  exactVertices: Point[],
+  vertices: Point[],
+): RoundedPoints {
+  let points = 0;
+  let largestShift = 0;
+  const moved: MovedPoint[] = [];
+  exact.forEach((point, index) => {
+    const shift = Math.hypot(
+      rounded[index].x - point.x,
+      rounded[index].y - point.y,
+    );
+    if (shift === 0) return;
+    points += 1;
+    largestShift = Math.max(largestShift, shift);
+    const isThing = index >= exactVertices.length;
+    moved.push({
+      kind: isThing ? "thing" : "corner",
+      index: isThing ? index - exactVertices.length : index,
+      from: point,
+      to: rounded[index],
+    });
+  });
+  const spots = new Map<string, Set<string>>();
+  vertices.forEach((point, index) => {
+    const key = `${point.x},${point.y}`;
+    const sources = spots.get(key) ?? new Set();
+    sources.add(`${exactVertices[index].x},${exactVertices[index].y}`);
+    spots.set(key, sources);
+  });
+  const merged = [...spots.values()].reduce(
+    (total, sources) => total + sources.size - 1,
+    0,
+  );
+  return { points, largestShift, merged, moved };
 }
 
 function drop(into: Record<string, number>, key: string) {
@@ -507,6 +579,12 @@ function fieldsOf(block: Block, used: Set<string>): Fields {
     if (value === undefined) return fallback ?? missing(key);
     return value.type === "int" ? value.value : wrong(key, "a whole number");
   };
+  const exact = (key: string) => {
+    const value = get(key) ?? missing(key);
+    return value.type === "int" || value.type === "float"
+      ? value.value
+      : wrong(key, "a number");
+  };
   return {
     int,
     word: (key, fallback) => {
@@ -514,13 +592,10 @@ function fieldsOf(block: Block, used: Set<string>): Fields {
       return getIsWord(value) ? value : wrong(key, wordRange);
     },
     coordinate: (key) => {
-      const value = get(key) ?? missing(key);
-      if (value.type !== "int" && value.type !== "float") {
-        return wrong(key, "a number");
-      }
-      const rounded = Math.round(value.value) || 0;
+      const rounded = Math.round(exact(key)) || 0;
       return getIsWord(rounded) ? rounded : wrong(key, wordRange);
     },
+    exact,
     special: (key) => {
       const value = int(key, 0);
       return value >= 0 && value <= 32767

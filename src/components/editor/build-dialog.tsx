@@ -9,7 +9,9 @@ import * as React from "react";
 import type { VanillaLimits } from "@/hooks/use-vanilla-limits";
 import type { GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
+import type { ImportedFrom, LevelSettings } from "@/lib/wad/import-losses";
 
+import { importedNote, LossList } from "@/components/episodes/loss-list";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldItem, FieldLabel, Label } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { targetForIssue } from "@/lib/editor/map-target";
 import {
   engineSlot,
   type GameInfo,
@@ -29,6 +32,8 @@ import {
   warpArgs,
 } from "@/lib/engine/game";
 import { buildChecks, type CheckedIssue, issueText } from "@/lib/map/checks";
+import { getUsesCustomThings } from "@/lib/wad/custom-things";
+import { importedRows, lossIssues } from "@/lib/wad/import-losses";
 
 const statusIcons = {
   passed: { icon: CircleCheck, className: "text-success", label: "Passed" },
@@ -65,6 +70,8 @@ interface BuildDialogProps {
   game: GameInfo;
   context: CheckContext;
   limits: VanillaLimits;
+  imported?: ImportedFrom;
+  level: LevelSettings;
   onBuild: (fileName: string) => string | null;
   onShow: (issue: CheckedIssue) => void;
   onClose: () => void;
@@ -77,13 +84,27 @@ export function BuildDialog({
   game,
   context,
   limits,
+  imported,
+  level,
   onBuild,
   onShow,
   onClose,
 }: BuildDialogProps) {
   const [fileName, setFileName] = React.useState(() => defaultFileName(name));
   const [buildError, setBuildError] = React.useState<string | null>(null);
-  const checks = buildChecks(map, context, limits);
+  const lossRows = imported
+    ? importedRows(imported, level, getUsesCustomThings([map]))
+    : [];
+  const checks = buildChecks(
+    map,
+    context,
+    limits,
+    imported
+      ? lossIssues(imported.file, lossRows, (target) =>
+          Boolean(targetForIssue(map, target)),
+        )
+      : undefined,
+  );
   const issues = checks.flatMap((check) => check.issues);
   const errors = issues.filter((issue) => issue.severity === "error");
   const warnings = issues.length - errors.length;
@@ -183,6 +204,24 @@ export function BuildDialog({
               })}
             </ul>
           </section>
+          {imported ? (
+            <LossList
+              title="Not in the WAD"
+              note={importedNote(imported.file)}
+              rows={lossRows}
+              getCanShow={(item) =>
+                Boolean(item.target && targetForIssue(map, item.target))
+              }
+              onShow={(item) =>
+                onShow({
+                  id: "source-loss",
+                  severity: "warning",
+                  message: item.label,
+                  target: item.target,
+                })
+              }
+            />
+          ) : null}
         </div>
         <DialogFooter className="justify-between">
           <p
@@ -196,7 +235,7 @@ export function BuildDialog({
             {buildError ??
               (errors.length > 0
                 ? "Fix the errors before building."
-                : `Ready to download.${slotNote(slot, game)}`)}
+                : `Ready to download.${lossRows.length > 0 ? " It leaves out what's listed under Not in the WAD." : ""}${slotNote(slot, game)}`)}
           </p>
           <Button
             variant="primary"

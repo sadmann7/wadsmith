@@ -24,6 +24,10 @@ import {
   mapSlots,
   mapStatus,
 } from "@/lib/episodes/episode-data";
+import { getUsesCustomThings } from "@/lib/wad/custom-things";
+import { importIssues } from "@/lib/wad/import-losses";
+
+import { ImportedLosses } from "./loss-list";
 
 const statusIcons = {
   ready: { icon: CircleCheck, className: "text-success" },
@@ -59,6 +63,7 @@ export function EpisodeBuildDialog({
   );
   const [buildError, setBuildError] = React.useState<string | null>(null);
   const checks = useBuildChecks(maps);
+  const hasCustomThings = getUsesCustomThings(maps.map((entry) => entry.map));
   const rows = maps.map((entry) => ({
     entry,
     status: mapStatus(
@@ -164,6 +169,7 @@ export function EpisodeBuildDialog({
               </p>
             ) : null}
           </section>
+          <ImportedLosses maps={maps} onOpenMap={onOpenMap} />
         </div>
         <DialogFooter className="justify-between">
           <p
@@ -181,7 +187,13 @@ export function EpisodeBuildDialog({
                   ? `Fix ${blocked.map((row) => row.entry.slot).join(", ")} before building.`
                   : checking
                     ? "Checking that every map builds…"
-                    : "Ready to download.")}
+                    : rows.some(
+                          ({ entry }) =>
+                            importIssues(entry.imported, entry, hasCustomThings)
+                              .length > 0,
+                        )
+                      ? "Ready to download. It leaves out what's listed under Not in the WAD."
+                      : "Ready to download.")}
           </p>
           <Button
             variant="primary"
