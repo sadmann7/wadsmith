@@ -74,16 +74,7 @@ export function recordsOf(lumps: Lump[]) {
   const [doom] = readMaps([{ name: "built.wad", data: packWad(lumps) }]);
   const spot = (index: number) =>
     `${doom.vertices[index].x},${doom.vertices[index].y}`;
-  const shape = doom.sectors.map(() => [] as string[]);
-  for (const line of doom.lines) {
-    for (const side of [line.front, line.back]) {
-      if (side === null) continue;
-      shape[doom.sides[side].sector].push(
-        [spot(line.start), spot(line.end)].toSorted().join("|"),
-      );
-    }
-  }
-  const shapes = shape.map((keys) => keys.toSorted().join(" "));
+  const shapes = sectorShapes(lumps);
   const tagged = new Map<number, string[]>();
   doom.sectors.forEach((sector, index) => {
     if (sector.tag === 0) return;
@@ -126,4 +117,22 @@ export function recordsOf(lumps: Lump[]) {
       .toSorted(),
     things: doom.things.map((thing) => JSON.stringify(thing)).toSorted(),
   };
+}
+
+// Each sector of a build as the lines around it, which is the same however
+// the build numbers its records.
+export function sectorShapes(lumps: Lump[]) {
+  const [doom] = readMaps([{ name: "built.wad", data: packWad(lumps) }]);
+  const spot = (index: number) =>
+    `${doom.vertices[index].x},${doom.vertices[index].y}`;
+  const shape = doom.sectors.map(() => [] as string[]);
+  for (const line of doom.lines) {
+    for (const side of [line.front, line.back]) {
+      if (side === null) continue;
+      shape[doom.sides[side].sector].push(
+        [spot(line.start), spot(line.end)].toSorted().join("|"),
+      );
+    }
+  }
+  return shape.map((keys) => keys.toSorted().join(" "));
 }

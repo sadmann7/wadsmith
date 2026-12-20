@@ -2,6 +2,7 @@ import type { GameInfo } from "@/lib/engine/game";
 import type { MapGraph } from "@/lib/graph/types";
 
 import { defined } from "@/lib/defined";
+import { graphHasTag, graphWarnings } from "@/lib/graph/checks";
 import { type CustomThings, thingLabel } from "@/lib/wad/custom-things";
 
 import type { TextureNames } from "./textures";
@@ -231,6 +232,7 @@ function inspectAnew(map: GameMap, context: CheckContext): Inspection {
     validateLifts(map, issues, warnings, lineActions());
     layers.rooms = issues.map((issue) => issue.id);
   }
+  warnings.push(...graphWarnings(map));
   validateLevels(map, issues, warnings, issues.length === 0);
   validateGame(map, issues, context);
   for (const [id, point] of Object.entries(map.vertices)) {
@@ -1192,7 +1194,10 @@ function validateLines(
     if (!lineUsesTag(action)) continue;
     if (!action.tag) {
       add("line-target", missingTargetMessage(action.kind));
-    } else if (!map.sectors.some((sector) => sector.tag === action.tag)) {
+    } else if (
+      !map.sectors.some((sector) => sector.tag === action.tag) &&
+      !(map.graph && graphHasTag(map.graph, action.tag))
+    ) {
       add("line-tag", lostTagMessage(action.kind));
     } else if (action.kind === "floor-raise") {
       const stuck = map.sectors.flatMap((sector) =>

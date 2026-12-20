@@ -21,11 +21,6 @@ const unbuilt =
   "This map's rooms don't build as rooms, so a door, lift or switch can't be added to it yet, and nothing changed.";
 const unkept =
   "That door, lift or switch can't be kept in the map's linedefs and sectors, so nothing changed.";
-const noRoom =
-  "There's no room left beside the map for the lift's control sector, so nothing changed.";
-
-const wordLimit = 32767;
-const controlGap = 64;
 
 // A door, lift, switch, shut line or scrolling wall, which the room compiler
 // turns into linedef specials, tags and sectors.
@@ -61,12 +56,10 @@ export function withoutFeatures(map: GameMap): GameMap {
   return plain;
 }
 
-// Lands an edit that adds a door, lift or switch to the rooms of a map that
-// keeps its graph. The room compiler builds the edited rooms with and without
-// them, and only what differs between the two builds is written to the
-// graph: the heights and tags of the rooms' sectors, the flags, specials,
-// tags, facing and textures of their lines, and a lift's control sector.
-// The rooms then show the specials and sectors, not the door, lift or switch.
+// Lands an edit that adds a door, lift or switch to a map that keeps its
+// graph. The room compiler builds the edited rooms with and without them, and
+// only what differs between the builds is written to the graph. The rooms
+// then show the specials and sectors, not the door, lift or switch.
 export function reconcileFeatures(
   graph: MapGraph,
   view: RoomsView,
@@ -121,10 +114,6 @@ export function reconcileFeatures(
       spot(Math.round(point.x), Math.round(point.y)),
     ),
   );
-  const spotOf = (doom: DoomMap, index: number) =>
-    spot(doom.vertices[index].x, -doom.vertices[index].y);
-  const keyOf = (doom: DoomMap, line: DoomLine) =>
-    pairKey(spotOf(doom, line.start), spotOf(doom, line.end));
   const isRoomLine = (doom: DoomMap, line: DoomLine) =>
     known.has(spotOf(doom, line.start)) && known.has(spotOf(doom, line.end));
 
@@ -184,11 +173,14 @@ export function reconcileFeatures(
         ? sideAt(next, next.lines[id], spotOf(after, built.start), at)
         : sideFacing(next, next.lines[id], sectorOf(now.sector));
       if (!sideId) return { problem: unkept };
+      // A face that takes a new texture takes the alignment built for it.
+      const isRefaced = faceParts.some((part) => was[part] !== now[part]);
       const side = { ...next.sides[sideId] };
-      for (const part of sideParts) {
-        if (was[part] !== now[part]) {
-          (side as Record<string, unknown>)[part] = now[part];
-        }
+      for (const part of faceParts) {
+        if (was[part] !== now[part]) side[part] = now[part];
+      }
+      for (const part of offsetParts) {
+        if (isRefaced || was[part] !== now[part]) side[part] = now[part];
       }
       next.sides[sideId] = side;
     }
@@ -199,7 +191,9 @@ export function reconcileFeatures(
   return { graph: next, view: roomsView(next), rooms: landed.rooms };
 }
 
-const sideParts = ["upper", "lower", "middle", "offsetX", "offsetY"] as const;
+const faceParts = ["upper", "lower", "middle"] as const;
+const offsetParts = ["offsetX", "offsetY"] as const;
+const sideParts = [...faceParts, ...offsetParts];
 
 function sameSide(a: DoomSide, b: DoomSide) {
   return sideParts.every((part) => a[part] === b[part]);
@@ -243,6 +237,11 @@ function sideAt(graph: MapGraph, line: GraphLine, start: string, at: number) {
   const runs = spot(from.x, from.y) === start;
   return (at === 0) === runs ? line.front : line.back;
 }
+
+const noRoom =
+  "There's no room left beside the map for the lift's control sector, so nothing changed.";
+const wordLimit = 32767;
+const controlGap = 64;
 
 // The lift control the room compiler builds beside the map: a hidden sector
 // at the lift's low height, joined to a second region of the lift's sector.
@@ -329,11 +328,10 @@ function addControls(
     : { problem: unkept };
 }
 
-// The rooms of a graph show every face's own textures and every line's
-// facing, which would stand in for what a new door or lift sets. A room that
-// becomes a door gives up its faces and tracks, as a door does when its
-// texture is set, and one that becomes a lift to use gives up its lines'
-// facing, so the lift ends up behind each of them.
+// The rooms of a graph show every face's textures and every line's facing,
+// which would stand in for what a new door or lift sets. A room that becomes
+// a door gives up its faces and tracks, and one that becomes a lift to use
+// gives up its lines' facing, so the lift ends up behind each of them.
 function withFeatureDefaults(map: GameMap, was: GameMap): GameMap {
   const shown = new Set(was.sectors.map((room) => room.id));
   const doors = map.sectors.filter((room) => room.door && shown.has(room.id));
@@ -419,6 +417,14 @@ function build(map: GameMap): DoomMap | null {
   } catch {
     return null;
   }
+}
+
+function spotOf(doom: DoomMap, index: number) {
+  return spot(doom.vertices[index].x, -doom.vertices[index].y);
+}
+
+function keyOf(doom: DoomMap, line: DoomLine) {
+  return pairKey(spotOf(doom, line.start), spotOf(doom, line.end));
 }
 
 function spot(x: number, y: number) {

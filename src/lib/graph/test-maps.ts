@@ -55,3 +55,31 @@ export const liftMap: GameMap = {
   things: [{ id: "player-1", kind: "player", x: 128, y: 36, angle: 90 }],
   switches: [],
 };
+
+const room = {
+  floor: 0,
+  ceiling: 128,
+  light: 160,
+  floorTexture: "FLOOR4_8",
+  ceilingTexture: "CEIL3_5",
+  wallTexture: "STARTAN3",
+};
+
+// Two rooms that share a wall, with ids as converting to a graph gives them.
+export const twoRooms: GameMap = {
+  name: "Two rooms",
+  vertices: {
+    v1: { x: 0, y: 0 },
+    v2: { x: 384, y: 0 },
+    v3: { x: 384, y: 320 },
+    v4: { x: 0, y: 320 },
+    v5: { x: 576, y: 0 },
+    v6: { x: 576, y: 320 },
+  },
+  sectors: [
+    { ...room, id: "s1", name: "Room 1", vertices: ["v1", "v2", "v3", "v4"] },
+    { ...room, id: "s2", name: "Room 2", vertices: ["v3", "v2", "v5", "v6"] },
+  ],
+  things: [{ id: "player-1", kind: "player", x: 96, y: 160, angle: 0 }],
+  switches: [],
+};

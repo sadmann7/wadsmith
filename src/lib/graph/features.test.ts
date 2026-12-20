@@ -4,6 +4,7 @@ import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { runAgentAction } from "@/lib/editor/agent-actions";
+import { checkMap } from "@/lib/map/checks";
 import {
   addSwitchInRoom,
   addThing,
@@ -17,12 +18,14 @@ import { featuredMaps } from "@/lib/map/featured";
 import { starterMap } from "@/lib/map/starter-map";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { testMap } from "@/lib/map/test-map";
+import { validateMap } from "@/lib/map/validate";
+import { addWallDoor } from "@/lib/map/wall-door";
 import { compileLumps } from "@/lib/wad/compile";
 
 import { withoutFeatures } from "./features";
 import { convertToGraph } from "./model";
 import { landRoomEdit } from "./room-edits";
-import { liftMap } from "./test-maps";
+import { liftMap, twoRooms } from "./test-maps";
 import { graphTwin, recordsOf } from "./test-twin";
 
 const maps: [string, GameMap][] = [
@@ -89,6 +92,16 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     const reopened = parseMapFile(serializeMap(twin));
     expect(reopened.graph).toEqual(twin.graph);
     expect(compileLumps(reopened)).toEqual(compileLumps(twin));
+  });
+
+  it.each(maps)("leaves %s free of errors and playable", (_name, map) => {
+    const twin = graphTwin(map);
+    expect(validateMap(map)).toEqual([]);
+    expect(validateMap(twin)).toEqual([]);
+    const kinds = (found: { id: string }[]) =>
+      [...new Set(found.map((issue) => issue.id.split(":")[0]))].toSorted();
+    const lost = kinds(checkMap(map)).filter((kind) => kind !== "lift-walk");
+    expect(kinds(checkMap(twin))).toEqual(lost);
   });
 
   it("changes only the door's sector, lines and sides", () => {
@@ -196,6 +209,22 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
       Object.values(graph.sides).filter((side) => side.sector === lift.id)
         .length,
     );
+  });
+
+  it("makes a door in a wall two rooms share", () => {
+    const door = { opensBy: "use" as const, closes: true, texture: "BIGDOOR2" };
+    const rooms = addWallDoor(twoRooms, "v2|v3", door);
+    const base = converted(twoRooms);
+    expect(base.sectors.map((sector) => sector.vertices)).toEqual(
+      twoRooms.sectors.map((sector) => sector.vertices),
+    );
+    const edited = addWallDoor(base, "v2|v3", door);
+    if (!("map" in rooms) || !("map" in edited)) throw new Error("No door.");
+    const after = landed(base, edited.map);
+    expect(recordsOf(compileLumps(after))).toEqual(
+      recordsOf(compileLumps(rooms.map)),
+    );
+    expect(validateMap(after)).toEqual([]);
   });
 
   it("undoes to the graph it had before the door", () => {

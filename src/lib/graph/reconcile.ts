@@ -233,9 +233,14 @@ export function reconcileRooms(
       }
       continue;
     }
+    // A piece that gains or loses its far side is a new wall, not its parent.
     const parent = removed
       .map((id) => graph.lines[id])
-      .find((line) => contains(graph, line, after, wall));
+      .find(
+        (line) =>
+          (line.back !== null) === (wall.back !== null) &&
+          contains(graph, line, after, wall),
+      );
     const front = sectorFor(wall.front);
     const back = wall.back === wall.front ? front : sectorFor(wall.back);
     if (!front || (wall.back !== null && !back)) return { problem: unverified };
@@ -259,9 +264,6 @@ export function reconcileRooms(
           sector: defined(sectorFor(room)),
         };
       };
-      if (Boolean(parent.back) !== (wall.back !== null)) {
-        return { problem: unverified };
-      }
       const frontRoom = sameWay ? wall.front : (wall.back ?? wall.front);
       const backRoom = sameWay ? wall.back : wall.front;
       const frontId = newId("d", next.sides);
