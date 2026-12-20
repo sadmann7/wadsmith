@@ -1,5 +1,6 @@
 import type { GameMap } from "@/lib/map/types";
 
+import { getHasFeatures, reconcileFeatures } from "./features";
 import { reconcileRooms } from "./reconcile";
 import { roomsView } from "./rooms-view";
 import { parseGraph } from "./storage";
@@ -26,7 +27,9 @@ export function landRoomEdit(
   }
   if (!before.graph) return { map: after };
   const { graph } = before;
-  const landed = reconcileRooms(graph, roomsView(graph), after);
+  const landed = getHasFeatures(after)
+    ? reconcileFeatures(graph, roomsView(graph), after)
+    : reconcileRooms(graph, roomsView(graph), after);
   if ("problem" in landed) return landed;
   const { graph: records, view } = landed;
   const stored = { ...records };

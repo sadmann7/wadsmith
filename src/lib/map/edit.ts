@@ -624,6 +624,11 @@ function compiledTags(map: GameMap): CompiledTags {
       if (tag) used.add(tag);
     }
   }
+  // A map that keeps its graph holds tags its rooms don't show.
+  if (map.graph) {
+    for (const sector of Object.values(map.graph.sectors)) used.add(sector.tag);
+    for (const line of Object.values(map.graph.lines)) used.add(line.tag);
+  }
   const wired = new Set<string>();
   for (const item of map.switches) {
     if (item.door) wired.add(item.door);

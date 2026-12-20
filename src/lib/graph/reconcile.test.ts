@@ -6,7 +6,7 @@ import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { createEditHistory } from "@/lib/editor/edit-history";
-import { setRoomDoor, splitWall, updateSector } from "@/lib/map/edit";
+import { splitWall, updateSector } from "@/lib/map/edit";
 import { wallKey } from "@/lib/map/geometry";
 import { drawLines, joinRooms } from "@/lib/map/reshape";
 import { starterMap } from "@/lib/map/starter-map";
@@ -120,11 +120,6 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
     const { map: imported } = importGraphMap(doom, [wad]);
     const after = landed(imported, { ...imported, notes: [] });
     expect(after.graph?.source).toEqual(imported.graph?.source);
-  });
-
-  it("refuses a door", () => {
-    const after = setRoomDoor(map, room.id, {} as never);
-    expect("problem" in landRoomEdit(map, after)).toBe(true);
   });
 
   it("measures the back of a cut two-sided wall from its own start", () => {

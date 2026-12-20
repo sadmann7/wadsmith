@@ -1,3 +1,4 @@
+import { graphHasExit } from "@/lib/graph/checks";
 import {
   type CustomThings,
   thingCategory,
@@ -161,7 +162,8 @@ export function mapWarnings(
 export function getHasExit(map: GameMap) {
   return (
     activeLineActions(map).some(({ action }) => endsLevel(action.kind)) ||
-    map.sectors.some((sector) => sector.effect === "damage-20-exit")
+    map.sectors.some((sector) => sector.effect === "damage-20-exit") ||
+    (map.graph !== undefined && graphHasExit(map.graph))
   );
 }
 

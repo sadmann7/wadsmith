@@ -2,6 +2,7 @@ import type { GameInfo } from "@/lib/engine/game";
 import type { MapGraph } from "@/lib/graph/types";
 
 import { defined } from "@/lib/defined";
+import { graphTargets, graphWarnings } from "@/lib/graph/checks";
 import { type CustomThings, thingLabel } from "@/lib/wad/custom-things";
 
 import type { TextureNames } from "./textures";
@@ -231,6 +232,7 @@ function inspectAnew(map: GameMap, context: CheckContext): Inspection {
     validateLifts(map, issues, warnings, lineActions());
     layers.rooms = issues.map((issue) => issue.id);
   }
+  warnings.push(...graphWarnings(map));
   validateLevels(map, issues, warnings, issues.length === 0);
   validateGame(map, issues, context);
   for (const [id, point] of Object.entries(map.vertices)) {
@@ -1170,6 +1172,7 @@ function validateLines(
   warnings: MapIssue[],
   actions: LineActions,
 ) {
+  const graph = map.graph ? graphTargets(map, map.graph) : null;
   for (const { wall, action, line } of actions) {
     const add = (kind: string, message: string, list = issues) =>
       list.push({
@@ -1192,7 +1195,10 @@ function validateLines(
     if (!lineUsesTag(action)) continue;
     if (!action.tag) {
       add("line-target", missingTargetMessage(action.kind));
-    } else if (!map.sectors.some((sector) => sector.tag === action.tag)) {
+    } else if (
+      !map.sectors.some((sector) => sector.tag === action.tag) &&
+      !graph?.hasTag(action.tag)
+    ) {
       add("line-tag", lostTagMessage(action.kind));
     } else if (action.kind === "floor-raise") {
       const stuck = map.sectors.flatMap((sector) =>
@@ -1201,6 +1207,9 @@ function validateLines(
       if (stuck.length > 0) add("line-stuck", stuck.join(" "), warnings);
     } else if (
       getIsTeleport(action.kind) &&
+      // An edit not yet landed in the graph shows its tag and destination
+      // only in the rooms, so either one having them is enough.
+      (!graph || graph.landsIn(action.tag) === false) &&
       !map.sectors.some(
         (sector) =>
           sector.tag === action.tag &&
