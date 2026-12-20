@@ -1196,9 +1196,8 @@ function validateLines(
     if (!action.tag) {
       add("line-target", missingTargetMessage(action.kind));
     } else if (
-      graph
-        ? !graph.hasTag(action.tag)
-        : !map.sectors.some((sector) => sector.tag === action.tag)
+      !map.sectors.some((sector) => sector.tag === action.tag) &&
+      !graph?.hasTag(action.tag)
     ) {
       add("line-tag", lostTagMessage(action.kind));
     } else if (action.kind === "floor-raise") {
@@ -1208,17 +1207,18 @@ function validateLines(
       if (stuck.length > 0) add("line-stuck", stuck.join(" "), warnings);
     } else if (
       getIsTeleport(action.kind) &&
-      (graph
-        ? graph.landsIn(action.tag) === false
-        : !map.sectors.some(
-            (sector) =>
-              sector.tag === action.tag &&
-              map.things.some(
-                (thing) =>
-                  thing.kind === "teleport-destination" &&
-                  sectorAt(map, thing) === sector,
-              ),
-          ))
+      // An edit not yet landed in the graph shows its tag and destination
+      // only in the rooms, so either one having them is enough.
+      (!graph || graph.landsIn(action.tag) === false) &&
+      !map.sectors.some(
+        (sector) =>
+          sector.tag === action.tag &&
+          map.things.some(
+            (thing) =>
+              thing.kind === "teleport-destination" &&
+              sectorAt(map, thing) === sector,
+          ),
+      )
     ) {
       add(
         "line-teleport",

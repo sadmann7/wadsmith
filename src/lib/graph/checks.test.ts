@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
+import { runAgentAction } from "@/lib/editor/agent-actions";
 import { checkMap, getHasExit } from "@/lib/map/checks";
+import { wallKey } from "@/lib/map/geometry";
+import { testMap } from "@/lib/map/test-map";
 import { validateMap } from "@/lib/map/validate";
 
 import type { GraphLine } from "./types";
 
 import { convertToGraph } from "./model";
+import { landRoomEdit } from "./room-edits";
 import { graphMap, lineBlocks } from "./rooms-view";
 import { liftMap } from "./test-maps";
 
@@ -168,6 +172,35 @@ describe("checks on linedefs and sectors", () => {
     expect(
       validateMap(at).filter((issue) => issue.id.startsWith("line-")),
     ).toEqual([]);
+  });
+
+  it("lets a teleporter be aimed at a room before the edit lands", () => {
+    const map = converted(testMap);
+    const wall = defined(
+      Object.entries(defined(map.graph).lines).find(
+        ([, line]) => line.back !== null,
+      ),
+    )[1];
+    const target = defined(
+      map.sectors.find(
+        (room) =>
+          !room.vertices.includes(wall.from) &&
+          !room.vertices.includes(wall.to),
+      ),
+    );
+    const result = runAgentAction(map, "setLineAction", {
+      wall: wallKey(wall.from, wall.to),
+      kind: "teleport",
+      room: target.id,
+    });
+    const landed = landRoomEdit(map, result.map);
+    if ("problem" in landed) throw new Error(landed.problem);
+    expect(validateMap(landed.map)).toEqual([]);
+    expect(
+      Object.values(defined(landed.map.graph).things).some(
+        (thing) => thing.type === 14,
+      ),
+    ).toBe(true);
   });
 
   it("lets a shown line act on a sector the rooms don't show", () => {

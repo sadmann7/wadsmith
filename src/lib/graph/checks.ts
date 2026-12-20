@@ -24,7 +24,9 @@ export function graphTargets(map: GameMap, graph: MapGraph) {
   const tagged = new Map<number, string[]>();
   for (const [id, sector] of Object.entries(graph.sectors)) {
     if (sector.tag === 0) continue;
-    tagged.set(sector.tag, [...(tagged.get(sector.tag) ?? []), id]);
+    const ids = tagged.get(sector.tag);
+    if (ids) ids.push(id);
+    else tagged.set(sector.tag, [id]);
   }
   let landings: Set<string> | null | undefined;
   return {
