@@ -3,6 +3,15 @@
 // current revision, so a stale device can't overwrite a newer copy.
 import { DurableObject } from "cloudflare:workers";
 
+import {
+  applyGraphPatch,
+  fitGraphPatch,
+  graphPatchVersion,
+  type GraphWrites,
+  type LandedGraphPatch,
+  noteGraphWrites,
+  parseGraphPatch,
+} from "./graph-patch";
 import { ConnectionLimits } from "./limits";
 import {
   applyPatch,
@@ -44,7 +53,11 @@ interface Editor {
   member?: string;
   // Ends the ids this browser makes, unlike any other editor's.
   suffix?: string;
+  // Whether this browser reads graph patches.
+  graph?: boolean;
 }
+
+type LoggedPatch = MapPatch & { graph?: LandedGraphPatch };
 
 const clientPattern = /^[0-9a-f]{24}$/;
 // How long the last edit each browser sent is remembered, to skip it when
@@ -69,7 +82,7 @@ interface Stored {
 
 type Write =
   | { ok: true; revision: number }
-  | { ok: false; status: 403 | 404 }
+  | { ok: false; status: 403 | 404 | 422 }
   | { ok: false; status: 409; revision: number; map: string };
 
 export class MapCopy extends DurableObject<MapsEnv> {
@@ -86,6 +99,8 @@ export class MapCopy extends DurableObject<MapsEnv> {
   // At least the cached map's size in bytes, measured again only near the
   // limit.
   private size = 0;
+  // Who wrote which graph record since the map was last read from storage.
+  private readonly writes: GraphWrites = { from: 0, paths: new Map() };
 
   constructor(ctx: DurableObjectState, env: MapsEnv) {
     super(ctx, env);
@@ -210,6 +225,17 @@ export class MapCopy extends DurableObject<MapsEnv> {
       typeof data.client === "string" && clientPattern.test(data.client)
         ? data.client
         : undefined;
+    // A browser that would drop graph patches unread can't follow a map made
+    // of them, so it is let go the way a refused secret is. Its client id
+    // tells its own graph edits from everyone else's.
+    const graph =
+      client !== undefined &&
+      Number.isInteger(data.graph) &&
+      Number(data.graph) >= 1;
+    if (!graph && getIsRecord((await this.current()).map.graph)) {
+      socket.close(refusedCode, "This map needs a newer Wadsmith.");
+      return;
+    }
     const member =
       typeof data.member === "string" && clientPattern.test(data.member)
         ? data.member
@@ -259,6 +285,7 @@ export class MapCopy extends DurableObject<MapsEnv> {
       client,
       member,
       suffix,
+      graph,
     } satisfies Editor);
     // The welcome carries the map as it stands, so the link starts from what
     // every later edit it hears lands on.
@@ -270,6 +297,7 @@ export class MapCopy extends DurableObject<MapsEnv> {
         suffix,
         revision,
         map,
+        graph: graphPatchVersion,
         peers: others.map(({ editor: other }) => ({
           peer: other.peer,
           name: other.name,
@@ -307,14 +335,48 @@ export class MapCopy extends DurableObject<MapsEnv> {
       );
       return;
     }
+    const refuse = (error: string, keys?: string[]) =>
+      socket.send(
+        JSON.stringify({ type: "refused", id, error, ...(keys && { keys }) }),
+      );
+    // A map keeps either rooms or a graph, and an edit to the one it doesn't
+    // keep is turned away whole instead of landing in part.
+    const held = current.map.graph;
+    const sent = (patch as { graph?: unknown }).graph;
+    if (
+      getIsRecord(held)
+        ? !editor.graph || getTouchesRooms(patch)
+        : sent !== undefined
+    ) {
+      refuse("model");
+      return;
+    }
+    const author = editor.client ?? "";
+    let graph: LandedGraphPatch | undefined;
+    if (getIsRecord(held) && sent !== undefined) {
+      const parsed = parseGraphPatch(sent);
+      if (!parsed || parsed.at > current.revision) {
+        refuse("invalid");
+        return;
+      }
+      const landed = fitGraphPatch(held, parsed, {
+        writes: this.writes,
+        author,
+      });
+      if ("error" in landed) {
+        refuse(landed.error, landed.keys);
+        return;
+      }
+      graph = landed.patch;
+    }
     const kept = keepNewerEdits(patch, current.map);
     const fit = fitPatch(current.map, kept.patch);
     if ("error" in fit) {
-      socket.send(JSON.stringify({ type: "refused", id, error: fit.error }));
+      refuse(fit.error);
       return;
     }
-    const fitted = fit.patch;
-    const map = applyPatch(current.map, fitted);
+    const fitted: LoggedPatch = graph ? { ...fit.patch, graph } : fit.patch;
+    const map = applyLogged(current.map, fitted);
     // An edit that would leave a room on corners that are gone is turned
     // away, and its sender's copy takes it back.
     const before = missingCorners(current.map);
@@ -349,6 +411,9 @@ export class MapCopy extends DurableObject<MapsEnv> {
         } satisfies Seen,
       }),
     });
+    if (graph && getIsRecord(held)) {
+      noteGraphWrites(this.writes, held, graph, revision, author);
+    }
     this.cached = { revision, map };
     this.dirty = true;
     if (Date.now() - this.savedAt >= saveEveryMs) await this.save();
@@ -448,10 +513,12 @@ export class MapCopy extends DurableObject<MapsEnv> {
       let replayed = false;
       for (const [key, patch] of logged) {
         if (Number(key.slice(logPrefix.length)) <= saved) continue;
-        map = applyPatch(map, JSON.parse(patch) as MapPatch);
+        map = applyLogged(map, JSON.parse(patch) as LoggedPatch);
         replayed = true;
       }
       if (replayed) this.size = byteLength(JSON.stringify(map));
+      this.writes.from = revision;
+      this.writes.paths.clear();
       this.cached = { revision, map };
       this.dirty = replayed;
     }
@@ -524,6 +591,12 @@ export class MapCopy extends DurableObject<MapsEnv> {
         revision: stored.revision,
         map: await this.map(stored.parts ?? 0),
       };
+    }
+    // A whole map never swaps rooms for a graph or back, which would empty
+    // the map of every browser editing it that only reads the other.
+    const held = (await this.current()).map.graph;
+    if (getIsRecord(held) !== getIsRecord(JSON.parse(map).graph)) {
+      return { ok: false, status: 422 };
     }
     const revision = stored.revision + 1;
     // Puts of up to 128 keys land together, so a reader sees all of a new
@@ -664,7 +737,11 @@ async function answer(
   return reply(
     {
       error:
-        written.status === 404 ? "No such map." : "This link can't edit it.",
+        written.status === 404
+          ? "No such map."
+          : written.status === 422
+            ? "The online copy is kept another way, as rooms or as linedefs and sectors, so this map can't replace it."
+            : "This link can't edit it.",
     },
     written.status,
   );
@@ -689,6 +766,28 @@ async function answer(
 }
 
 const logPrefix = "log:";
+
+function applyLogged(map: Record<string, unknown>, patch: LoggedPatch) {
+  const next = applyPatch(map, patch);
+  return patch.graph && getIsRecord(next.graph)
+    ? { ...next, graph: applyGraphPatch(next.graph, patch.graph) }
+    : next;
+}
+
+// Collections of a room map, which a map that keeps its linedefs and sectors
+// holds only inside its graph.
+const roomCollections = ["vertices", "lines", "sectors", "things", "switches"];
+
+function getTouchesRooms(patch: MapPatch) {
+  const parts = [patch.set, patch.merge, patch.order, patch.was];
+  return parts.some((part) =>
+    Object.keys(part ?? {}).some((name) => roomCollections.includes(name)),
+  );
+}
+
+function getIsRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 // Padded, so the log lists in order.
 function logKey(revision: number) {
