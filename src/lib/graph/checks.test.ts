@@ -115,39 +115,59 @@ describe("checks on linedefs and sectors", () => {
     const [id, line] = defined(
       Object.entries(graph.lines).find(([, item]) => item.back !== null),
     );
-    const map = graphMap({
-      ...graph,
-      lines: { ...graph.lines, [id]: { ...line, special: 97, tag: 7 } },
-      sectors: {
-        ...graph.sectors,
-        unseen: { ...Object.values(graph.sectors)[0], tag: 7 },
-      },
-    });
-    expect(
-      validateMap(map).filter((issue) => issue.id.startsWith("line-")),
-    ).toEqual([]);
     const [shown] = Object.keys(graph.sectors);
-    const shared = graphMap({
-      ...defined(map.graph),
+    const lines = { ...graph.lines, [id]: { ...line, special: 97, tag: 7 } };
+    const unseen = { ...graph.sectors[shown], tag: 7 };
+    const outside = { x: 5000, y: 5000, type: 14, angle: 0, flags: 7 };
+    const found = (map: GameMap) =>
+      validateMap(map)
+        .filter((issue) => issue.id.startsWith("line-"))
+        .map((issue) => issue.id.split(":")[0]);
+    const hidden = { ...graph, lines, sectors: { ...graph.sectors, unseen } };
+    expect(found(graphMap(hidden))).toEqual(["line-teleport"]);
+    expect(
+      found(graphMap({ ...hidden, things: { ...graph.things, outside } })),
+    ).toEqual([]);
+    const both = {
+      ...hidden,
       sectors: {
-        ...defined(map.graph).sectors,
+        ...hidden.sectors,
         [shown]: { ...graph.sectors[shown], tag: 7 },
       },
-    });
+    };
+    expect(found(graphMap(both))).toEqual(["line-teleport"]);
     expect(
-      validateMap(shared).filter((issue) => issue.id.startsWith("line-")),
+      found(graphMap({ ...both, things: { ...graph.things, outside } })),
     ).toEqual([]);
-    const alone = graphMap({
+  });
+
+  it("finds a teleporter's destination by a tag too high for a room to show", () => {
+    const graph = defined(base.graph);
+    const [id, line] = defined(
+      Object.entries(graph.lines).find(([, item]) => item.back !== null),
+    );
+    const spot = defined(base.things.find((thing) => thing.kind === "player"));
+    const at = graphMap({
       ...graph,
-      lines: defined(map.graph).lines,
+      lines: { ...graph.lines, [id]: { ...line, special: 97, tag: 40000 } },
       sectors: {
         ...graph.sectors,
-        [shown]: { ...graph.sectors[shown], tag: 7 },
+        ...Object.fromEntries(
+          Object.entries(graph.sectors).map(([key, value]) => [
+            key,
+            { ...value, tag: 40000 },
+          ]),
+        ),
+      },
+      things: {
+        ...graph.things,
+        landing: { x: spot.x, y: spot.y, type: 14, angle: 0, flags: 7 },
       },
     });
-    expect(validateMap(alone).map((issue) => issue.id.split(":")[0])).toEqual([
-      "line-teleport",
-    ]);
+    expect(at.sectors.every((item) => item.tag === undefined)).toBe(true);
+    expect(
+      validateMap(at).filter((issue) => issue.id.startsWith("line-")),
+    ).toEqual([]);
   });
 
   it("lets a shown line act on a sector the rooms don't show", () => {

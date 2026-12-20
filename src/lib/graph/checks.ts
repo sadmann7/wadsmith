@@ -18,21 +18,25 @@ import type { GraphLine, MapGraph } from "./types";
 
 import { roomsView, sectorOfRoom } from "./rooms-view";
 
-export function graphHasTag(graph: MapGraph, tag: number) {
-  return Object.values(graph.sectors).some((sector) => sector.tag === tag);
-}
-
-// Whether a sector the rooms don't show has the tag, so what stands in it
-// isn't known.
-export function graphHidesTag(map: GameMap, tag: number) {
-  const { graph } = map;
-  if (!graph) return false;
-  const shown = new Set(
-    map.sectors.map((room) => sectorOfRoom(graph, room.id)),
-  );
-  return Object.entries(graph.sectors).some(
-    ([id, sector]) => sector.tag === tag && !shown.has(id),
-  );
+// What a tagged special on a graph map can act on, read from the graph so
+// tags and sectors the rooms don't show count.
+export function graphTargets(map: GameMap, graph: MapGraph) {
+  const tagged = new Map<number, string[]>();
+  for (const [id, sector] of Object.entries(graph.sectors)) {
+    if (sector.tag === 0) continue;
+    tagged.set(sector.tag, [...(tagged.get(sector.tag) ?? []), id]);
+  }
+  let landings: Set<string> | null | undefined;
+  return {
+    hasTag: (tag: number) => tagged.has(tag),
+    // Whether a teleport to the tag has a destination, or null when one
+    // stands where no room is shown, so its sector isn't known.
+    landsIn: (tag: number) => {
+      if (landings === undefined) landings = teleportLandings(map, graph);
+      const known = landings;
+      return known && (tagged.get(tag) ?? []).some((id) => known.has(id));
+    },
+  };
 }
 
 // Rooms show an exit only on a line or sector they can show, and a level also
@@ -58,7 +62,7 @@ export function graphWarnings(map: GameMap): MapIssue[] {
   if (!graph) return [];
   const view = roomsView(graph);
   const found: MapIssue[] = [];
-  let landings: Set<string> | null | undefined;
+  const targets = graphTargets(map, graph);
   Object.entries(graph.lines).forEach(([id, line], index) => {
     if (view.lines.has(id) || line.special === 0) return;
     const use = specialUse(line);
@@ -80,19 +84,13 @@ export function graphWarnings(map: GameMap): MapIssue[] {
     if (!use.usesTag) return;
     if (line.tag === 0) {
       add("line-target", "it does nothing until it has a sector to act on.");
-    } else if (!graphHasTag(graph, line.tag)) {
+    } else if (!targets.hasTag(line.tag)) {
       add("line-tag", `no sector has its tag, ${line.tag}.`);
-    } else if (use.teleports) {
-      landings ??= teleportLandings(map, graph);
-      const tagged = Object.entries(graph.sectors).filter(
-        ([, sector]) => sector.tag === line.tag,
+    } else if (use.teleports && targets.landsIn(line.tag) === false) {
+      add(
+        "line-teleport",
+        "place a teleport destination in the sector it teleports to.",
       );
-      if (landings && !tagged.some(([sector]) => landings?.has(sector))) {
-        add(
-          "line-teleport",
-          "place a teleport destination in the sector it teleports to.",
-        );
-      }
     }
   });
   return found;

@@ -2,7 +2,7 @@ import type { GameInfo } from "@/lib/engine/game";
 import type { MapGraph } from "@/lib/graph/types";
 
 import { defined } from "@/lib/defined";
-import { graphHasTag, graphHidesTag, graphWarnings } from "@/lib/graph/checks";
+import { graphTargets, graphWarnings } from "@/lib/graph/checks";
 import { type CustomThings, thingLabel } from "@/lib/wad/custom-things";
 
 import type { TextureNames } from "./textures";
@@ -1172,6 +1172,7 @@ function validateLines(
   warnings: MapIssue[],
   actions: LineActions,
 ) {
+  const graph = map.graph ? graphTargets(map, map.graph) : null;
   for (const { wall, action, line } of actions) {
     const add = (kind: string, message: string, list = issues) =>
       list.push({
@@ -1195,8 +1196,9 @@ function validateLines(
     if (!action.tag) {
       add("line-target", missingTargetMessage(action.kind));
     } else if (
-      !map.sectors.some((sector) => sector.tag === action.tag) &&
-      !(map.graph && graphHasTag(map.graph, action.tag))
+      graph
+        ? !graph.hasTag(action.tag)
+        : !map.sectors.some((sector) => sector.tag === action.tag)
     ) {
       add("line-tag", lostTagMessage(action.kind));
     } else if (action.kind === "floor-raise") {
@@ -1206,16 +1208,17 @@ function validateLines(
       if (stuck.length > 0) add("line-stuck", stuck.join(" "), warnings);
     } else if (
       getIsTeleport(action.kind) &&
-      !graphHidesTag(map, action.tag) &&
-      !map.sectors.some(
-        (sector) =>
-          sector.tag === action.tag &&
-          map.things.some(
-            (thing) =>
-              thing.kind === "teleport-destination" &&
-              sectorAt(map, thing) === sector,
-          ),
-      )
+      (graph
+        ? graph.landsIn(action.tag) === false
+        : !map.sectors.some(
+            (sector) =>
+              sector.tag === action.tag &&
+              map.things.some(
+                (thing) =>
+                  thing.kind === "teleport-destination" &&
+                  sectorAt(map, thing) === sector,
+              ),
+          ))
     ) {
       add(
         "line-teleport",
