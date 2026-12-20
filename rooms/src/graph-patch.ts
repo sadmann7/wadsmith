@@ -201,14 +201,17 @@ export function fitGraphPatch(
         if (now === undefined) continue;
         if (
           getIsSame(now, patch.base?.[name]?.[key]) &&
-          !isWritten(`${path}:${anyField}`)
+          !isWritten(writePath(name, key, anyField))
         ) {
           added[key] = null;
         } else clashed.push(path);
       } else if (now !== undefined) {
         if (!getIsSame(now, record)) taken.push(path);
-      } else if (isWritten(path)) clashed.push(path);
-      else added[key] = record;
+      } else if (
+        isWritten(writePath(name, key), writePath(name, key, anyField))
+      ) {
+        clashed.push(path);
+      } else added[key] = record;
     }
     for (const [key, was] of Object.entries(patch.base?.[name] ?? {})) {
       if (patch.set?.[name]?.[key] === null) continue;
@@ -224,7 +227,7 @@ export function fitGraphPatch(
               getIsSame(now[field] ?? null, wanted[field])
             ) &&
             (!getIsSame(now[field] ?? null, value) ||
-              isWritten(path, `${path}:${field}`)),
+              isWritten(writePath(name, key), writePath(name, key, field))),
         )
       ) {
         clashed.push(path);
@@ -248,14 +251,23 @@ export function fitGraphPatch(
       return refusal("too-big", [name]);
     }
   }
-  const before = graphFaults(graph);
-  const broken = [...graphFaults(next)].filter((key) => !before.has(key));
-  if (broken.length > 0) return refusal("broken", broken);
+  const before = faultsOf(graph);
+  const broken = new Set(
+    [...faultsOf(next)].flatMap(([fault, key]) =>
+      before.has(fault) ? [] : [key],
+    ),
+  );
+  if (broken.size > 0) return refusal("broken", [...broken]);
   return { patch: fitted };
 }
 
-// Stands for every field of a record in the paths of its writes.
-const anyField = "*";
+// Stands for every field of a record in the paths of its writes. No field
+// has an empty name.
+const anyField = "";
+
+// The most paths the writes remember. Past it they start over, and the
+// patches made before that count as made before the map was last read.
+const maxWritePaths = 50_000;
 
 // Remembers what a landed patch wrote, on the graph it landed on.
 export function noteGraphWrites(
@@ -266,6 +278,10 @@ export function noteGraphWrites(
   author: string,
 ) {
   const graph = before as Json;
+  if (writes.paths.size > maxWritePaths) {
+    writes.paths.clear();
+    writes.from = revision;
+  }
   const note = (path: string) => {
     const last = writes.paths.get(path);
     writes.paths.set(path, {
@@ -278,16 +294,16 @@ export function noteGraphWrites(
   for (const name of graphCollections) {
     const held = (graph[name] as Json | undefined) ?? {};
     for (const key of Object.keys(patch.set?.[name] ?? {})) {
-      note(`${name}:${key}`);
-      note(`${name}:${key}:${anyField}`);
+      note(writePath(name, key));
+      note(writePath(name, key, anyField));
     }
     for (const [key, fields] of Object.entries(patch.merge?.[name] ?? {})) {
       const old = held[key];
       if (!getIsRecord(old)) continue;
       for (const [field, value] of Object.entries(fields)) {
         if (getIsSame(old[field] ?? null, value)) continue;
-        note(`${name}:${key}:${field}`);
-        note(`${name}:${key}:${anyField}`);
+        note(writePath(name, key, field));
+        note(writePath(name, key, anyField));
       }
     }
   }
@@ -329,49 +345,7 @@ export function applyGraphPatch<T extends object>(
 // there, one that starts where it ends, two lines on one side, and a side
 // facing a sector that isn't there.
 export function graphFaults(source: object) {
-  const graph = source as Json;
-  const records = (name: GraphCollection) =>
-    (graph[name] as Json | undefined) ?? {};
-  const vertices = records("vertices");
-  const sides = records("sides");
-  const sectors = records("sectors");
-  const faults = new Set<string>();
-  const owners = new Map<string, string>();
-  for (const [id, line] of Object.entries(records("lines"))) {
-    if (!getIsRecord(line)) continue;
-    const { from, to, front, back } = line;
-    if (
-      typeof from !== "string" ||
-      typeof to !== "string" ||
-      from === to ||
-      !Object.hasOwn(vertices, from) ||
-      !Object.hasOwn(vertices, to)
-    ) {
-      faults.add(`lines:${id}`);
-    }
-    for (const side of back === null ? [front] : [front, back]) {
-      if (typeof side !== "string" || !Object.hasOwn(sides, side)) {
-        faults.add(`lines:${id}`);
-        continue;
-      }
-      const owner = owners.get(side);
-      if (owner === undefined) owners.set(side, id);
-      else {
-        faults.add(`lines:${id}`);
-        faults.add(`lines:${owner}`);
-      }
-    }
-  }
-  for (const [id, side] of Object.entries(sides)) {
-    if (
-      !getIsRecord(side) ||
-      typeof side.sector !== "string" ||
-      !Object.hasOwn(sectors, side.sector)
-    ) {
-      faults.add(`sides:${id}`);
-    }
-  }
-  return faults;
+  return new Set(faultsOf(source).values());
 }
 
 // What turns one graph into the other, with what the first held for all of
@@ -429,6 +403,63 @@ export function diffGraphs(from: object, to: object, at: number): GraphPatch {
     ...(Object.keys(base).length > 0 && { base }),
     at,
   };
+}
+
+// Each fault with the record it is in. A fault names what it points at, so a
+// record that was already at fault can't hide a new one.
+function faultsOf(source: object) {
+  const graph = source as Json;
+  const records = (name: GraphCollection) =>
+    (graph[name] as Json | undefined) ?? {};
+  const vertices = records("vertices");
+  const sides = records("sides");
+  const sectors = records("sectors");
+  const faults = new Map<string, string>();
+  const owners = new Map<string, string>();
+  for (const [id, line] of Object.entries(records("lines"))) {
+    if (!getIsRecord(line)) continue;
+    const key = `lines:${id}`;
+    const fault = (...what: unknown[]) =>
+      faults.set(JSON.stringify([key, ...what]), key);
+    const { from, to, front, back } = line;
+    if (from === to) fault("ends");
+    for (const end of [from, to]) {
+      if (typeof end !== "string" || !Object.hasOwn(vertices, end)) {
+        fault("vertex", end);
+      }
+    }
+    for (const side of back === null ? [front] : [front, back]) {
+      if (typeof side !== "string" || !Object.hasOwn(sides, side)) {
+        fault("side", side);
+        continue;
+      }
+      const owner = owners.get(side);
+      if (owner === undefined) owners.set(side, id);
+      else {
+        fault("shared", side, owner);
+        faults.set(
+          JSON.stringify([`lines:${owner}`, "shared", side, id]),
+          `lines:${owner}`,
+        );
+      }
+    }
+  }
+  for (const [id, side] of Object.entries(sides)) {
+    const sector = getIsRecord(side) ? side.sector : undefined;
+    if (typeof sector !== "string" || !Object.hasOwn(sectors, sector)) {
+      faults.set(
+        JSON.stringify([`sides:${id}`, "sector", sector]),
+        `sides:${id}`,
+      );
+    }
+  }
+  return faults;
+}
+
+// A whole record, or one field of it, in the paths of its writes. An id may
+// hold any character, so the parts are never just joined.
+function writePath(name: GraphCollection, key: string, field?: string) {
+  return JSON.stringify(field === undefined ? [name, key] : [name, key, field]);
 }
 
 const maxKeysNamed = 32;

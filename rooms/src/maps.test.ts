@@ -684,6 +684,23 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     const online = await read(id);
     expect(online.map).toMatchObject({ name: "Hangar", notes: [note] });
     expect(defined(online.map.graph).sectors[sector].light).toBe(96);
+    // An edit to the graph doesn't land without the name that came with it.
+    edit(editor, 4, {
+      fields: { name: "Depot" },
+      base: { fields: { name: "Graph" } },
+      graph: diffGraphs(
+        defined(online.map.graph),
+        updateSector(defined(online.map.graph), sector, { light: 64 }),
+        2,
+      ),
+    });
+    expect(await editor.next()).toEqual({
+      type: "refused",
+      id: 4,
+      error: "clash",
+      keys: [],
+    });
+    expect(await read(id)).toEqual(online);
     editor.socket.close();
   });
 

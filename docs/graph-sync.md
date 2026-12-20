@@ -26,7 +26,7 @@ interface GraphPatch {
 
 `diffGraphs(before, after, at)` makes the patch. The server checks every record against what a graph can hold (known fields, whole numbers in range, texture names of 8 characters) and answers `refused` with `invalid` otherwise, so a field the server doesn't know never lands half-read.
 
-On a graph map the rest of the patch may change only the map's name, complevel and notes.
+On a graph map the rest of the patch may change only the map's name, complevel and notes, by the rules room maps have. If any of that would be left out because someone changed it first, the whole patch is refused with `clash`.
 
 ## What lands
 
@@ -34,18 +34,18 @@ A graph patch lands whole or not at all. The server turns it away, with the reco
 
 | Error | When |
 |---|---|
-| `clash` | A field in `base` no longer holds that value, or someone else wrote it after `at`. A record to remove changed, or someone else wrote any part of it. A record to add was added or removed by someone else after `at`. A record to change is gone. |
+| `clash` | A field in `base` no longer holds that value, or someone else wrote it after `at`. A record to remove changed, or someone else wrote any part of it. A record to add was added, removed or changed by someone else after `at`. A record to change is gone. A name or note in the same patch was changed first. |
 | `taken` | A record to add has an id the map already uses for something else. |
-| `broken` | Landing it would leave a line on a missing vertex or side, a line that starts where it ends, two lines on one side, or a side facing a missing sector. |
+| `broken` | Landing it would leave a line on a missing vertex or side, a line that starts where it ends, two lines on one side, or a side facing a missing sector. A fault the map already had doesn't count, but a new one in the same record does. |
 | `too-big` | A collection would pass 65,535 records, or the map 5 MB. |
-| `stale` | It is `strict` and was made before the server last read the map from storage, so the server can't tell who wrote what since. |
+| `stale` | It is `strict` and was made before the server's memory of writes begins, so the server can't tell who wrote what since. |
 | `model` | A room edit on a graph map, or a graph edit on a room map. |
 
 A field that already holds what the patch wants never stands in its way, so two people making the same change both land, and an edit sent again changes nothing.
 
 So edits to different records combine, edits to different fields of one record combine, and of two edits to one field the first to reach the server stays. The second is refused whole and its maker is told which linedef or sector it was.
 
-The server remembers who wrote each field, each whole record and any part of each record, and at which revision, from the moment it reads the map from storage. That memory is not stored. After a restart, an edit made before it is checked by value alone, and an undo made before it is refused as `stale`.
+The server remembers who wrote each field, each whole record and any part of each record, and at which revision, from the moment it reads the map from storage. That memory is not stored, and it starts over when the server restarts, when a whole map is saved over the online copy, and once it holds 50,000 entries. An edit made before it starts is checked by value alone, and an undo made before it is refused as `stale`.
 
 ## Old and new on each side
 
@@ -87,3 +87,5 @@ The first run found an undo bringing back a sector another editor had removed: b
 
 - Geometry. Two edits that each leave the map whole can cross lines or overlap sectors between them, as two room edits can today. The map checks report it.
 - An edit that depends on a record it didn't name in `base`.
+- The name, complevel and notes of a graph map. They follow the rules room maps have, which compare values, and `strict` doesn't reach them.
+- What a browser with the map's secret sends as a whole map or as a name or complevel. The server checks its size, as before, not that an editor can read it.

@@ -349,6 +349,31 @@ describe("graph patches", () => {
     );
   });
 
+  it("turn away a new fault in a line that already had one", () => {
+    const line = base.lines[solid];
+    const side = base.sides[line.front];
+    const looped: MapGraph = {
+      ...base,
+      vertices: { ...base.vertices, lone: { x: 0, y: 0 } },
+      sides: { ...base.sides, fresh: { ...side } },
+      lines: {
+        ...base.lines,
+        loop: { ...line, from: "lone", to: "lone", front: "fresh", back: null },
+      },
+    };
+    expect(() => parseGraph(looped)).not.toThrow();
+    const cut: MapGraph = { ...looped, vertices: base.vertices };
+    expect(fitGraphPatch(looped, sent(looped, cut))).toEqual({
+      error: "broken",
+      keys: ["lines:loop"],
+    });
+    const unsided: MapGraph = { ...looped, sides: base.sides };
+    expect(fitGraphPatch(looped, sent(looped, unsided))).toEqual({
+      error: "broken",
+      keys: ["lines:loop"],
+    });
+  });
+
   it("hold a record the edit only read to what it saw", () => {
     const guarded: GraphPatch = {
       ...diffGraphs(base, updateLine(base, solid, { tag: 3 }), 0),
@@ -474,6 +499,66 @@ describe("graph patches", () => {
       expect(take(server, "bo", theirs)).toEqual(clash);
       // Without a record of writes, as in a browser, the same holds.
       expect(fitGraphPatch(base, undo)).toEqual({ error: "stale", keys: [] });
+    });
+
+    it("turn away an undo that would bring a record back as it was before someone else's change", () => {
+      const server = start();
+      const [id, thing] = Object.entries(base.things)[0];
+      const moved: MapGraph = {
+        ...base,
+        things: { ...base.things, [id]: { ...thing, x: thing.x + 8 } },
+      };
+      const gone: MapGraph = { ...base, things: { ...base.things } };
+      delete gone.things[id];
+      expect(take(server, "bo", diffGraphs(base, moved, 1))).toBeNull();
+      expect(take(server, "ana", diffGraphs(moved, gone, 2))).toBeNull();
+      const old: GraphPatch = { ...diffGraphs(gone, base, 1), strict: true };
+      expect(take(server, "ana", old)).toEqual({
+        error: "clash",
+        keys: [`things:${id}`],
+      });
+      const undo: GraphPatch = { ...diffGraphs(gone, moved, 3), strict: true };
+      expect(take(server, "ana", undo)).toBeNull();
+      expect(server.graph).toEqual(moved);
+    });
+
+    it("tell a record whose id holds a colon from a field of another", () => {
+      const server = start();
+      const named: MapGraph = {
+        ...lit,
+        sectors: {
+          ...lit.sectors,
+          [`${sectorA}:light`]: base.sectors[sectorA],
+          [`${sectorA}:`]: base.sectors[sectorA],
+        },
+      };
+      expect(take(server, "bo", diffGraphs(base, lit, 1))).toBeNull();
+      expect(take(server, "ana", diffGraphs(lit, named, 1))).toBeNull();
+      expect(server.graph).toEqual(named);
+    });
+
+    it("start over once it holds too many writes, and turn away the undos from before", () => {
+      const server = start();
+      const crowded = (from: number): MapGraph => ({
+        ...base,
+        vertices: {
+          ...base.vertices,
+          ...Object.fromEntries(
+            Array.from({ length: 30_000 }, (_, at) => [
+              `n${from + at}`,
+              { x: 0, y: 0 },
+            ]),
+          ),
+        },
+      });
+      expect(take(server, "bo", diffGraphs(base, crowded(0), 1))).toBeNull();
+      expect(server.writes.from).toBe(1);
+      expect(take(server, "bo", diffGraphs(crowded(0), base, 2))).toBeNull();
+      expect(server.writes).toMatchObject({ from: 3 });
+      expect(server.writes.paths.size).toBe(60_000);
+      const undo: GraphPatch = { ...diffGraphs(base, lit, 2), strict: true };
+      expect(take(server, "ana", undo)).toEqual({ error: "stale", keys: [] });
+      expect(take(server, "ana", { ...undo, at: 3 })).toBeNull();
     });
 
     it("combine edits to different fields of one record", () => {

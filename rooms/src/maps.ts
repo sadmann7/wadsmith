@@ -370,6 +370,12 @@ export class MapCopy extends DurableObject<MapsEnv> {
       graph = landed.patch;
     }
     const kept = keepNewerEdits(patch, current.map);
+    // An edit to the graph lands whole, so it doesn't land without a name or
+    // a note that came with it.
+    if (graph && kept.isSkipped) {
+      refuse("clash", []);
+      return;
+    }
     const fit = fitPatch(current.map, kept.patch);
     if ("error" in fit) {
       refuse(fit.error);
