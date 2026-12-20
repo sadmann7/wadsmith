@@ -2911,7 +2911,10 @@ export function EditorScreen({
     agentEdit.current = history.record(mapRef.current, next, {
       batch: `agent-${request}`,
     });
-    showMap(next);
+    showMap(
+      next,
+      agentEdit.current === undefined ? undefined : { step: agentEdit.current },
+    );
   };
   const undoAgentRequest = () => {
     const request = agentState.request;
@@ -2925,7 +2928,9 @@ export function EditorScreen({
       setNotice("The agent's changes are too far back to undo any more.");
       return;
     }
-    const next = history.undoBatch(batch, mapRef.current);
+    const next = history.undoBatch(batch, mapRef.current, {
+      isShared: Boolean(modelBlocked),
+    });
     restore(next ? { map: next, label: "agent changes" } : undefined, "Undid");
     // A request stopped mid-way stays, so the rest of its calls are refused.
     if (next && working) agentSession.clearTrail();

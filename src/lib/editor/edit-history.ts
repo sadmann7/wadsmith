@@ -164,7 +164,8 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
         pruneGraphMarks(marks, oldestId());
       }
       if (patch.map) {
-        shown = patch.map;
+        // The name, complevel and notes still go by the rules of room maps.
+        observe(patch.map);
         return patch.map;
       }
       const next = getIsEmptyPatch(patch)
@@ -328,9 +329,16 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     // Takes back every step of one batch, wherever it sits in the history.
     // Nothing changes if none of it is left, or if that would bring a room
     // back on lost corners.
-    undoBatch(batch: string, current: GameMap) {
+    undoBatch(
+      batch: string,
+      current: GameMap,
+      { isShared = false }: Pick<StepOptions, "isShared"> = {},
+    ) {
       observe(current);
       if (!getHasBatch(batch)) return undefined;
+      // Steps on a shared graph go back one at a time, each checked by the
+      // server, so a whole batch can't go back in one edit.
+      if (isShared && current.graph) return undefined;
       const ofBatch = (step: Step) => step.batch === batch;
       const steps = [...evicted.filter(ofBatch), ...done.filter(ofBatch)];
       const next = steps.toReversed().reduce((map, step) => {

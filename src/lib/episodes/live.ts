@@ -98,11 +98,16 @@ export const refusedCode = 4003;
 // The letters that end ids this page makes for an online map. The server
 // may hand out others on joining, unlike every other editor's.
 let ownSuffix = randomSuffix();
+// A map that keeps its linedefs and sectors gets longer ones, since its ids
+// must never come back after a delete, even from another page that drew the
+// same letters long after this one left.
+let ownGraphSuffix = randomSuffix() + randomSuffix();
 
 // Whether ids made from now on are for an online map, which others may add
 // to at the same moment.
 export function setOnlineIds(isOnline: boolean, { isGraph = false } = {}) {
-  setIdSuffix(isOnline ? ownSuffix : "", { isCounting: isGraph });
+  const suffix = isGraph ? ownGraphSuffix : ownSuffix;
+  setIdSuffix(isOnline ? suffix : "", { isCounting: isGraph });
 }
 
 // One browser's live link to a map's online copy. The server orders every
@@ -127,12 +132,13 @@ export function openLiveMap({
   let confirmed: GameMap | null = null;
   let shown = map;
   let revision = 0;
-  let suffix = ownSuffix;
+  let suffix: string = ownSuffix;
   let sent = 0;
   const pending: { id: number; patch: SentPatch; step?: number }[] = [];
   // A map that keeps its linedefs and sectors is sent as graph patches, and
   // only to a server that says it reads them.
   const isGraph = Boolean(map.graph);
+  if (isGraph) suffix = ownGraphSuffix;
   let canSendGraph = false;
   let confirmedView: GameMap | null = null;
   let isSkipped = false;
@@ -302,7 +308,8 @@ export function openLiveMap({
           typeof data.suffix === "string" &&
           suffixPattern.test(data.suffix)
         ) {
-          ownSuffix = data.suffix;
+          if (isGraph) ownGraphSuffix = data.suffix;
+          else ownSuffix = data.suffix;
           suffix = data.suffix;
         }
         setIdSuffix(suffix, { isCounting: isGraph });
@@ -310,8 +317,9 @@ export function openLiveMap({
         confirmed = data.map as GameMap;
         confirmedView = null;
         canSendGraph = Number(data.graph) >= graphPatchVersion;
-        // An online copy kept as rooms can't take graph patches.
-        if (isGraph && !confirmed.graph) {
+        // An online copy kept as rooms can't take graph patches, and a
+        // server that doesn't read them would drop them.
+        if (isGraph && (!confirmed.graph || !canSendGraph)) {
           stopped = true;
           opened.close();
           events.onRefused();

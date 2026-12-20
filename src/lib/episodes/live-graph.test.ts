@@ -75,11 +75,12 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     await ready(old);
     expect(old.hellos[0]).toMatchObject({ graph: 1 });
     expect(old.hellos[0].client).toMatch(/^[0-9a-f]{24}$/);
+    expect(old.hellos[0].suffix).toMatch(/^[a-z]{6}$/);
+    expect(ana.refused).toBe(true);
     ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
     old.run();
     expect(old.sent).toEqual([]);
     expect(graphOf(ana.map).sectors[sector].light).toBe(96);
-    expect(ana.live.idle).toBe(false);
 
     const server = graphServer(start);
     const bo = server.join("Bo");
@@ -360,6 +361,45 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     expect(server.sent.some((patch) => patch.strict)).toBe(false);
   });
 
+  it("keeps someone else's notes when undoing an edit to them", async () => {
+    const noted: GameMap = {
+      ...start,
+      notes: [{ id: "note-1", x: 0, y: 0, text: "a" }],
+    };
+    const server = graphServer(noted);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    const write = (text: string) => (map: GameMap) => ({
+      ...map,
+      notes: [{ ...defined(map.notes)[0], text }],
+    });
+    ana.editMap(write("b"));
+    server.run();
+    // Bo's note ends where Ana's did, so only who wrote it last tells.
+    bo.editMap(write("c"));
+    server.run();
+    bo.editMap(write("b"));
+    server.run();
+    ana.undo();
+    server.run();
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(defined(map.notes)[0].text).toBe("b");
+    }
+  });
+
+  it("doesn't take back a batch of steps at once", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    await ready(server);
+    ana.edit((graph) => updateSector(graph, sector, { light: 96 }), "agent");
+    server.run();
+    expect(
+      ana.history.undoBatch("agent", ana.map, { isShared: true }),
+    ).toBeUndefined();
+    expect(ana.history.hasBatch("agent")).toBe(true);
+  });
+
   it("names the linedefs and sectors in the way", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
@@ -530,6 +570,7 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
     let current: FakeSocket | null = null;
     const history = createEditHistory({ limit: 50, groupDelay: 0 });
     const dropped: [string, string[] | undefined][] = [];
+    let isRefused = false;
     const live = openLiveMap({
       url: "ws://rooms.test/maps/x/live",
       secret: "s",
@@ -545,7 +586,9 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
       },
       onPeers: () => {},
       onIdle: () => {},
-      onRefused: () => {},
+      onRefused: () => {
+        isRefused = true;
+      },
       onConnected: () => {},
       onDropped: (reason, keys) => dropped.push([reason, keys]),
     });
@@ -566,9 +609,18 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
       get map() {
         return local;
       },
-      edit(change: (graph: MapGraph) => MapGraph) {
+      get refused() {
+        return isRefused;
+      },
+      edit(change: (graph: MapGraph) => MapGraph, batch?: string) {
         setIdSuffix(live.suffix, { isCounting: true });
         const next = graphMap(change(graphOf(local)), local);
+        const step = history.record(local, next, { batch });
+        local = next;
+        live.send(local, step === undefined ? {} : { step });
+      },
+      editMap(change: (map: GameMap) => GameMap) {
+        const next = change(local);
         const step = history.record(local, next);
         local = next;
         live.send(local, step === undefined ? {} : { step });
