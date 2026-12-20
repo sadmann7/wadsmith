@@ -312,31 +312,19 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     });
   });
 
-  it("leaves a line with an action of its own facing as it did beside a new lift", () => {
+  it("refuses a lift whose only wall already calls another lift", () => {
     const base = converted(liftMap);
     const [room, lift] = base.sectors;
     const first = landed(
       base,
       setRoomLift(base, lift.id, { trigger: "use", repeat: true }),
     );
-    const calls = (map: GameMap) =>
-      Object.entries(defined(map.graph).lines).filter(
-        ([, line]) =>
-          line.special !== 0 &&
-          defined(map.graph).sides[line.front].sector === room.id,
-      );
-    expect(calls(first)).toHaveLength(1);
-    const second = landed(
+    const second = landRoomEdit(
       first,
       setRoomLift(first, room.id, { trigger: "use", repeat: true, low: -64 }),
     );
-    const [id, line] = calls(first)[0];
-    expect(defined(second.graph).lines[id]).toMatchObject({
-      from: line.from,
-      to: line.to,
-      front: line.front,
-      special: line.special,
-      tag: line.tag,
+    expect(second).toMatchObject({
+      problem: expect.stringMatching(/would have no wall that works it/),
     });
   });
 
