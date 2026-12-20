@@ -28,6 +28,7 @@ interface BackupFile {
   version: number;
   lumps: unknown[];
   maps: {
+    slot: string;
     map: { graph: { kept: { name: string; ref?: unknown; data?: string }[] } };
   }[];
 }
@@ -110,15 +111,42 @@ describe("backing up an episode of imported maps", () => {
     ).toThrow();
   });
 
-  it("refuses a backup whose map names shared data past a map file's size", () => {
+  it("refuses a backup whose maps name shared data past what an episode holds", () => {
     const maps = megawad(mapSlots.slice(0, 2), noise(3 * 1024 * 1024));
-    const file = JSON.parse(serializeEpisode(episode, maps));
+    const file: BackupFile = JSON.parse(serializeEpisode(episode, maps));
     const [lump] = file.maps[0].map.graph.kept;
-    file.maps[0].map.graph.kept = Array.from({ length: 17 }, (_, index) => ({
-      name: `EXTRA${index}`,
-      ref: lump.ref,
-    }));
-    expect(() => parseEpisodeBackup(JSON.stringify(file))).toThrow("too large");
+    const [first] = file.maps;
+    const repeat = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        name: `EXTRA${index}`,
+        ref: lump.ref,
+      }));
+    const crafted = (perMap: number) =>
+      JSON.stringify({
+        ...file,
+        maps: mapSlots.map((slot) => ({
+          ...first,
+          slot,
+          map: {
+            ...first.map,
+            graph: { ...first.map.graph, kept: repeat(perMap) },
+          },
+        })),
+      });
+    expect(crafted(2).length).toBeLessThan(8 * 1024 * 1024);
+    expect(() => parseEpisodeBackup(crafted(2))).toThrow(
+      "more lump data than a backup can restore",
+    );
+    expect(parseEpisodeBackup(crafted(1)).maps).toHaveLength(36);
+  }, 120_000);
+
+  it("names the map a backup can't read", () => {
+    const maps = megawad(mapSlots.slice(0, 2), noise(16));
+    const file: BackupFile = JSON.parse(serializeEpisode(episode, maps));
+    file.maps[1].map.graph.kept[0].data = "not base64!";
+    expect(() => parseEpisodeBackup(JSON.stringify(file))).toThrow(
+      "MAP02 can't be read. A lump kept with the map is not valid.",
+    );
   });
 
   it("hands out no backup that is too big to restore", () => {

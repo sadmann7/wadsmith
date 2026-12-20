@@ -19,7 +19,6 @@ import { blankMap, starterMap } from "@/lib/map/starter-map";
 import {
   loadSavedMap,
   MapFileError,
-  maxFileBytes,
   parseMap,
   storedMap,
 } from "@/lib/map/storage";
@@ -598,6 +597,7 @@ export function parseEpisodeBackup(text: string) {
       : "Imported episode",
   );
   const used = new Set<string>();
+  const restored = { size: 0 };
   const maps = data.maps.map((value: Record<string, unknown>) => {
     const slot = String(value?.slot);
     if (!mapSlots.includes(slot) || used.has(slot)) {
@@ -611,8 +611,17 @@ export function parseEpisodeBackup(text: string) {
         ? (value.par as number)
         : null;
     const imported = importedField(value.imported);
-    const stored = shared ? withSharedLumps(value.map, shared) : value.map;
-    const entry = createMapEntry(episode.id, slot, parseMap(stored), {
+    let map: GameMap;
+    try {
+      map = parseMap(
+        shared ? withSharedLumps(value.map, shared, restored) : value.map,
+      );
+    } catch (error) {
+      throw error instanceof MapFileError
+        ? new MapFileError(`${slot} can't be read. ${error.message}`)
+        : error;
+    }
+    const entry = createMapEntry(episode.id, slot, map, {
       par,
       description:
         typeof value.description === "string"
@@ -733,30 +742,46 @@ function sharedLumps(value: unknown) {
   return value;
 }
 
-// Gives each lump that names shared data its own copy of it again. A map
-// can't come out larger than a map file may be, however often it names one.
-function withSharedLumps(map: unknown, shared: string[]) {
+// Shared data is copied into every lump that names it, so a restored episode
+// can outgrow its backup. This is past any episode the importer makes: 36
+// maps that each keep its 4 MB of lumps come to about 200 MB.
+const maxRestoredLumpBytes = 4 * maxBackupBytes;
+
+// Gives each lump that names shared data its own copy of it again, and adds
+// the map's lump data to the episode's total.
+function withSharedLumps(
+  map: unknown,
+  shared: string[],
+  total: { size: number },
+) {
   const graph = (map as { graph?: unknown } | null)?.graph as
     | Record<string, unknown>
     | null
     | undefined;
   if (typeof graph !== "object" || graph === null) return map;
-  let size = 0;
   const fill = (list: unknown) => {
     if (!Array.isArray(list)) return list;
-    return list.map((lump: { name?: unknown; ref?: unknown } | null) => {
-      const ref = lump?.ref;
-      if (ref === undefined) return lump;
-      const data = Number.isInteger(ref) ? shared[ref as number] : undefined;
-      if (data === undefined || Object.hasOwn(lump as object, "data")) {
-        throw new MapFileError("A lump the episode's maps share is missing.");
-      }
-      size += data.length;
-      if (size > maxFileBytes) {
-        throw new MapFileError("A map in the episode is too large.");
-      }
-      return { name: lump?.name, data };
-    });
+    return list.map(
+      (lump: { name?: unknown; ref?: unknown; data?: unknown } | null) => {
+        const ref = lump?.ref;
+        const data =
+          ref === undefined
+            ? lump?.data
+            : Number.isInteger(ref) && !Object.hasOwn(lump as object, "data")
+              ? shared[ref as number]
+              : undefined;
+        if (ref !== undefined && data === undefined) {
+          throw new MapFileError("A lump the episode's maps share is missing.");
+        }
+        total.size += typeof data === "string" ? data.length : 0;
+        if (total.size > maxRestoredLumpBytes) {
+          throw new MapFileError(
+            "The episode's maps keep more lump data than a backup can restore.",
+          );
+        }
+        return ref === undefined ? lump : { name: lump?.name, data };
+      },
+    );
   };
   return {
     ...(map as object),
