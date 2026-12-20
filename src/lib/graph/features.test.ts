@@ -4,7 +4,7 @@ import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { runAgentAction } from "@/lib/editor/agent-actions";
-import { checkMap } from "@/lib/map/checks";
+import { checkMap, getHasExit } from "@/lib/map/checks";
 import {
   addSwitchInRoom,
   addThing,
@@ -13,6 +13,7 @@ import {
   setRoomDoor,
   setRoomLift,
   updateLine,
+  updateSector,
   updateSwitch,
 } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
@@ -245,6 +246,70 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
       }
       expect(validateMap(after)).toEqual([]);
     }
+  });
+
+  it("puts an exit switch on a wall, cutting the wall for it", () => {
+    for (const wall of ["v1|v4", "v5|v6"]) {
+      const rooms = runAgentAction(twoRooms, "setLineAction", {
+        wall,
+        kind: "exit",
+      }).map;
+      const base = converted(twoRooms);
+      const after = landed(
+        base,
+        runAgentAction(base, "setLineAction", { wall, kind: "exit" }).map,
+      );
+      const unaligned = (line: string) =>
+        line.replaceAll(/"offsetX":-?\d+/g, '"offsetX":0');
+      expect(recordsOf(compileLumps(after)).lines.map(unaligned)).toEqual(
+        recordsOf(compileLumps(rooms)).lines.map(unaligned),
+      );
+      const graph = defined(after.graph);
+      const exits = Object.values(graph.lines).filter(
+        (line) => line.special === 11,
+      );
+      expect(exits).toHaveLength(1);
+      expect(graph.sides[exits[0].front]).toMatchObject({
+        middle: expect.stringMatching(/^SW/),
+        offsetX: 0,
+      });
+      expect(getHasExit(after)).toBe(true);
+      expect(validateMap(after)).toEqual([]);
+    }
+  });
+
+  it("refuses a lift that couldn't move, and one no wall could call", () => {
+    const base = converted(twoRooms);
+    const flat = landRoomEdit(
+      base,
+      setRoomLift(base, "s2", { trigger: "use", repeat: true }),
+    );
+    expect(flat).toMatchObject({
+      problem: expect.stringMatching(
+        /^Room 2: .*High height.*Nothing changed\.$/,
+      ),
+    });
+
+    const door = addWallDoor(base, "v2|v3", {
+      opensBy: "use",
+      closes: true,
+      texture: "BIGDOOR2",
+    });
+    if (!("map" in door)) throw new Error("No door.");
+    const withDoor = landed(base, door.map);
+    const raised = landed(
+      withDoor,
+      updateSector(withDoor, "s2", { floor: 64 }),
+    );
+    const idle = landRoomEdit(
+      raised,
+      setRoomLift(raised, "s2", { trigger: "use", repeat: true }),
+    );
+    expect(idle).toMatchObject({
+      problem: expect.stringMatching(
+        /^Room 2 would have no wall that works it/,
+      ),
+    });
   });
 
   it("leaves a line with an action of its own facing as it did beside a new lift", () => {

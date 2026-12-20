@@ -59,6 +59,13 @@ interface Built {
   line: (key: string) => { flags: number; special: number; tag: number } | null;
 }
 
+interface Piece {
+  id: string;
+  // The wall the piece was cut from.
+  key: string;
+  sides: { id: string; room: string | null; parent: string }[];
+}
+
 // Writes an edit made to the rooms of a map that keeps its graph back into
 // the graph, changing only the records the edit reaches. What the rooms
 // can't show stays as it was. The result is read back as rooms and must
@@ -129,6 +136,7 @@ export function reconcileRooms(
   };
   const sectorFor = (room: string | null) =>
     room === null ? null : (roomSector.get(room) ?? null);
+  const pieces: Piece[] = [];
 
   for (const id of view.lines) {
     const line = graph.lines[id];
@@ -268,12 +276,15 @@ export function reconcileRooms(
       const backRoom = sameWay ? wall.back : wall.front;
       const frontId = newId("d", next.sides);
       next.sides[frontId] = piece(parent.front, frontRoom, [parent.from, from]);
+      const sides = [{ id: frontId, room: frontRoom, parent: parent.front }];
       let backId: string | null = null;
       if (parent.back) {
         backId = newId("d", next.sides);
         next.sides[backId] = piece(parent.back, backRoom, [parent.to, to]);
+        sides.push({ id: backId, room: backRoom, parent: parent.back });
       }
       next.lines[id] = { ...parent, from, to, front: frontId, back: backId };
+      pieces.push({ id, key: wallKey(parent.from, parent.to), sides });
       continue;
     }
     const faces = build()?.faces(key);
@@ -309,8 +320,8 @@ export function reconcileRooms(
     if (line.back) delete next.sides[line.back];
   }
 
-  const settled = applyLineSettings(graph, view, after, next);
-  if (settled) return settled;
+  applyLineSettings(graph, view, after, next);
+  applyPieceSettings(view, after, next, pieces, kept);
 
   const usedSectors = new Set(
     Object.values(next.sides).map((side) => side.sector),
@@ -608,7 +619,7 @@ function applyLineSettings(
   view: RoomsView,
   after: GameMap,
   next: MapGraph,
-): { problem: string } | null {
+) {
   const was = view.map;
   const wasRooms = new Map(was.sectors.map((room) => [room.id, room]));
   const afterRooms = new Map(after.sectors.map((room) => [room.id, room]));
@@ -617,35 +628,11 @@ function applyLineSettings(
     if (!line) continue;
     const old = graph.lines[id];
     const key = wallKey(line.from, line.to);
-    const then: LineSettings = was.lines?.[key] ?? {};
-    const now: LineSettings = after.lines?.[key] ?? {};
-    let flags = line.flags;
-    for (const [flag, bit] of lineSettingFlags) {
-      if (Boolean(then[flag]) !== Boolean(now[flag])) {
-        flags = now[flag] ? flags | bit : flags & ~bit;
-      }
-    }
-    if (
-      line.back !== null &&
-      Boolean(then.blocksAll) !== Boolean(now.blocksAll)
-    ) {
-      flags = now.blocksAll ? flags | lineBlocks : flags & ~lineBlocks;
-    }
-    let { special, tag } = line;
-    if (!sameJson([then.action, then.raw], [now.action, now.raw])) {
-      if (now.action) {
-        special = lineSpecial(now.action) ?? 0;
-        tag = now.action.tag;
-      } else if (now.raw) {
-        ({ special, tag } = now.raw);
-      } else {
-        special = 0;
-        tag = 0;
-      }
-    }
-    if (flags !== line.flags || special !== line.special || tag !== line.tag) {
-      next.lines[id] = { ...line, flags, special, tag };
-    }
+    next.lines[id] = withSettings(
+      line,
+      was.lines?.[key] ?? {},
+      after.lines?.[key] ?? {},
+    );
     const wasSides = (old.back === null) === (line.back === null);
     for (const sideId of [line.front, line.back]) {
       if (!sideId || !wasSides) continue;
@@ -655,13 +642,7 @@ function applyLineSettings(
       const thenFace = face(was, wasRooms.get(thenRoom), key, isTwoSided);
       const nowFace = face(after, afterRooms.get(thenRoom), key, isTwoSided);
       const changed: Partial<GraphSide> = {};
-      for (const part of [
-        "upper",
-        "lower",
-        "middle",
-        "offsetX",
-        "offsetY",
-      ] as const) {
+      for (const part of [...faceParts, "offsetX", "offsetY"] as const) {
         if (thenFace[part] !== nowFace[part]) {
           (changed as Record<string, unknown>)[part] = nowFace[part];
         }
@@ -671,7 +652,92 @@ function applyLineSettings(
       }
     }
   }
-  return null;
+}
+
+const faceParts = ["upper", "lower", "middle"] as const;
+
+// A piece cut from a wall starts as its parent, then takes the action and
+// the textures the edit names for it, such as a switch on one piece. A face
+// that takes a texture takes its alignment too.
+function applyPieceSettings(
+  view: RoomsView,
+  after: GameMap,
+  next: MapGraph,
+  pieces: Piece[],
+  kept: Set<string>,
+) {
+  const was = view.map;
+  const wasRooms = new Map(was.sectors.map((room) => [room.id, room]));
+  const afterRooms = new Map(after.sectors.map((room) => [room.id, room]));
+  for (const { id, key: parentKey, sides } of pieces) {
+    const line = next.lines[id];
+    const key = wallKey(line.from, line.to);
+    next.lines[id] = withSettings(
+      line,
+      was.lines?.[parentKey] ?? {},
+      after.lines?.[key] ?? {},
+    );
+    const isTwoSided = line.back !== null;
+    for (const side of sides) {
+      const thenRoom = view.sideRooms.get(side.parent);
+      if (!thenRoom || !side.room) continue;
+      const room = afterRooms.get(side.room);
+      const then = face(was, wasRooms.get(thenRoom), parentKey, isTwoSided);
+      const now = face(after, room, key, isTwoSided);
+      // The room tools name a cut piece's texture only when they set one.
+      const named: Partial<Record<(typeof faceParts)[number], string>> =
+        isTwoSided
+          ? (after.lines?.[key]?.sides?.[side.room] ?? {})
+          : { middle: room?.wallOverrides?.[key] };
+      const changed = faceParts.filter(
+        (part) => named[part] !== undefined && then[part] !== now[part],
+      );
+      if (changed.length === 0) continue;
+      const refaced = { ...next.sides[side.id] };
+      for (const part of changed) refaced[part] = now[part] ?? noTexture;
+      refaced.offsetX = now.offsetX ?? 0;
+      refaced.offsetY = now.offsetY ?? 0;
+      next.sides[side.id] = refaced;
+      if (changed.length === faceParts.length || !isTwoSided) {
+        kept.delete(`${key}|${side.room}`);
+      }
+    }
+  }
+}
+
+// A line with the flags and action the rooms changed on its wall.
+function withSettings(
+  line: GraphLine,
+  then: LineSettings,
+  now: LineSettings,
+): GraphLine {
+  let flags = line.flags;
+  for (const [flag, bit] of lineSettingFlags) {
+    if (Boolean(then[flag]) !== Boolean(now[flag])) {
+      flags = now[flag] ? flags | bit : flags & ~bit;
+    }
+  }
+  if (
+    line.back !== null &&
+    Boolean(then.blocksAll) !== Boolean(now.blocksAll)
+  ) {
+    flags = now.blocksAll ? flags | lineBlocks : flags & ~lineBlocks;
+  }
+  let { special, tag } = line;
+  if (!sameJson([then.action, then.raw], [now.action, now.raw])) {
+    if (now.action) {
+      special = lineSpecial(now.action) ?? 0;
+      tag = now.action.tag;
+    } else if (now.raw) {
+      ({ special, tag } = now.raw);
+    } else {
+      special = 0;
+      tag = 0;
+    }
+  }
+  return flags === line.flags && special === line.special && tag === line.tag
+    ? line
+    : { ...line, flags, special, tag };
 }
 
 // What one side of a wall shows in a room map, with the textures the room

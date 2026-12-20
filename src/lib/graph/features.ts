@@ -8,6 +8,7 @@ import type {
 
 import { compiledSectorTags } from "@/lib/map/edit";
 import { sectorEdges, wallKey } from "@/lib/map/geometry";
+import { inspectMap } from "@/lib/map/validate";
 import { compileLumps } from "@/lib/wad/compile";
 import { packWad } from "@/lib/wad/pack";
 import { readMaps } from "@/lib/wad/read-map";
@@ -74,6 +75,10 @@ export function reconcileFeatures(
   if (before.sectors.length !== count || after.sectors.length < count) {
     return { problem: unkept };
   }
+  const flat = inspectMap(plainRooms(tagged)).warnings.find((issue) =>
+    issue.id.startsWith("lift-flat:"),
+  );
+  if (flat) return { problem: `${flat.message} Nothing changed.` };
 
   const target: GameMap = {
     ...plain,
@@ -123,6 +128,7 @@ export function reconcileFeatures(
     wasLines.set(keyOf(before, line), line);
   }
   const controls: DoomLine[] = [];
+  const worked = new Set<number>();
   for (const built of after.lines) {
     if (!isRoomLine(after, built)) {
       controls.push(built);
@@ -150,6 +156,12 @@ export function reconcileFeatures(
     // one faces as built, whichever way the cut that made it left it. A line
     // that keeps a special of its own keeps its facing.
     const isRetriggered = built.special !== 0 && built.special !== old.special;
+    if (isRetriggered) {
+      for (const [, side] of sides) worked.add(side.sector);
+      after.sectors.forEach((sector, index) => {
+        if (built.tag > 0 && sector.tag === built.tag) worked.add(index);
+      });
+    }
     if (
       line.back !== null &&
       (isRetriggered || (isTurned && built.special === 0))
@@ -198,6 +210,20 @@ export function reconcileFeatures(
     }
   }
 
+  // A door or lift that opens to a press or a step needs a wall to take its
+  // special, and a wall with an action of its own keeps that one.
+  const idle = tagged.sectors.find(
+    (room, index) =>
+      (room.door?.opensBy === "use" ||
+        room.lift?.trigger === "use" ||
+        room.lift?.trigger === "walk") &&
+      !worked.has(index),
+  );
+  if (idle) {
+    return {
+      problem: `${idle.name} would have no wall that works it, since the walls around it have actions of their own, so nothing changed.`,
+    };
+  }
   const added = addControls(next, after, controls, count, sectorOf);
   if (added) return added;
   return { graph: next, view: roomsView(next), rooms: landed.rooms };
@@ -415,11 +441,16 @@ function withFreeTags(graph: MapGraph, map: GameMap): GameMap {
   return { ...map, sectors };
 }
 
+function plainRooms(map: GameMap): GameMap {
+  const rooms = { ...map };
+  delete rooms.graph;
+  return rooms;
+}
+
 // The records the room compiler builds for a room map, read back.
 function build(map: GameMap): DoomMap | null {
   try {
-    const rooms = { ...map };
-    delete rooms.graph;
+    const rooms = plainRooms(map);
     const [doom] = readMaps([
       {
         name: "rooms.wad",
