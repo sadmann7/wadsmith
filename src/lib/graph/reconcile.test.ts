@@ -6,7 +6,7 @@ import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { createEditHistory } from "@/lib/editor/edit-history";
-import { setRoomDoor, splitWall, updateSector } from "@/lib/map/edit";
+import { splitWall, updateSector } from "@/lib/map/edit";
 import { wallKey } from "@/lib/map/geometry";
 import { drawLines, joinRooms } from "@/lib/map/reshape";
 import { starterMap } from "@/lib/map/starter-map";
