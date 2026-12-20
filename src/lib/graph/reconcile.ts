@@ -31,7 +31,8 @@ import {
 } from "./rooms-view";
 
 export type Reconciled =
-  | { graph: MapGraph; view: RoomsView }
+  // Each edited room's id beside the sector it landed on.
+  | { graph: MapGraph; view: RoomsView; rooms: Map<string, string> }
   | { problem: string };
 
 type Wall = Extract<RoomWall, { from: string }>;
@@ -354,7 +355,7 @@ export function reconcileRooms(
 
   const nextView = roomsView(next);
   return showsEdit(nextView.map, after, kept)
-    ? { graph: next, view: nextView }
+    ? { graph: next, view: nextView, rooms: roomSector }
     : {
         problem: unverified,
       };
