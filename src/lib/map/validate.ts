@@ -1206,6 +1206,7 @@ function validateLines(
       if (stuck.length > 0) add("line-stuck", stuck.join(" "), warnings);
     } else if (
       getIsTeleport(action.kind) &&
+      map.sectors.some((sector) => sector.tag === action.tag) &&
       !map.sectors.some(
         (sector) =>
           sector.tag === action.tag &&

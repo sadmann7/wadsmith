@@ -8,6 +8,7 @@ import { checkMap } from "@/lib/map/checks";
 import {
   addSwitchInRoom,
   addThing,
+  freeTag,
   setLineTarget,
   setRoomDoor,
   setRoomLift,
@@ -25,7 +26,7 @@ import { compileLumps } from "@/lib/wad/compile";
 import { withoutFeatures } from "./features";
 import { convertToGraph } from "./model";
 import { landRoomEdit } from "./room-edits";
-import { liftMap, twoRooms } from "./test-maps";
+import { liftMap, turnedRooms, twoRooms } from "./test-maps";
 import { graphTwin, recordsOf } from "./test-twin";
 
 const maps: [string, GameMap][] = [
@@ -211,23 +212,87 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     );
   });
 
-  it("makes a door in a wall two rooms share", () => {
+  it("makes a door in a wall two rooms share, facing as the rooms build it", () => {
     const door = { opensBy: "use" as const, closes: true, texture: "BIGDOOR2" };
-    const rooms = addWallDoor(twoRooms, "v2|v3", door);
-    const base = converted(twoRooms);
-    expect(base.sectors.map((sector) => sector.vertices)).toEqual(
-      twoRooms.sectors.map((sector) => sector.vertices),
-    );
-    const edited = addWallDoor(base, "v2|v3", door);
-    if (!("map" in rooms) || !("map" in edited)) throw new Error("No door.");
-    const after = landed(base, edited.map);
-    expect(recordsOf(compileLumps(after))).toEqual(
-      recordsOf(compileLumps(rooms.map)),
-    );
-    expect(validateMap(after)).toEqual([]);
+    for (const map of [twoRooms, turnedRooms]) {
+      const rooms = addWallDoor(map, "v2|v3", door);
+      const base = converted(map);
+      expect(base.sectors.map((sector) => sector.vertices)).toEqual(
+        map.sectors.map((sector) => sector.vertices),
+      );
+      const edited = addWallDoor(base, "v2|v3", door);
+      if (!("map" in rooms) || !("map" in edited)) throw new Error("No door.");
+      const after = landed(base, edited.map);
+      // A cut wall keeps its side's alignment, which the rooms start again.
+      const unaligned = (line: string) =>
+        line.replaceAll(/"offsetX":-?\d+/g, '"offsetX":0');
+      expect(recordsOf(compileLumps(after)).lines.map(unaligned)).toEqual(
+        recordsOf(compileLumps(rooms.map)).lines.map(unaligned),
+      );
+      expect(recordsOf(compileLumps(after)).sectors).toEqual(
+        recordsOf(compileLumps(rooms.map)).sectors,
+      );
+      const faces = Object.values(defined(after.graph).lines).filter(
+        (line) => line.special === 1,
+      );
+      expect(faces).toHaveLength(2);
+      for (const line of faces) {
+        expect(defined(after.graph).sides[defined(line.back)].sector).toBe(
+          edited.id,
+        );
+        expect(defined(after.graph).sides[line.front].offsetX).toBe(0);
+      }
+      expect(validateMap(after)).toEqual([]);
+    }
   });
 
-  it("undoes to the graph it had before the door", () => {
+  it("leaves a line with an action of its own facing as it did beside a new lift", () => {
+    const base = converted(liftMap);
+    const [room, lift] = base.sectors;
+    const first = landed(
+      base,
+      setRoomLift(base, lift.id, { trigger: "use", repeat: true }),
+    );
+    const calls = (map: GameMap) =>
+      Object.entries(defined(map.graph).lines).filter(
+        ([, line]) =>
+          line.special !== 0 &&
+          defined(map.graph).sides[line.front].sector === room.id,
+      );
+    expect(calls(first)).toHaveLength(1);
+    const second = landed(
+      first,
+      setRoomLift(first, room.id, { trigger: "use", repeat: true }),
+    );
+    const [id, line] = calls(first)[0];
+    expect(defined(second.graph).lines[id]).toMatchObject({
+      from: line.from,
+      to: line.to,
+      front: line.front,
+      special: line.special,
+      tag: line.tag,
+    });
+  });
+
+  it("aims a line at a room with a tag the graph doesn't use", () => {
+    const base = converted(testMap);
+    const graph = defined(base.graph);
+    const [hidden] = Object.keys(graph.lines);
+    const crowded: GameMap = {
+      ...base,
+      graph: {
+        ...graph,
+        lines: { ...graph.lines, [hidden]: { ...graph.lines[hidden], tag: 1 } },
+        sectors: {
+          ...graph.sectors,
+          unseen: { ...Object.values(graph.sectors)[0], tag: 2 },
+        },
+      },
+    };
+    expect(freeTag(crowded)).toBe(3);
+  });
+
+  it("leaves the map it was given as it was", () => {
     const base = converted(withoutFeatures(testMap));
     const door = base.sectors[testMap.sectors.findIndex((room) => room.door)];
     const after = landed(

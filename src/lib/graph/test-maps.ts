@@ -83,3 +83,9 @@ export const twoRooms: GameMap = {
   things: [{ id: "player-1", kind: "player", x: 96, y: 160, angle: 0 }],
   switches: [],
 };
+
+// The same rooms with the shared wall facing the other way.
+export const turnedRooms: GameMap = {
+  ...twoRooms,
+  lines: { "v2|v3": { front: "s2" } },
+};

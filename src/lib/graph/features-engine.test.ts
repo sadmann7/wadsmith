@@ -28,11 +28,12 @@ import {
 } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
 import { testMap } from "@/lib/map/test-map";
+import { addWallDoor } from "@/lib/map/wall-door";
 import { compileLumps, compileMap } from "@/lib/wad/compile";
 import { packWad } from "@/lib/wad/pack";
 import { readMaps } from "@/lib/wad/read-map";
 
-import { liftMap } from "./test-maps";
+import { liftMap, twoRooms } from "./test-maps";
 import { graphTwin, sectorShapes } from "./test-twin";
 
 afterEach(stopGames);
@@ -120,6 +121,30 @@ describe.skipIf(!ready)(
       expect(Math.max(...heights)).toBe(92);
       expect(heights.at(-1)).toBe(doorFloor);
     }, 60_000);
+
+    it("opens a door made in a shared wall from either room", async () => {
+      const made = addWallDoor(twoRooms, "v2|v3", {
+        opensBy: "use",
+        closes: true,
+        texture: "BIGDOOR2",
+      });
+      if (!("map" in made)) throw new Error("No door.");
+      for (const [x, angle] of [
+        [330, 0],
+        [420, 180],
+      ]) {
+        const seen = await bothWays(
+          playerAt(made.map, x, 160, angle),
+          async (game, step) => {
+            await use(game, step);
+            await step(3000);
+          },
+        );
+        const index = made.map.sectors.findIndex((room) => room.id === made.id);
+        expect(seen[0][4][index][1]).toBe(0);
+        expect(Math.max(...seen.map((line) => line[4][index][1]))).toBe(124);
+      }
+    }, 120_000);
 
     it("lowers a lift to use, to its neighbor and to a low height of its own", async () => {
       for (const low of [undefined, -64]) {

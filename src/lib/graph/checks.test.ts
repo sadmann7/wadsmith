@@ -110,6 +110,24 @@ describe("checks on linedefs and sectors", () => {
     );
   });
 
+  it("lets a shown teleporter land in a sector the rooms don't show", () => {
+    const graph = defined(base.graph);
+    const [id, line] = defined(
+      Object.entries(graph.lines).find(([, item]) => item.back !== null),
+    );
+    const map = graphMap({
+      ...graph,
+      lines: { ...graph.lines, [id]: { ...line, special: 97, tag: 7 } },
+      sectors: {
+        ...graph.sectors,
+        unseen: { ...Object.values(graph.sectors)[0], tag: 7 },
+      },
+    });
+    expect(
+      validateMap(map).filter((issue) => issue.id.startsWith("line-")),
+    ).toEqual([]);
+  });
+
   it("lets a shown line act on a sector the rooms don't show", () => {
     const graph = defined(base.graph);
     const [id, line] = defined(

@@ -135,7 +135,7 @@ export function reconcileFeatures(
     const sides = sidePairs(before, old, after, built, isTurned);
     if (!sides) return { problem: unkept };
     const isSame =
-      !isTurned &&
+      (!isTurned || old.special !== 0) &&
       old.flags === built.flags &&
       old.special === built.special &&
       old.tag === built.tag &&
@@ -146,11 +146,23 @@ export function reconcileFeatures(
     let line = next.lines[id];
     const isDetail =
       built.back !== null && sides[0][1].sector === sides[1]?.[1].sector;
-    if (isTurned) {
+    // The game works a special from its line's front, so a line that takes
+    // one faces as built, whichever way the cut that made it left it. A line
+    // that keeps a special of its own keeps its facing.
+    const isRetriggered = built.special !== 0 && built.special !== old.special;
+    if (
+      line.back !== null &&
+      (isRetriggered || (isTurned && built.special === 0))
+    ) {
       const front = sectorOf(sides[0][1].sector);
-      if (isDetail || line.back === null || !front) return { problem: unkept };
-      if (next.sides[line.front].sector !== front) {
-        if (next.sides[line.back].sector !== front) return { problem: unkept };
+      const from = next.vertices[line.from];
+      const isFacing = isDetail
+        ? spot(from.x, from.y) === spotOf(after, built.start)
+        : next.sides[line.front].sector === front;
+      if (!isFacing) {
+        if (!isDetail && next.sides[line.back].sector !== front) {
+          return { problem: unkept };
+        }
         line = {
           ...line,
           from: line.to,
@@ -362,8 +374,9 @@ function withFeatureDefaults(map: GameMap, was: GameMap): GameMap {
   for (const lift of lifts) {
     for (const { from, to } of sectorEdges(lift)) {
       const key = wallKey(from, to);
-      if (!lines[key]?.front) continue;
-      const settings = { ...lines[key] };
+      const line = lines[key];
+      if (!line?.front || line.action || line.raw) continue;
+      const settings = { ...line };
       delete settings.front;
       lines[key] = settings;
     }

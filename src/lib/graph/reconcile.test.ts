@@ -122,11 +122,6 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
     expect(after.graph?.source).toEqual(imported.graph?.source);
   });
 
-  it("refuses a door", () => {
-    const after = setRoomDoor(map, room.id, {} as never);
-    expect("problem" in landRoomEdit(map, after)).toBe(true);
-  });
-
   it("measures the back of a cut two-sided wall from its own start", () => {
     const graph = defined(map.graph);
     const [parentId, parent] = defined(
