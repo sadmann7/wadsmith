@@ -1,0 +1,184 @@
+// The editor's side of syncing a map that keeps its linedefs and sectors:
+// the map it shows while its own edits wait for the server, what an edit
+// wrote, and when an undo or redo may still go out. docs/graph-sync.md has
+// the rules. It imports nothing but the patch code it shares with the rooms
+// server, so the TLA-ts model runs it as is.
+import {
+  applyGraphPatch,
+  diffGraphs,
+  fitGraphPatch,
+  type GraphCollection,
+  graphCollections,
+  type GraphPatch,
+  type LandedGraphPatch,
+} from "@rooms/graph-patch";
+
+// A record, or one field of it, that an edit wrote.
+export interface GraphPath {
+  name: GraphCollection;
+  key: string;
+  field?: string;
+}
+
+// An undo step on a graph: the patch that made it, the one that takes it
+// back, and what it wrote, all kept from when it was made.
+export interface GraphStep {
+  redo: GraphPatch;
+  undo: GraphPatch;
+  paths: GraphPath[];
+}
+
+// For each record someone else wrote, the newest step there was when the
+// write was heard, for the whole record, for any part of it and per field.
+// Steps up to that one are no longer this editor's there.
+export type GraphMarks = Record<
+  string,
+  { whole: number; any: number; fields: Record<string, number> }
+>;
+
+// The graph with the editor's waiting edits on top, each as the server will
+// land it, leaving off any it will turn away.
+export function showGraph<T extends object>(
+  confirmed: T,
+  pending: readonly GraphPatch[],
+): T {
+  let graph = confirmed;
+  for (const patch of pending) {
+    const fit = fitGraphPatch(graph, loose(patch));
+    if ("patch" in fit) graph = applyGraphPatch(graph, fit.patch);
+  }
+  return graph;
+}
+
+// Whether a waiting edit still lands on the graph as shown.
+export function getFitsGraph(graph: object, patch: GraphPatch) {
+  return "patch" in fitGraphPatch(graph, loose(patch));
+}
+
+// The records added or removed and the fields changed, as a patch landed on
+// the graph it was applied to.
+export function graphPathsOf(
+  patch: LandedGraphPatch,
+  before: object,
+): GraphPath[] {
+  const graph = before as Record<string, Record<string, unknown> | undefined>;
+  const paths: GraphPath[] = [];
+  for (const name of graphCollections) {
+    for (const key of Object.keys(patch.set?.[name] ?? {})) {
+      paths.push({ name, key });
+    }
+    for (const [key, fields] of Object.entries(patch.merge?.[name] ?? {})) {
+      const old = graph[name]?.[key] as Record<string, unknown> | undefined;
+      for (const [field, value] of Object.entries(fields)) {
+        if (old && (old[field] ?? null) === value) continue;
+        paths.push({ name, key, field });
+      }
+    }
+  }
+  return paths;
+}
+
+export function graphStepOf(
+  before: object,
+  after: object,
+): GraphStep | undefined {
+  const redo = diffGraphs(before, after, 0);
+  if (!redo.set && !redo.merge) return undefined;
+  return {
+    redo,
+    undo: diffGraphs(after, before, 0),
+    paths: graphPathsOf(redo, before),
+  };
+}
+
+// Notes someone else's writes, as heard when the newest step was `newest`.
+export function markGraphWrites(
+  marks: GraphMarks,
+  paths: readonly GraphPath[],
+  newest: number,
+) {
+  for (const { name, key, field } of paths) {
+    const record = recordOf(name, key);
+    const mark = (marks[record] ??= { whole: 0, any: 0, fields: {} });
+    mark.any = newest;
+    if (field === undefined) mark.whole = newest;
+    else mark.fields[field] = newest;
+  }
+}
+
+// Forgets marks older than every step left, which can't stop any of them.
+export function pruneGraphMarks(marks: GraphMarks, oldest: number) {
+  for (const [record, mark] of Object.entries(marks)) {
+    if (mark.any < oldest) delete marks[record];
+  }
+}
+
+// Whether someone else wrote any of what step `id` wrote since it was made.
+export function getIsMarked(
+  marks: GraphMarks,
+  paths: readonly GraphPath[],
+  id: number,
+) {
+  return paths.some(({ name, key, field }) => {
+    const mark = marks[recordOf(name, key)];
+    if (!mark) return false;
+    if (field === undefined) return mark.any >= id;
+    return mark.whole >= id || (mark.fields[field] ?? 0) >= id;
+  });
+}
+
+// An undo or redo of step `id` on the graph shown, with the patch to send,
+// or null when the step has to be dropped: someone else wrote over it, or
+// it no longer fits. It never lands in part.
+export function restoreGraph<T extends object>(
+  graph: T,
+  step: GraphStep,
+  id: number,
+  marks: GraphMarks,
+  direction: "undo" | "redo",
+): { graph: T; patch: GraphPatch } | null {
+  if (getIsMarked(marks, step.paths, id)) return null;
+  const made = direction === "undo" ? step.undo : step.redo;
+  const fit = fitGraphPatch(graph, loose(made));
+  if ("error" in fit) return null;
+  return {
+    graph: applyGraphPatch(graph, fit.patch),
+    patch: { ...made, strict: true },
+  };
+}
+
+const recordNames: Record<GraphCollection, string> = {
+  vertices: "vertex",
+  lines: "linedef",
+  sides: "sidedef",
+  sectors: "sector",
+  things: "thing",
+};
+
+const namedAtMost = 3;
+
+// The records a refusal names, as "linedef l12, sector s3 and 2 more".
+export function describeGraphKeys(keys: readonly string[]) {
+  const named = keys.flatMap((key) => {
+    const at = key.indexOf(":");
+    const name = key.slice(0, at) as GraphCollection;
+    return Object.hasOwn(recordNames, name)
+      ? [`${recordNames[name]} ${key.slice(at + 1)}`]
+      : [];
+  });
+  if (named.length === 0) return "";
+  const shown = named.slice(0, namedAtMost);
+  const rest = named.length - shown.length;
+  if (rest > 0) return `${shown.join(", ")} and ${rest} more`;
+  if (shown.length === 1) return shown[0];
+  return `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+}
+
+function loose(patch: GraphPatch): GraphPatch {
+  const { strict, ...rest } = patch;
+  return strict ? rest : patch;
+}
+
+function recordOf(name: string, key: string) {
+  return JSON.stringify([name, key]);
+}

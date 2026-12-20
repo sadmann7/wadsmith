@@ -1,9 +1,9 @@
-import { diffMaps, getIsEmptyPatch } from "@rooms/map-patch";
-
 import type { GameMap } from "@/lib/map/types";
 
-import { parseMap } from "@/lib/map/storage";
+import { parseMap, storedMap } from "@/lib/map/storage";
 import { getIsOffline } from "@/lib/offline";
+
+import { getIsSameLiveMap } from "./live";
 
 // How a map in this browser is tied to its online copy: the copy's id, the
 // edit secret when this browser may change it, the revision this browser last
@@ -59,7 +59,7 @@ export function createCloudApi(base: string, send = fetch): CloudApi {
     async create(map) {
       const { status, body } = await call("/maps", {
         method: "POST",
-        body: JSON.stringify(map),
+        body: JSON.stringify(storedMap(map)),
       });
       if (status !== 201) throw failure(body);
       const { id, secret, revision } = body;
@@ -87,7 +87,7 @@ export function createCloudApi(base: string, send = fetch): CloudApi {
         {
           method: "PUT",
           headers: { Authorization: `Bearer ${link.secret}` },
-          body: JSON.stringify(map),
+          body: JSON.stringify(storedMap(map)),
         },
       );
       if (status === 200) return { kind: "saved", revision: revisionOf(body) };
@@ -157,7 +157,7 @@ export async function syncMap(
     if (
       written.kind === "conflict" &&
       written.map.name === map.name &&
-      getIsEmptyPatch(diffMaps(written.map, map))
+      getIsSameLiveMap(written.map, map)
     ) {
       return {
         kind: "pushed",

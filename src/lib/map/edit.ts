@@ -1801,11 +1801,23 @@ export function pruneUnused(map: GameMap): GameMap {
 }
 
 let idSuffix = "";
+let isCounted = false;
 
 // Ids made from now on end with these letters. Each browser editing an
 // online map has its own, so two of them adding at once never pick one id.
-export function setIdSuffix(suffix: string) {
+// Counted ids also never come back after a delete, which an online map that
+// keeps its linedefs and sectors needs, since others' undo goes by id.
+export function setIdSuffix(suffix: string, { isCounting = false } = {}) {
   idSuffix = suffix;
+  isCounted = isCounting;
+}
+
+// An id for a new linedef, sidedef, sector, vertex or thing. Offline it is
+// the one the caller makes.
+export function graphId(prefix: string, taken: object, local: () => string) {
+  return isCounted && idSuffix
+    ? countedIds(prefix, Object.keys(taken), 1)[0]
+    : local();
 }
 
 export function nextId(prefix: string, used: Iterable<string>) {
@@ -1813,6 +1825,7 @@ export function nextId(prefix: string, used: Iterable<string>) {
 }
 
 export function nextIds(prefix: string, used: Iterable<string>, count: number) {
+  if (isCounted && idSuffix) return countedIds(prefix, used, count);
   let highest = 0;
   for (const id of used) {
     if (!id.startsWith(prefix)) continue;
@@ -1823,6 +1836,20 @@ export function nextIds(prefix: string, used: Iterable<string>, count: number) {
     { length: count },
     (_, index) => `${prefix}${highest + 1 + index}${idSuffix}`,
   );
+}
+
+let counted = 0;
+
+function countedIds(prefix: string, used: Iterable<string>, count: number) {
+  const taken = new Set(used);
+  return Array.from({ length: count }, () => {
+    let id: string;
+    do {
+      counted += 1;
+      id = `${prefix}${counted}${idSuffix}`;
+    } while (taken.has(id));
+    return id;
+  });
 }
 
 function looksOf(sector: Sector) {

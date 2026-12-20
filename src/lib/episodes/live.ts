@@ -1,4 +1,11 @@
 import {
+  applyGraphPatch,
+  diffGraphs,
+  type GraphPatch,
+  graphPatchVersion,
+  type LandedGraphPatch,
+} from "@rooms/graph-patch";
+import {
   applyPatch,
   diffMaps,
   fitPatch,
@@ -14,6 +21,13 @@ import {
 
 import type { GameMap, Point } from "@/lib/map/types";
 
+import {
+  getFitsGraph,
+  type GraphPath,
+  graphPathsOf,
+  showGraph,
+} from "@/lib/graph/graph-sync";
+import { graphMap } from "@/lib/graph/rooms-view";
 import { setIdSuffix } from "@/lib/map/edit";
 
 export interface LivePeer {
@@ -25,6 +39,21 @@ export interface LivePeer {
 export interface LivePatch extends MapPatch {
   // Replaying pending edits can hide a matching write from the visible diff.
   received?: { before: GameMap; patch: MapPatch };
+  // A map that keeps its linedefs and sectors comes whole, as its rooms are
+  // read from its graph again.
+  map?: GameMap;
+  // The graph records and fields someone else wrote.
+  wrote?: GraphPath[];
+  // The undo steps whose edits the server turned away.
+  refused?: number[];
+}
+
+// What goes with an edit to a map that keeps its linedefs and sectors.
+export interface LiveSendOptions {
+  // The undo step the edit belongs to, which a refusal takes away.
+  step?: number;
+  // The patch an undo or redo sends as it is, instead of what changed.
+  graph?: GraphPatch;
 }
 
 export interface LiveEvents {
@@ -39,8 +68,9 @@ export interface LiveEvents {
   // Whether the link is connected, for showing it.
   onConnected: (connected: boolean) => void;
   // The server turned an edit away, which then came off the map shown, or
-  // "changed" when it left out fields someone else changed first.
-  onDropped: (reason: string) => void;
+  // "changed" when it left out fields someone else changed first. On a map
+  // that keeps its linedefs and sectors, keys names the records in the way.
+  onDropped: (reason: string, keys?: string[]) => void;
 }
 
 interface LiveOptions extends LiveEvents {
@@ -53,6 +83,8 @@ interface LiveOptions extends LiveEvents {
   // Where the browser says it went offline or came back.
   network?: EventTarget | null;
 }
+
+type SentPatch = MapPatch & { graph?: GraphPatch };
 
 const cursorEveryMs = 100;
 const reconnectMs = [1000, 2000, 5000, 10_000, 30_000];
@@ -69,8 +101,8 @@ let ownSuffix = randomSuffix();
 
 // Whether ids made from now on are for an online map, which others may add
 // to at the same moment.
-export function setOnlineIds(isOnline: boolean) {
-  setIdSuffix(isOnline ? ownSuffix : "");
+export function setOnlineIds(isOnline: boolean, { isGraph = false } = {}) {
+  setIdSuffix(isOnline ? ownSuffix : "", { isCounting: isGraph });
 }
 
 // One browser's live link to a map's online copy. The server orders every
@@ -97,7 +129,12 @@ export function openLiveMap({
   let revision = 0;
   let suffix = ownSuffix;
   let sent = 0;
-  const pending: { id: number; patch: MapPatch }[] = [];
+  const pending: { id: number; patch: SentPatch; step?: number }[] = [];
+  // A map that keeps its linedefs and sectors is sent as graph patches, and
+  // only to a server that says it reads them.
+  const isGraph = Boolean(map.graph);
+  let canSendGraph = false;
+  let confirmedView: GameMap | null = null;
   let isSkipped = false;
   const peers = new Map<number, LivePeer>();
   let socket: WebSocket | null = null;
@@ -119,10 +156,52 @@ export function openLiveMap({
       socket.send(JSON.stringify(message));
     }
   };
+  const postPatch = (id: number, patch: SentPatch) => {
+    if (isGraph && !canSendGraph) return;
+    post({ type: "patch", id, patch });
+  };
+
+  // The same as replay, for a map that keeps its linedefs and sectors. Its
+  // rooms are read from the graph again whenever the graph shown changes.
+  const replayGraph = (heard: Pick<LivePatch, "wrote" | "refused"> = {}) => {
+    if (!confirmed?.graph) return;
+    let meta = confirmed;
+    let graph = confirmed.graph;
+    for (const { patch } of pending) {
+      const { graph: part, ...rest } = patch;
+      // The server lands an edit whole or not at all.
+      if (part && !getFitsGraph(graph, part)) continue;
+      const kept = keepNewerEdits(rest, meta);
+      if (part && kept.isSkipped) continue;
+      const fit = fitPatch(meta, kept.patch);
+      if ("error" in fit) continue;
+      if (part) graph = showGraph(graph, [part]);
+      meta = applyPatch(meta, fit.patch);
+    }
+    const graphChange = diffGraphs(shown.graph ?? {}, graph, 0);
+    const isChanged =
+      Boolean(graphChange.set || graphChange.merge) ||
+      !getIsEmptyPatch(diffMaps(detailsOf(shown), detailsOf(meta))) ||
+      meta.name !== shown.name;
+    const renamed = meta.name !== shown.name ? (meta.name ?? null) : undefined;
+    if (isChanged) shown = graphMap(graph, meta);
+    const isHeard =
+      (heard.wrote?.length ?? 0) > 0 || (heard.refused?.length ?? 0) > 0;
+    if (!isChanged && !isHeard) return;
+    events.onChange({
+      ...(renamed !== undefined && { fields: { name: renamed } }),
+      ...(isChanged && { map: shown }),
+      ...heard,
+    });
+  };
 
   // Shows the confirmed map with this browser's edits on top, and hands the
   // editor what that changed.
   const replay = (received?: LivePatch["received"]) => {
+    if (isGraph) {
+      replayGraph();
+      return;
+    }
     if (!confirmed) return;
     let next = confirmed;
     // Each waiting edit lands as the server will land it, and one it will
@@ -197,6 +276,7 @@ export function openLiveMap({
           client,
           member,
           suffix,
+          ...(isGraph && { graph: graphPatchVersion }),
         }),
       ),
     );
@@ -225,9 +305,18 @@ export function openLiveMap({
           ownSuffix = data.suffix;
           suffix = data.suffix;
         }
-        setIdSuffix(suffix);
+        setIdSuffix(suffix, { isCounting: isGraph });
         revision = Number(data.revision);
         confirmed = data.map as GameMap;
+        confirmedView = null;
+        canSendGraph = Number(data.graph) >= graphPatchVersion;
+        // An online copy kept as rooms can't take graph patches.
+        if (isGraph && !confirmed.graph) {
+          stopped = true;
+          opened.close();
+          events.onRefused();
+          return;
+        }
         peers.clear();
         for (const peer of (data.peers as LivePeer[] | undefined) ?? []) {
           peers.set(peer.peer, { peer: peer.peer, name: peer.name, at: null });
@@ -239,9 +328,7 @@ export function openLiveMap({
         replay();
         // Edits not confirmed before a drop go again. The server skips any
         // it already took.
-        for (const { id, patch } of pending) {
-          post({ type: "patch", id, patch });
-        }
+        for (const { id, patch } of pending) postPatch(id, patch);
         idle();
       } else if (data.type === "join") {
         const peer = Number(data.peer);
@@ -265,7 +352,31 @@ export function openLiveMap({
         // The map was saved whole elsewhere.
         revision = Number(data.revision);
         confirmed = data.map as GameMap;
+        confirmedView = null;
         replay();
+      } else if (data.type === "patch" && confirmed && isGraph) {
+        const patch = parsePatch(data.patch);
+        if (!patch || !confirmed.graph) return;
+        revision = Number(data.revision);
+        const { graph: landed, ...rest } = patch as SentPatch & {
+          graph?: LandedGraphPatch;
+        };
+        const before = confirmed.graph;
+        confirmed = applyPatch(confirmed, rest);
+        if (landed) {
+          confirmed = {
+            ...confirmed,
+            graph: applyGraphPatch(before, landed),
+          };
+        }
+        confirmedView = null;
+        if (Number(data.peer) === me && data.client === client) {
+          confirm(Number(data.id));
+          replayGraph();
+        } else {
+          replayGraph({ wrote: landed ? graphPathsOf(landed, before) : [] });
+        }
+        idle();
       } else if (data.type === "patch" && confirmed) {
         const patch = parsePatch(data.patch);
         if (!patch) return;
@@ -295,11 +406,20 @@ export function openLiveMap({
         idle();
       } else if (data.type === "refused") {
         // The server didn't take the edit, so it comes off the map shown.
-        confirm(Number(data.id));
-        replay();
+        const id = Number(data.id);
+        const step = pending.find((item) => item.id === id)?.step;
+        confirm(id);
+        if (isGraph) replayGraph({ refused: step === undefined ? [] : [step] });
+        else replay();
         idle();
+        const keys = Array.isArray(data.keys)
+          ? data.keys.filter((key): key is string => typeof key === "string")
+          : undefined;
         // After idle, so the message about it stays up.
-        events.onDropped(typeof data.error === "string" ? data.error : "");
+        events.onDropped(
+          typeof data.error === "string" ? data.error : "",
+          ...(isGraph && keys ? [keys] : []),
+        );
       }
     });
   };
@@ -309,18 +429,32 @@ export function openLiveMap({
     if (at >= 0) pending.splice(at, 1);
   };
 
-  const push = (made: MapPatch, before: GameMap) => {
-    const patch = withBase(made, before);
+  const push = (made: SentPatch, before: GameMap, step?: number) => {
+    const patch: SentPatch = withBase(made, before);
     // An edit too long to send would close the link on every try, so it is
     // taken back here instead.
     if (JSON.stringify(patch).length > maxPatchLength) {
-      replay();
+      if (isGraph) replayGraph({ refused: step === undefined ? [] : [step] });
+      else replay();
       events.onDropped("too-big");
       return;
     }
     sent += 1;
-    pending.push({ id: sent, patch });
-    post({ type: "patch", id: sent, patch });
+    pending.push({ id: sent, patch, ...(step !== undefined && { step }) });
+    postPatch(sent, patch);
+  };
+
+  const sendGraph = (next: GameMap, { step, graph }: LiveSendOptions) => {
+    const before = shown;
+    const patch = graph
+      ? { ...graph, at: revision }
+      : diffGraphs(before.graph ?? {}, next.graph ?? {}, revision);
+    const details = diffMaps(detailsOf(before), detailsOf(next));
+    const hasGraph = Boolean(patch.set || patch.merge);
+    if (!hasGraph && getIsEmptyPatch(details)) return false;
+    shown = { ...next, name: before.name };
+    push({ ...details, ...(hasGraph && { graph: patch }) }, before, step);
+    return true;
   };
 
   // The browser knows of a lost network at once, well before pings go
@@ -343,13 +477,14 @@ export function openLiveMap({
   network?.addEventListener("offline", offline);
   network?.addEventListener("online", online);
 
-  setIdSuffix(suffix);
+  setIdSuffix(suffix, { isCounting: isGraph });
   open();
 
   return {
     // Sends what changed from the map this browser shows. It returns false
     // when there was nothing to send.
-    send(next: GameMap) {
+    send(next: GameMap, options: LiveSendOptions = {}) {
+      if (isGraph) return sendGraph(next, options);
       const before = shown;
       const patch = diffMaps(shown, next);
       if (getIsEmptyPatch(patch)) return false;
@@ -369,7 +504,9 @@ export function openLiveMap({
     },
     // The map as the server last confirmed it, or null before it answered.
     get confirmed() {
-      return confirmed;
+      if (!isGraph || !confirmed?.graph) return confirmed;
+      confirmedView ??= graphMap(confirmed.graph, confirmed);
+      return confirmedView;
     },
     get revision() {
       return revision;
@@ -407,6 +544,14 @@ export function openLiveMap({
 }
 
 export type LiveMap = ReturnType<typeof openLiveMap>;
+
+// Whether two maps are the same edits, graph and all.
+export function getIsSameLiveMap(a: GameMap, b: GameMap) {
+  if (!getIsEmptyPatch(diffMaps(a, b))) return false;
+  if (!a.graph || !b.graph) return !a.graph && !b.graph;
+  const change = diffGraphs(a.graph, b.graph, 0);
+  return !change.set && !change.merge;
+}
 
 // The address of a map's live connection on the rooms server.
 export function liveUrl(roomsUrl: string, id: string) {
@@ -451,5 +596,14 @@ function remoteChange(
     ...(patch.merge && { merge: patch.merge }),
     ...(fields && { fields }),
     ...(patch.order && { order: patch.order }),
+  };
+}
+
+// The parts of a map that keeps its linedefs and sectors that travel beside
+// its graph, leaving out the name, which goes on its own.
+function detailsOf(map: GameMap): Partial<GameMap> {
+  return {
+    ...(map.complevel && { complevel: map.complevel }),
+    ...(map.notes && { notes: map.notes }),
   };
 }

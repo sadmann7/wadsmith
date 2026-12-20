@@ -29,7 +29,7 @@ import {
 import * as React from "react";
 
 import type { ProblemScope } from "@/lib/editor/selection-problems";
-import type { LivePatch, LivePeer } from "@/lib/episodes/live";
+import type { LivePatch, LivePeer, LiveSendOptions } from "@/lib/episodes/live";
 import type {
   GameMap,
   LineActionKind,
@@ -92,7 +92,10 @@ import {
   holdFragment,
   originOf,
 } from "@/lib/editor/clipboard";
-import { createEditHistory } from "@/lib/editor/edit-history";
+import {
+  createEditHistory,
+  type RestoredStep,
+} from "@/lib/editor/edit-history";
 import { endsFieldEdit, mapKeys, notTyping } from "@/lib/editor/field-keys";
 import { keysIn } from "@/lib/editor/keymap";
 import {
@@ -400,6 +403,10 @@ const savedRenderer = createLocalStorage("wadsmith:scene-renderer");
 const savedCamera = createLocalStorage("wadsmith:map-camera");
 const noCallouts: { id: string; x: number; y: number; text: string }[] = [];
 
+// A remote edit saves here without going out again. Others go out with the
+// undo step they belong to.
+export type SaveOptions = LiveSendOptions & { remote?: boolean };
+
 export interface NavigationDrawer {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -418,7 +425,7 @@ interface AppProps {
   description?: string;
   imported?: ImportedFrom;
   saveStatus: "saving" | "saved" | "failed" | "session";
-  onSave: (map: GameMap, options?: { remote?: boolean }) => void;
+  onSave: (map: GameMap, options?: SaveOptions) => void;
   watchExternal: (listener: (map: GameMap) => void) => () => void;
   // Edits other people make to the map at the same time, as patches.
   watchRemote?: (listener: (patch: LivePatch) => void) => () => void;
@@ -924,11 +931,11 @@ export function EditorScreen({
   );
   const doors = map.sectors.filter((item) => item.door || item.lift);
 
-  const showMap = (next: GameMap) => {
+  const showMap = (next: GameMap, sent?: LiveSendOptions) => {
     clearRefusal();
     mapRef.current = next;
     setMap(next);
-    onSave(next);
+    onSave(next, sent);
     syncUndoable();
   };
 
@@ -967,27 +974,29 @@ export function EditorScreen({
     }
     // The person's own edit ends what a browser agent was doing.
     agentSession.endRequest();
-    history.record(mapRef.current, next, { group });
-    showMap(next);
+    const step = history.record(mapRef.current, next, { group });
+    showMap(next, step === undefined ? undefined : { step });
     return true;
   };
 
   const restore = (
-    step: { map: GameMap; label: string } | undefined,
+    step: RestoredStep | undefined,
     verb?: "Undid" | "Redid",
   ) => {
     syncUndoable();
     if (!step) return;
-    showMap(step.map);
+    showMap(step.map, step.sent);
     setSelection([]);
     if (verb) showUndoToast(`${verb}: ${step.label}`);
   };
   const takeStep = (verb: "Undid" | "Redid") => {
+    // A map is kept one way while it is shared, so this says it is shared.
     const isModelFixed = Boolean(modelBlocked);
+    const options = { isModelFixed, isShared: isModelFixed };
     const found =
       verb === "Undid"
-        ? history.undoStep(mapRef.current, { isModelFixed })
-        : history.redoStep(mapRef.current, { isModelFixed });
+        ? history.undoStep(mapRef.current, options)
+        : history.redoStep(mapRef.current, options);
     if (found?.isRefused) {
       if (modelBlocked) setNotice(modelBlocked);
       return;
@@ -2299,6 +2308,7 @@ export function EditorScreen({
   // without an undo step, and saves locally without sending anything back.
   const showPatch = (patch: LivePatch) => {
     const next = history.applyRemote(mapRef.current, patch);
+    if (patch.refused?.length) syncUndoable();
     if (next === mapRef.current) return;
     camera.keep(next);
     clearRefusal();

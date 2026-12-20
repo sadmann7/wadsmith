@@ -1,3 +1,5 @@
+import type { GraphPatch } from "@rooms/graph-patch";
+
 import {
   applyPatch,
   combinePatches,
@@ -13,6 +15,15 @@ import type { LivePatch } from "@/lib/episodes/live";
 import type { MapGraph } from "@/lib/graph/types";
 import type { GameMap } from "@/lib/map/types";
 
+import {
+  type GraphMarks,
+  type GraphStep,
+  graphStepOf,
+  markGraphWrites,
+  pruneGraphMarks,
+  restoreGraph,
+} from "@/lib/graph/graph-sync";
+import { graphMap } from "@/lib/graph/rooms-view";
 import { sectorVertices } from "@/lib/map/geometry";
 
 import { describeEdit } from "./edit-label";
@@ -24,11 +35,19 @@ interface GraphChange {
   redo: MapGraph | null;
 }
 
+// A step on a map that keeps its graph, as an online copy of it is undone:
+// patches made from the graph before the step's first edit, and kept.
+interface GraphEdit {
+  from: MapGraph;
+  step: GraphStep;
+}
+
 interface Step {
   id: number;
   undo: MapPatch;
   redo: MapPatch;
   graph?: GraphChange;
+  edit?: GraphEdit;
   label: string;
   group?: string;
   batch?: string;
@@ -45,6 +64,17 @@ export interface RestoredStep {
   map: GameMap;
   label: string;
   isRefused?: boolean;
+  // On an online map that keeps its linedefs and sectors, the step and the
+  // patch to send as it is.
+  sent?: { step: number; graph: GraphPatch };
+}
+
+interface StepOptions {
+  isModelFixed?: boolean;
+  // Whether the map is edited online, where a step on its graph goes out as
+  // a patch the server checks, and is dropped once someone else wrote over
+  // it.
+  isShared?: boolean;
 }
 
 interface EditHistoryOptions {
@@ -62,6 +92,7 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
   let evicted: Step[] = [];
   let nextId = 1;
   const remote = createRemoteWrites();
+  const marks: GraphMarks = {};
   let shown: GameMap | undefined;
   let lastRemote = 0;
 
@@ -82,11 +113,60 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       remote.record(received.before, received.patch, lastRemote, current);
   }
 
+  // A step on a graph shared online goes back by the patches it kept, or not
+  // at all.
+  function restoreEdit(
+    current: GameMap,
+    step: Step,
+    direction: "undo" | "redo",
+  ): RestoredStep | undefined {
+    if (!step.edit || !current.graph) return undefined;
+    const restored = restoreGraph(
+      current.graph,
+      step.edit.step,
+      step.id,
+      marks,
+      direction,
+    );
+    if (!restored) return undefined;
+    const map = graphMap(restored.graph, current);
+    shown = map;
+    return {
+      map,
+      label: step.label,
+      sent: { step: step.id, graph: restored.patch },
+    };
+  }
+
+  // Takes steps the server turned away out of the history.
+  function forget(ids: ReadonlySet<number>) {
+    const kept = (step: Step) => !ids.has(step.id);
+    done.splice(0, done.length, ...done.filter(kept));
+    undone.splice(0, undone.length, ...undone.filter(kept));
+    evicted = evicted.filter(kept);
+  }
+
+  const oldestId = () =>
+    Math.min(
+      nextId,
+      ...[...evicted, ...done, ...undone].map((step) => step.id),
+    );
+
   const getHasBatch = (batch: string) =>
     done.some((step) => step.batch === batch) ||
     undone.some((step) => step.batch === batch);
   return {
     applyRemote(current: GameMap, patch: LivePatch) {
+      if (patch.refused) forget(new Set(patch.refused));
+      if (patch.wrote?.length) {
+        lastRemote = nextId - 1;
+        markGraphWrites(marks, patch.wrote, lastRemote);
+        pruneGraphMarks(marks, oldestId());
+      }
+      if (patch.map) {
+        shown = patch.map;
+        return patch.map;
+      }
       const next = getIsEmptyPatch(patch)
         ? current
         : applyPatch(current, patch);
@@ -111,6 +191,11 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
           : { undo: before.graph ?? null, redo: after.graph ?? null };
       if (getIsEmptyPatch(redo) && !graph) return;
       const undo = diffMaps(after, before);
+      const editOf = (from: MapGraph | undefined) => {
+        if (!from || !after.graph) return undefined;
+        const step = graphStepOf(from, after.graph);
+        return step ? { from, step } : undefined;
+      };
       const stepLabel = label ?? describeEdit(before, after, redo);
       const now = Date.now();
       const last = done.at(-1);
@@ -130,6 +215,9 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
             undo: last.graph?.undo ?? graph.undo,
             redo: graph.redo,
           };
+          const edit = editOf(last.edit?.from ?? before.graph);
+          if (edit) last.edit = edit;
+          else delete last.edit;
         }
         if (label) last.label = label;
         last.at = now;
@@ -142,6 +230,9 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
         undo,
         redo,
         ...(graph ? { graph } : {}),
+        ...(graph && editOf(before.graph)
+          ? { edit: editOf(before.graph) }
+          : {}),
         label: stepLabel,
         group,
         batch,
@@ -160,13 +251,19 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     // one before it goes back instead.
     undoStep(
       current: GameMap,
-      { isModelFixed = false } = {},
+      { isModelFixed = false, isShared = false }: StepOptions = {},
     ): RestoredStep | undefined {
       observe(current);
       for (let step = done.pop(); step; step = done.pop()) {
         if (isModelFixed && switchesModel(current, step.graph?.undo)) {
           done.push(step);
           return { map: current, label: step.label, isRefused: true };
+        }
+        if (isShared && current.graph && step.graph) {
+          const restored = restoreEdit(current, step, "undo");
+          if (!restored) continue;
+          undone.push(step);
+          return restored;
         }
         const { patch, inverse } = keepLaterEdits(
           current,
@@ -193,13 +290,19 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     },
     redoStep(
       current: GameMap,
-      { isModelFixed = false } = {},
+      { isModelFixed = false, isShared = false }: StepOptions = {},
     ): RestoredStep | undefined {
       observe(current);
       for (let step = undone.pop(); step; step = undone.pop()) {
         if (isModelFixed && switchesModel(current, step.graph?.redo)) {
           undone.push(step);
           return { map: current, label: step.label, isRefused: true };
+        }
+        if (isShared && current.graph && step.graph) {
+          const restored = restoreEdit(current, step, "redo");
+          if (!restored) continue;
+          done.push({ ...step, group: undefined });
+          return restored;
         }
         const { patch, inverse } = keepLaterEdits(
           current,
@@ -266,6 +369,7 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       undone.length = 0;
       evicted = [];
       remote.clear();
+      for (const record of Object.keys(marks)) delete marks[record];
       shown = undefined;
     },
   };
