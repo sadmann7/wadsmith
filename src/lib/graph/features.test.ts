@@ -328,7 +328,7 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     expect(calls(first)).toHaveLength(1);
     const second = landed(
       first,
-      setRoomLift(first, room.id, { trigger: "use", repeat: true }),
+      setRoomLift(first, room.id, { trigger: "use", repeat: true, low: -64 }),
     );
     const [id, line] = calls(first)[0];
     expect(defined(second.graph).lines[id]).toMatchObject({

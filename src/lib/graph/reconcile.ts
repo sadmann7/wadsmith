@@ -276,7 +276,9 @@ export function reconcileRooms(
       const backRoom = sameWay ? wall.back : wall.front;
       const frontId = newId("d", next.sides);
       next.sides[frontId] = piece(parent.front, frontRoom, [parent.from, from]);
-      const sides = [{ id: frontId, room: frontRoom, parent: parent.front }];
+      const sides: Piece["sides"] = [
+        { id: frontId, room: frontRoom, parent: parent.front },
+      ];
       let backId: string | null = null;
       if (parent.back) {
         backId = newId("d", next.sides);
