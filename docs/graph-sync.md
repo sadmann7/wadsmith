@@ -67,13 +67,15 @@ Edits the server has taken wait in its log until they fold into the stored map, 
 
 ## Undo
 
-A step is the graph patch that made it and the patch that takes it back, each with its `base`. Undo and redo send that patch with `strict` and the revision the editor has heard of. The step is dropped, whole, when:
+A step is the graph patch that made it, the patch that takes it back, each with its `base`, and the fields and records it wrote when it was made. Undo and redo send that patch with `strict` and the revision the editor has heard of. The step is dropped, whole, when:
 
-- the editor has heard someone else write any of its fields since the step was made, whatever the value now;
+- the editor has heard someone else write any of what the step wrote since it was made, whatever the value now;
 - it no longer fits the map shown;
 - the server refuses it, which covers writes the editor hadn't heard of yet.
 
 Dropping means the step is gone from the history and nothing changes. An undo never lands in part.
+
+The server only knows the writes after the revision a patch carries, so the first rule is the editor's to keep, and it has to go by what the step wrote, not by what the patch would change on the map now.
 
 ## The model
 
@@ -82,6 +84,18 @@ Dropping means the step is gone from the history and nothing changes. An undo ne
 It checks that the editors agree with the server once every message has arrived, that neither the server's map nor a shown map ever has a line or side pointing at nothing, that an undo or redo never changes a field someone else wrote last, and that no edit lands on a field someone else changed after it was made while the server remembers who wrote what.
 
 The first run found an undo bringing back a sector another editor had removed: both removed it, the second removal changed nothing, and its undo added the sector again. Adds now check who last added or removed the record.
+
+A later random run found an undo erasing another editor's write: the editor read what its undo would change off the map it showed, where a waiting edit of its own had already set the field, so the undo looked untouched by anyone. A step now keeps what it wrote when it was made, which is the rule under Undo.
+
+Bounds of the runs on the code and rules as they stand, all with one restart:
+
+| Run | Edits | Undos and redos | Result |
+|---|---|---|---|
+| Light and tag of one sector, every order | 2 | 1 | 18,384 states, depth 14, complete, no violation |
+| A second sector's light, its removal, and a side turned to face either, every order | 2 | 1 | 31,832 states, depth 14, complete, no violation |
+| All seven kinds of edit, random orders | 4 | 4 | 1,894 traces of about 27 steps, stopped after 20 minutes, no violation |
+
+A search of every order with more edits than that runs out of memory before it ends, so the last row samples and proves nothing.
 
 ## Not covered
 

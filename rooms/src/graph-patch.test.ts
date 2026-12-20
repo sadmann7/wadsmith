@@ -482,9 +482,10 @@ describe("graph patches", () => {
       const server = start();
       expect(take(server, "ana", diffGraphs(base, lit, 1))).toBeNull();
       expect(take(server, "bo", diffGraphs(base, lit, 1))).toBeNull();
-      // The field is still Ana's, so Bo can't take it back.
-      const undo: GraphPatch = { ...diffGraphs(lit, base, 3), strict: true };
-      expect(take(server, "ana", undo)).toBeNull();
+      // Bo's changed nothing, so the field is Ana's to take back.
+      const undo: GraphPatch = { ...diffGraphs(lit, base, 1), strict: true };
+      expect(take(server, "bo", undo)).toEqual(clash);
+      expect(take(server, "ana", { ...undo, at: 3 })).toBeNull();
     });
 
     it("turn away an undo it can't check, and check other edits by value", () => {
