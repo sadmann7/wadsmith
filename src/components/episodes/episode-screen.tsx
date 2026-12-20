@@ -320,6 +320,9 @@ export function EpisodeScreen() {
   } | null>(null);
   // A wait before each map's next sync, so a burst of edits goes as one.
   const live = React.useRef<{ mapId: string; link: LiveMap } | null>(null);
+  // A notice naming the linedefs or sectors an edit clashed with stays up
+  // until the next edit made here, past the link going quiet again.
+  const isDropKept = React.useRef(false);
   const remoteListeners = React.useRef(new Set<(patch: LivePatch) => void>());
   const [peers, setPeers] = React.useState<LivePeer[]>([]);
   const cloudTimers = React.useRef(
@@ -590,7 +593,8 @@ export function EpisodeScreen() {
         name: loadName(),
         map: entry.map,
         onChange: (patch) => takeRemote(active, mapId, patch),
-        onDropped: (reason, keys) =>
+        onDropped: (reason, keys) => {
+          isDropKept.current = keys !== undefined;
           setCloudProblem(
             keys
               ? graphDropNotice(reason, keys)
@@ -605,10 +609,11 @@ export function EpisodeScreen() {
                       : reason === "changed"
                         ? "Someone else changed the same thing before your edit reached the online copy, so their edit was kept."
                         : "The online copy turned an edit away, so it was taken back.",
-          ),
+          );
+        },
         onPeers: setPeers,
         onIdle: () => {
-          setCloudProblem(null);
+          if (!isDropKept.current) setCloudProblem(null);
           if (
             sessionRef.current?.id === mapId &&
             sessionRef.current.saver.busy
@@ -617,8 +622,12 @@ export function EpisodeScreen() {
           }
           settle(active, mapId);
         },
-        onConnected: (connected) =>
-          setCloudProblem(connected ? null : reconnectingNotice),
+        onConnected: (connected) => {
+          if (!connected) isDropKept.current = false;
+          if (!isDropKept.current) {
+            setCloudProblem(connected ? null : reconnectingNotice);
+          }
+        },
         onRefused: () => {
           if (live.current?.link !== link) return;
           live.current = null;
@@ -1103,6 +1112,10 @@ export function EpisodeScreen() {
         defer: true,
       });
       return;
+    }
+    if (isDropKept.current) {
+      isDropKept.current = false;
+      setCloudProblem(null);
     }
     if (!map.graph || isGraphSharing) link?.send(map, options);
     current.saver.saveMap(map);
