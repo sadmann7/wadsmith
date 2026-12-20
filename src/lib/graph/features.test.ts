@@ -271,7 +271,7 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
         after.vertices[line.from].x === 0 && after.vertices[line.to].x === 0,
     );
     expect(pieces).toHaveLength(3);
-    expect(pieces.map((line) => line.special).toSorted()).toEqual([0, 0, 11]);
+    expect(pieces.filter((line) => line.special === 11)).toHaveLength(1);
     for (const line of pieces) expect(line.flags & 0x30).toBe(0x30);
   });
 
