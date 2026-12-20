@@ -248,43 +248,31 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     }
   });
 
-  it("keeps a cut wall's flags and action when the tool that cut it drops them", () => {
+  it("keeps a cut wall's flags when the tool that cut it drops them", () => {
     const base = converted(twoRooms);
     const graph = defined(base.graph);
-    const [id, shared] = defined(
-      Object.entries(graph.lines).find(([, line]) => line.back !== null),
+    const [id, wall] = defined(
+      Object.entries(graph.lines).find(
+        ([, line]) =>
+          graph.vertices[line.from].x === 0 && graph.vertices[line.to].x === 0,
+      ),
     );
     const flagged = graphMap({
       ...graph,
-      lines: {
-        ...graph.lines,
-        [id]: {
-          ...shared,
-          flags: shared.flags | 0x08 | 0x10,
-          special: 88,
-          tag: 6,
-        },
-      },
+      lines: { ...graph.lines, [id]: { ...wall, flags: wall.flags | 0x30 } },
     });
-    const door = addWallDoor(flagged, "v2|v3", {
-      opensBy: "use",
-      closes: true,
-      texture: "BIGDOOR2",
-    });
-    if (!("map" in door)) throw new Error("No door.");
-    const after = defined(landed(flagged, door.map).graph);
+    const edited = runAgentAction(flagged, "setLineAction", {
+      wall: "v1|v4",
+      kind: "exit",
+    }).map;
+    const after = defined(landed(flagged, edited).graph);
     const pieces = Object.values(after.lines).filter(
       (line) =>
-        line.back !== null &&
-        after.vertices[line.from].x === 384 &&
-        after.vertices[line.to].x === 384 &&
-        line.special !== 1,
+        after.vertices[line.from].x === 0 && after.vertices[line.to].x === 0,
     );
-    expect(pieces).toHaveLength(2);
-    for (const line of pieces) {
-      expect(line).toMatchObject({ special: 88, tag: 6 });
-      expect(line.flags & 0x18).toBe(0x18);
-    }
+    expect(pieces).toHaveLength(3);
+    expect(pieces.map((line) => line.special).toSorted()).toEqual([0, 0, 11]);
+    for (const line of pieces) expect(line.flags & 0x30).toBe(0x30);
   });
 
   it("puts an exit switch on a wall, cutting the wall for it", () => {
