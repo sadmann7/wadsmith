@@ -1,6 +1,6 @@
 # Syncing a map that keeps its linedefs and sectors
 
-Status: the rooms server reads graph edits. No browser sends them yet, and the editor still refuses to share a map that keeps its linedefs and sectors.
+Status: the rooms server reads graph edits, and the editor sends them, but it still refuses to share a map that keeps its linedefs and sectors unless it was built with `NEXT_PUBLIC_GRAPH_SHARING=1`.
 
 ## What the server keeps
 
@@ -59,11 +59,14 @@ A browser says it reads graph patches with `graph: 1` in its hello, and must sen
 
 Edits the server has taken wait in its log until they fold into the stored map, at most a second later. A log entry with a graph part is only read by this server. Rolling the server back past this change, once browsers send graph edits, would drop the graph edits of that last second.
 
-## How an editor keeps up (client work, not built)
+## How an editor keeps up
 
-- **Shown map.** The map the server confirmed, with the editor's own unanswered patches applied on top in order, each through `fitGraphPatch`. One that no longer fits is left off, as the server will refuse it. The rooms shown are read from that graph again.
-- **A refusal.** The patch comes off, its step leaves the edit history, and a notice names the linedefs or sectors from `keys`.
-- **Ids.** New records end with the editor's letters, as room ids do. They must also never return after a delete, so a counter per editor, not highest plus one.
+`src/lib/episodes/live.ts` keeps the link, and `src/lib/graph/graph-sync.ts` holds the rules it and the edit history share.
+
+- **Hello.** On a graph map the hello carries `graph: 1`, and graph edits go out only once the welcome carries `graph` too. A welcome without it, or with a map kept as rooms, ends the link as a refused one.
+- **Shown map.** The map the server confirmed, with the editor's own unanswered patches applied on top in order, each through `fitGraphPatch`. One that no longer fits is left off, as the server will refuse it. The rooms shown are read from that graph again, and the editor gets the whole map.
+- **A refusal.** The patch comes off, its step leaves the edit history, and a notice names the linedefs or sectors from `keys`. It stays up until the next edit made there.
+- **Ids.** New records end with the editor's letters, six of them on a graph map, and take a number from a counter that only grows, so an id never returns after a delete.
 
 ## Undo
 
@@ -73,13 +76,13 @@ A step is the graph patch that made it, the patch that takes it back, each with 
 - it no longer fits the map shown;
 - the server refuses it, which covers writes the editor hadn't heard of yet.
 
-Dropping means the step is gone from the history and nothing changes. An undo never lands in part.
+Dropping means the step is gone from the history, and the step before it goes back instead, as on a room map. An undo never lands in part. Undoing an agent's whole request at once is refused on a shared graph map; its steps go back one at a time.
 
 The server only knows the writes after the revision a patch carries, so the first rule is the editor's to keep, and it has to go by what the step wrote, not by what the patch would change on the map now.
 
 ## The model
 
-`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts, with the editor side above written into the model. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, and a server that may restart once.
+`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts. Since the editor side was built, it also drives the editor's own rules from `graph-sync.ts`: `showGraph`, `graphStepOf`, `graphPathsOf`, `markGraphWrites` and `restoreGraph`. The queues of `live.ts` and the stacks of the edit history are modeled around them. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, and a server that may restart once.
 
 It checks that the editors agree with the server once every message has arrived, that neither the server's map nor a shown map ever has a line or side pointing at nothing, that an undo or redo never changes a field someone else wrote last, and that no edit lands on a field someone else changed after it was made while the server remembers who wrote what.
 
