@@ -211,7 +211,7 @@ export function reconcileFeatures(
   }
 
   // A door or lift that opens to a press or a step needs a wall to take its
-  // special, and a wall with an action of its own keeps that one.
+  // special. A wall with an action of its own, or a shut one, can't.
   const idle = tagged.sectors.find(
     (room, index) =>
       (room.door?.opensBy === "use" ||
@@ -221,7 +221,7 @@ export function reconcileFeatures(
   );
   if (idle) {
     return {
-      problem: `${idle.name} would have no wall that works it, since the walls around it have actions of their own, so nothing changed.`,
+      problem: `${idle.name} would have no wall that can work it, so nothing changed.`,
     };
   }
   const added = addControls(next, after, controls, count, sectorOf);

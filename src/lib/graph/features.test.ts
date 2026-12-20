@@ -248,6 +248,45 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     }
   });
 
+  it("keeps a cut wall's flags and action when the tool that cut it drops them", () => {
+    const base = converted(twoRooms);
+    const graph = defined(base.graph);
+    const [id, shared] = defined(
+      Object.entries(graph.lines).find(([, line]) => line.back !== null),
+    );
+    const flagged = graphMap({
+      ...graph,
+      lines: {
+        ...graph.lines,
+        [id]: {
+          ...shared,
+          flags: shared.flags | 0x08 | 0x10,
+          special: 88,
+          tag: 6,
+        },
+      },
+    });
+    const door = addWallDoor(flagged, "v2|v3", {
+      opensBy: "use",
+      closes: true,
+      texture: "BIGDOOR2",
+    });
+    if (!("map" in door)) throw new Error("No door.");
+    const after = defined(landed(flagged, door.map).graph);
+    const pieces = Object.values(after.lines).filter(
+      (line) =>
+        line.back !== null &&
+        after.vertices[line.from].x === 384 &&
+        after.vertices[line.to].x === 384 &&
+        line.special !== 1,
+    );
+    expect(pieces).toHaveLength(2);
+    for (const line of pieces) {
+      expect(line).toMatchObject({ special: 88, tag: 6 });
+      expect(line.flags & 0x18).toBe(0x18);
+    }
+  });
+
   it("puts an exit switch on a wall, cutting the wall for it", () => {
     for (const wall of ["v1|v4", "v5|v6"]) {
       const rooms = runAgentAction(twoRooms, "setLineAction", {
@@ -307,7 +346,7 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     );
     expect(idle).toMatchObject({
       problem: expect.stringMatching(
-        /^Room 2 would have no wall that works it/,
+        /^Room 2 would have no wall that can work it/,
       ),
     });
   });
@@ -324,7 +363,7 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
       setRoomLift(first, room.id, { trigger: "use", repeat: true, low: -64 }),
     );
     expect(second).toMatchObject({
-      problem: expect.stringMatching(/would have no wall that works it/),
+      problem: expect.stringMatching(/would have no wall that can work it/),
     });
   });
 

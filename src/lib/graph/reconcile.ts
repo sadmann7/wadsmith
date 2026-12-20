@@ -323,7 +323,7 @@ export function reconcileRooms(
   }
 
   applyLineSettings(graph, view, after, next);
-  applyPieceSettings(view, after, next, pieces, kept);
+  const pieceLines = applyPieceSettings(view, after, next, pieces, kept);
 
   const usedSectors = new Set(
     Object.values(next.sides).map((side) => side.sector),
@@ -369,7 +369,11 @@ export function reconcileRooms(
   }
 
   const nextView = roomsView(next);
-  return showsEdit(nextView.map, after, kept)
+  const expected =
+    Object.keys(pieceLines).length > 0
+      ? { ...after, lines: { ...after.lines, ...pieceLines } }
+      : after;
+  return showsEdit(nextView.map, expected, kept)
     ? { graph: next, view: nextView, rooms: roomSector }
     : {
         problem: unverified,
@@ -659,8 +663,9 @@ function applyLineSettings(
 const faceParts = ["upper", "lower", "middle"] as const;
 
 // A piece cut from a wall starts as its parent, then takes the action and
-// the textures the edit names for it, such as a switch on one piece. A face
-// that takes a texture takes its alignment too.
+// the textures the edit names for it, such as a switch on one piece. Room
+// tools can cut a wall without carrying its settings, so a piece never loses
+// one this way. Gives back the settings each piece should then show.
 function applyPieceSettings(
   view: RoomsView,
   after: GameMap,
@@ -671,14 +676,18 @@ function applyPieceSettings(
   const was = view.map;
   const wasRooms = new Map(was.sectors.map((room) => [room.id, room]));
   const afterRooms = new Map(after.sectors.map((room) => [room.id, room]));
+  const shown: Record<string, LineSettings> = {};
   for (const { id, key: parentKey, sides } of pieces) {
     const line = next.lines[id];
     const key = wallKey(line.from, line.to);
-    next.lines[id] = withSettings(
-      line,
-      was.lines?.[parentKey] ?? {},
-      after.lines?.[key] ?? {},
-    );
+    const parent = { ...was.lines?.[parentKey] };
+    delete parent.sides;
+    delete parent.front;
+    const settings: LineSettings = { ...parent, ...after.lines?.[key] };
+    if (after.lines?.[key]?.action) delete settings.raw;
+    else if (after.lines?.[key]?.raw) delete settings.action;
+    if (Object.keys(settings).length > 0) shown[key] = settings;
+    next.lines[id] = withSettings(line, parent, settings);
     const isTwoSided = line.back !== null;
     for (const side of sides) {
       const thenRoom = view.sideRooms.get(side.parent);
@@ -705,6 +714,7 @@ function applyPieceSettings(
       }
     }
   }
+  return shown;
 }
 
 // A line with the flags and action the rooms changed on its wall.
