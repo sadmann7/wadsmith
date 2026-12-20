@@ -1,0 +1,742 @@
+{
+  "format": "wadsmith-project",
+  "version": 1,
+  "project": { "name": "Made on main" },
+  "maps": [
+    {
+      "slot": "MAP01",
+      "description": "A short first level: a courtyard, one door, one switch and a hidden room. A good map to open and pull apart.",
+      "par": 90,
+      "map": {
+        "name": "First Light",
+        "vertices": {
+          "v1": { "x": 240, "y": 800 },
+          "v2": { "x": 1040, "y": 800 },
+          "v3": { "x": 1040, "y": 1520 },
+          "v4": { "x": 240, "y": 1520 },
+          "v5": { "x": 400, "y": 768 },
+          "v6": { "x": 560, "y": 768 },
+          "v7": { "x": 560, "y": 800 },
+          "v8": { "x": 400, "y": 800 },
+          "v9": { "x": 400, "y": 640 },
+          "v10": { "x": 560, "y": 640 },
+          "v11": { "x": 240, "y": 240 },
+          "v12": { "x": 640, "y": 240 },
+          "v13": { "x": 640, "y": 640 },
+          "v14": { "x": 240, "y": 640 },
+          "v15": { "x": 1040, "y": 1040 },
+          "v16": { "x": 1104, "y": 1040 },
+          "v17": { "x": 1104, "y": 1280 },
+          "v18": { "x": 1040, "y": 1280 },
+          "v19": { "x": 1104, "y": 1000 },
+          "v20": { "x": 1840, "y": 1000 },
+          "v21": { "x": 1840, "y": 1320 },
+          "v22": { "x": 1104, "y": 1320 },
+          "v23": { "x": 1840, "y": 640 },
+          "v24": { "x": 2368, "y": 640 },
+          "v25": { "x": 2368, "y": 960 },
+          "v26": { "x": 2304, "y": 960 },
+          "v27": { "x": 2304, "y": 1088 },
+          "v28": { "x": 2368, "y": 1088 },
+          "v29": { "x": 2368, "y": 1280 },
+          "v30": { "x": 2304, "y": 1280 },
+          "v31": { "x": 2304, "y": 1408 },
+          "v32": { "x": 2368, "y": 1408 },
+          "v33": { "x": 2368, "y": 1680 },
+          "v34": { "x": 1840, "y": 1680 },
+          "v35": { "x": 2640, "y": 640 },
+          "v36": { "x": 2640, "y": 1680 },
+          "v37": { "x": 2432, "y": 1408 },
+          "v38": { "x": 2432, "y": 1280 },
+          "v39": { "x": 2432, "y": 1088 },
+          "v40": { "x": 2432, "y": 960 },
+          "v41": { "x": 2080, "y": 240 },
+          "v42": { "x": 2248, "y": 240 },
+          "v43": { "x": 2312, "y": 240 },
+          "v44": { "x": 2480, "y": 240 },
+          "v45": { "x": 2480, "y": 640 },
+          "v46": { "x": 2080, "y": 640 },
+          "v47": { "x": 2640, "y": 1080 },
+          "v48": { "x": 2704, "y": 1080 },
+          "v49": { "x": 2704, "y": 1240 },
+          "v50": { "x": 2640, "y": 1240 },
+          "v51": { "x": 2704, "y": 1000 },
+          "v52": { "x": 3200, "y": 1000 },
+          "v53": { "x": 3200, "y": 1128 },
+          "v54": { "x": 3200, "y": 1192 },
+          "v55": { "x": 3200, "y": 1320 },
+          "v56": { "x": 2704, "y": 1320 }
+        },
+        "sectors": [
+          {
+            "id": "sector-1",
+            "name": "Courtyard",
+            "floor": 0,
+            "ceiling": 160,
+            "light": 208,
+            "floorTexture": "GRASS1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "BROWN1",
+            "vertices": ["v1", "v8", "v7", "v2", "v15", "v18", "v3", "v4"]
+          },
+          {
+            "id": "sector-2",
+            "name": "Hidden alcove",
+            "floor": 96,
+            "ceiling": 104,
+            "light": 160,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "BROWN1",
+            "tag": 1,
+            "vertices": ["v5", "v6", "v7", "v8"]
+          },
+          {
+            "id": "sector-3",
+            "name": "Secret passage",
+            "floor": 0,
+            "ceiling": 104,
+            "light": 128,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "STARTAN3",
+            "vertices": ["v9", "v10", "v6", "v5"]
+          },
+          {
+            "id": "sector-4",
+            "name": "Secret",
+            "floor": 0,
+            "ceiling": 128,
+            "light": 144,
+            "floorTexture": "FLOOR7_2",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "STARTAN3",
+            "effect": "secret",
+            "vertices": ["v11", "v12", "v13", "v10", "v9", "v14"]
+          },
+          {
+            "id": "sector-5",
+            "name": "Hall door",
+            "floor": 0,
+            "ceiling": 112,
+            "light": 176,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "DOORTRAK",
+            "door": { "opensBy": "use", "closes": true, "texture": "BIGDOOR2" },
+            "vertices": ["v15", "v16", "v17", "v18"]
+          },
+          {
+            "id": "sector-6",
+            "name": "Hall",
+            "floor": 0,
+            "ceiling": 128,
+            "light": 176,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "STARTAN3",
+            "vertices": ["v19", "v20", "v21", "v22", "v17", "v16"]
+          },
+          {
+            "id": "sector-7",
+            "name": "Pipe room",
+            "floor": 0,
+            "ceiling": 160,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "BROWN1",
+            "vertices": [
+              "v23",
+              "v46",
+              "v24",
+              "v25",
+              "v26",
+              "v27",
+              "v28",
+              "v29",
+              "v30",
+              "v31",
+              "v32",
+              "v33",
+              "v34",
+              "v21",
+              "v20"
+            ]
+          },
+          {
+            "id": "sector-8",
+            "name": "Pipe room east",
+            "floor": 0,
+            "ceiling": 160,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "BROWN1",
+            "vertices": [
+              "v24",
+              "v45",
+              "v35",
+              "v47",
+              "v50",
+              "v36",
+              "v33",
+              "v32",
+              "v37",
+              "v38",
+              "v29",
+              "v28",
+              "v39",
+              "v40",
+              "v25"
+            ]
+          },
+          {
+            "id": "sector-9",
+            "name": "Switch room",
+            "floor": 24,
+            "ceiling": 136,
+            "light": 192,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "TLITE6_4",
+            "wallTexture": "STARTAN3",
+            "vertices": ["v41", "v42", "v43", "v44", "v45", "v24", "v46"]
+          },
+          {
+            "id": "sector-10",
+            "name": "Exit door",
+            "floor": 0,
+            "ceiling": 112,
+            "light": 160,
+            "floorTexture": "FLOOR5_1",
+            "ceilingTexture": "CEIL3_5",
+            "wallTexture": "DOORTRAK",
+            "door": {
+              "opensBy": "switch",
+              "closes": false,
+              "texture": "BIGDOOR4"
+            },
+            "vertices": ["v47", "v48", "v49", "v50"]
+          },
+          {
+            "id": "sector-11",
+            "name": "Exit",
+            "floor": 0,
+            "ceiling": 128,
+            "light": 208,
+            "floorTexture": "FLAT14",
+            "ceilingTexture": "TLITE6_4",
+            "wallTexture": "TEKWALL4",
+            "vertices": ["v51", "v52", "v53", "v54", "v55", "v56", "v49", "v48"]
+          }
+        ],
+        "things": [
+          {
+            "id": "player-1",
+            "kind": "player",
+            "x": 400,
+            "y": 1160,
+            "angle": 0
+          },
+          { "id": "lamp-1", "kind": "lamp", "x": 320, "y": 880, "angle": 0 },
+          { "id": "lamp-2", "kind": "lamp", "x": 960, "y": 1440, "angle": 0 },
+          {
+            "id": "stimpack-1",
+            "kind": "stimpack",
+            "x": 1200,
+            "y": 1280,
+            "angle": 0
+          },
+          {
+            "id": "zombieman-1",
+            "kind": "zombieman",
+            "x": 1320,
+            "y": 1080,
+            "angle": 180
+          },
+          {
+            "id": "zombieman-2",
+            "kind": "zombieman",
+            "x": 1520,
+            "y": 1200,
+            "angle": 180
+          },
+          {
+            "id": "shotgun-1",
+            "kind": "shotgun",
+            "x": 1680,
+            "y": 1248,
+            "angle": 0
+          },
+          {
+            "id": "zombieman-3",
+            "kind": "zombieman",
+            "x": 2160,
+            "y": 1000,
+            "angle": 180
+          },
+          { "id": "imp-1", "kind": "imp", "x": 2240, "y": 800, "angle": 270 },
+          { "id": "imp-2", "kind": "imp", "x": 2480, "y": 1560, "angle": 180 },
+          {
+            "id": "shells-1",
+            "kind": "shells",
+            "x": 1920,
+            "y": 720,
+            "angle": 0
+          },
+          {
+            "id": "medikit-1",
+            "kind": "medikit",
+            "x": 2000,
+            "y": 1600,
+            "angle": 0
+          },
+          {
+            "id": "zombieman-4",
+            "kind": "zombieman",
+            "x": 2280,
+            "y": 480,
+            "angle": 270
+          },
+          {
+            "id": "green-armor-1",
+            "kind": "green-armor",
+            "x": 440,
+            "y": 440,
+            "angle": 0
+          }
+        ],
+        "switches": [
+          {
+            "id": "switch-1",
+            "sector": "sector-9",
+            "from": "v42",
+            "to": "v43",
+            "texture": "SW1STRTN",
+            "door": "sector-10"
+          },
+          {
+            "id": "switch-2",
+            "sector": "sector-11",
+            "from": "v53",
+            "to": "v54",
+            "texture": "SW1COMP",
+            "door": null
+          }
+        ],
+        "lines": {
+          "v7|v8": {
+            "hidden": true,
+            "action": {
+              "kind": "floor-lower",
+              "trigger": "switch",
+              "repeat": false,
+              "tag": 1
+            }
+          },
+          "v53|v54": {
+            "action": {
+              "kind": "exit",
+              "trigger": "switch",
+              "repeat": false,
+              "tag": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "slot": "MAP02",
+      "description": "Walkways run along a channel of acid. A switch in the control room raises a bridge, and the blue key opens the way out.",
+      "par": 180,
+      "map": {
+        "name": "Slag Channel",
+        "vertices": {
+          "v1": { "x": 160, "y": 560 },
+          "v2": { "x": 480, "y": 560 },
+          "v3": { "x": 480, "y": 1520 },
+          "v4": { "x": 160, "y": 1520 },
+          "v5": { "x": 480, "y": 640 },
+          "v6": { "x": 3040, "y": 640 },
+          "v7": { "x": 3040, "y": 880 },
+          "v8": { "x": 480, "y": 880 },
+          "v9": { "x": 2240, "y": 880 },
+          "v10": { "x": 2240, "y": 1200 },
+          "v11": { "x": 480, "y": 1200 },
+          "v12": { "x": 2480, "y": 880 },
+          "v13": { "x": 2480, "y": 1200 },
+          "v14": { "x": 3040, "y": 1200 },
+          "v15": { "x": 1600, "y": 1200 },
+          "v16": { "x": 1600, "y": 1440 },
+          "v17": { "x": 480, "y": 1440 },
+          "v18": { "x": 2080, "y": 1200 },
+          "v19": { "x": 3040, "y": 1440 },
+          "v20": { "x": 2080, "y": 1440 },
+          "v21": { "x": 1760, "y": 1440 },
+          "v22": { "x": 2160, "y": 1440 },
+          "v23": { "x": 2160, "y": 1840 },
+          "v24": { "x": 1992, "y": 1840 },
+          "v25": { "x": 1928, "y": 1840 },
+          "v26": { "x": 1760, "y": 1840 },
+          "v27": { "x": 2400, "y": 240 },
+          "v28": { "x": 2880, "y": 240 },
+          "v29": { "x": 2880, "y": 576 },
+          "v30": { "x": 2400, "y": 576 },
+          "v31": { "x": 2560, "y": 576 },
+          "v32": { "x": 2720, "y": 576 },
+          "v33": { "x": 2720, "y": 640 },
+          "v34": { "x": 2560, "y": 640 },
+          "v35": { "x": 3040, "y": 680 },
+          "v36": { "x": 3104, "y": 680 },
+          "v37": { "x": 3104, "y": 856 },
+          "v38": { "x": 3040, "y": 856 },
+          "v39": { "x": 3104, "y": 640 },
+          "v40": { "x": 3400, "y": 640 },
+          "v41": { "x": 3400, "y": 928 },
+          "v42": { "x": 3400, "y": 992 },
+          "v43": { "x": 3400, "y": 1280 },
+          "v44": { "x": 3104, "y": 1280 },
+          "v45": { "x": 920, "y": 1440 },
+          "v46": { "x": 1080, "y": 1440 },
+          "v47": { "x": 1080, "y": 1472 },
+          "v48": { "x": 920, "y": 1472 },
+          "v49": { "x": 800, "y": 1472 },
+          "v50": { "x": 1200, "y": 1472 },
+          "v51": { "x": 1200, "y": 1760 },
+          "v52": { "x": 800, "y": 1760 }
+        },
+        "sectors": [
+          {
+            "id": "sector-1",
+            "name": "Start",
+            "floor": 0,
+            "ceiling": 128,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "SLADWALL",
+            "vertices": ["v1", "v2", "v5", "v8", "v11", "v17", "v3", "v4"]
+          },
+          {
+            "id": "sector-2",
+            "name": "North walk",
+            "floor": 0,
+            "ceiling": 128,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "METAL",
+            "vertices": [
+              "v5",
+              "v34",
+              "v33",
+              "v6",
+              "v35",
+              "v38",
+              "v7",
+              "v12",
+              "v9",
+              "v8"
+            ]
+          },
+          {
+            "id": "sector-3",
+            "name": "Slag channel",
+            "floor": -16,
+            "ceiling": 128,
+            "light": 176,
+            "floorTexture": "NUKAGE1",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "SLADWALL",
+            "effect": "damage-10",
+            "vertices": ["v8", "v9", "v10", "v18", "v15", "v11"]
+          },
+          {
+            "id": "sector-4",
+            "name": "Bridge",
+            "floor": -16,
+            "ceiling": 128,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "METAL",
+            "tag": 1,
+            "vertices": ["v9", "v12", "v13", "v10"]
+          },
+          {
+            "id": "sector-5",
+            "name": "Slag channel east",
+            "floor": -16,
+            "ceiling": 128,
+            "light": 176,
+            "floorTexture": "NUKAGE1",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "SLADWALL",
+            "effect": "damage-10",
+            "vertices": ["v12", "v7", "v14", "v13"]
+          },
+          {
+            "id": "sector-6",
+            "name": "South walk",
+            "floor": 0,
+            "ceiling": 128,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "METAL",
+            "vertices": ["v11", "v15", "v16", "v46", "v45", "v17"]
+          },
+          {
+            "id": "sector-7",
+            "name": "South walk east",
+            "floor": 0,
+            "ceiling": 128,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "METAL",
+            "vertices": ["v18", "v10", "v13", "v14", "v19", "v22", "v20"]
+          },
+          {
+            "id": "sector-8",
+            "name": "Control room",
+            "floor": 0,
+            "ceiling": 112,
+            "light": 144,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "SLADWALL",
+            "vertices": ["v21", "v20", "v22", "v23", "v24", "v25", "v26"]
+          },
+          {
+            "id": "sector-9",
+            "name": "Blue key room",
+            "floor": 16,
+            "ceiling": 128,
+            "light": 192,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "TLITE6_4",
+            "wallTexture": "METAL",
+            "vertices": ["v27", "v28", "v29", "v32", "v31", "v30"]
+          },
+          {
+            "id": "sector-10",
+            "name": "Key room door",
+            "floor": 16,
+            "ceiling": 112,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "DOORTRAK",
+            "door": { "opensBy": "use", "closes": true, "texture": "BIGDOOR2" },
+            "vertices": ["v31", "v32", "v33", "v34"]
+          },
+          {
+            "id": "sector-11",
+            "name": "Blue door",
+            "floor": 0,
+            "ceiling": 112,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "DOORBLU",
+            "door": { "opensBy": "use", "closes": true, "texture": "DOOR3" },
+            "vertices": ["v35", "v36", "v37", "v38"]
+          },
+          {
+            "id": "sector-12",
+            "name": "Exit",
+            "floor": 0,
+            "ceiling": 128,
+            "light": 208,
+            "floorTexture": "FLAT14",
+            "ceilingTexture": "TLITE6_4",
+            "wallTexture": "TEKWALL4",
+            "vertices": ["v39", "v40", "v41", "v42", "v43", "v44", "v37", "v36"]
+          },
+          {
+            "id": "sector-13",
+            "name": "Flickering alcove",
+            "floor": 96,
+            "ceiling": 104,
+            "light": 160,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "SLADWALL",
+            "effect": "flicker",
+            "tag": 2,
+            "vertices": ["v45", "v46", "v47", "v48"]
+          },
+          {
+            "id": "sector-14",
+            "name": "Secret",
+            "floor": 0,
+            "ceiling": 104,
+            "light": 128,
+            "floorTexture": "FLOOR4_8",
+            "ceilingTexture": "CEIL5_1",
+            "wallTexture": "SLADWALL",
+            "effect": "secret",
+            "vertices": ["v49", "v48", "v47", "v50", "v51", "v52"]
+          }
+        ],
+        "things": [
+          {
+            "id": "player-1",
+            "kind": "player",
+            "x": 280,
+            "y": 1040,
+            "angle": 0
+          },
+          {
+            "id": "medikit-1",
+            "kind": "medikit",
+            "x": 320,
+            "y": 680,
+            "angle": 0
+          },
+          {
+            "id": "barrel-1",
+            "kind": "barrel",
+            "x": 800,
+            "y": 720,
+            "angle": 0
+          },
+          {
+            "id": "barrel-2",
+            "kind": "barrel",
+            "x": 1320,
+            "y": 720,
+            "angle": 0
+          },
+          {
+            "id": "barrel-3",
+            "kind": "barrel",
+            "x": 1880,
+            "y": 768,
+            "angle": 0
+          },
+          {
+            "id": "zombieman-1",
+            "kind": "zombieman",
+            "x": 1040,
+            "y": 768,
+            "angle": 180
+          },
+          {
+            "id": "zombieman-2",
+            "kind": "zombieman",
+            "x": 1680,
+            "y": 784,
+            "angle": 180
+          },
+          {
+            "id": "shotgun-guy-1",
+            "kind": "shotgun-guy",
+            "x": 2800,
+            "y": 760,
+            "angle": 180
+          },
+          {
+            "id": "shells-1",
+            "kind": "shells",
+            "x": 600,
+            "y": 1320,
+            "angle": 0
+          },
+          { "id": "imp-1", "kind": "imp", "x": 1200, "y": 1320, "angle": 180 },
+          { "id": "imp-2", "kind": "imp", "x": 2600, "y": 1320, "angle": 180 },
+          {
+            "id": "shotgun-guy-2",
+            "kind": "shotgun-guy",
+            "x": 2320,
+            "y": 1320,
+            "angle": 180
+          },
+          {
+            "id": "stimpack-1",
+            "kind": "stimpack",
+            "x": 2960,
+            "y": 1360,
+            "angle": 0
+          },
+          {
+            "id": "spectre-1",
+            "kind": "spectre",
+            "x": 1960,
+            "y": 1640,
+            "angle": 90
+          },
+          {
+            "id": "blue-key-1",
+            "kind": "blue-key",
+            "x": 2640,
+            "y": 400,
+            "angle": 0
+          },
+          {
+            "id": "chaingun-1",
+            "kind": "chaingun",
+            "x": 1000,
+            "y": 1600,
+            "angle": 0
+          }
+        ],
+        "switches": [
+          {
+            "id": "switch-1",
+            "sector": "sector-8",
+            "from": "v24",
+            "to": "v25",
+            "texture": "SW1METAL",
+            "door": null
+          },
+          {
+            "id": "switch-2",
+            "sector": "sector-12",
+            "from": "v41",
+            "to": "v42",
+            "texture": "SW1COMP",
+            "door": null
+          }
+        ],
+        "lines": {
+          "v24|v25": {
+            "action": {
+              "kind": "floor-raise-next",
+              "trigger": "switch",
+              "repeat": false,
+              "tag": 1
+            }
+          },
+          "v35|v38": {
+            "action": {
+              "kind": "door-open",
+              "trigger": "door",
+              "repeat": false,
+              "key": "blue",
+              "tag": 0
+            }
+          },
+          "v41|v42": {
+            "action": {
+              "kind": "exit",
+              "trigger": "switch",
+              "repeat": false,
+              "tag": 0
+            }
+          },
+          "v45|v46": {
+            "hidden": true,
+            "action": {
+              "kind": "floor-lower",
+              "trigger": "switch",
+              "repeat": false,
+              "tag": 2
+            }
+          }
+        }
+      }
+    }
+  ]
+}
