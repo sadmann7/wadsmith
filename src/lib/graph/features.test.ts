@@ -248,6 +248,33 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     }
   });
 
+  it("builds a door's faces whole when they're cut from a flagged wall", () => {
+    const base = converted(twoRooms);
+    const graph = defined(base.graph);
+    const [id, shared] = defined(
+      Object.entries(graph.lines).find(([, line]) => line.back !== null),
+    );
+    const flagged = graphMap({
+      ...graph,
+      lines: {
+        ...graph.lines,
+        [id]: { ...shared, flags: shared.flags | 0x01, special: 88, tag: 6 },
+      },
+    });
+    const door = { opensBy: "use" as const, closes: true, texture: "BIGDOOR2" };
+    const edited = addWallDoor(flagged, "v2|v3", door);
+    const rooms = addWallDoor(twoRooms, "v2|v3", door);
+    if (!("map" in edited) || !("map" in rooms)) throw new Error("No door.");
+    const after = landed(flagged, edited.map);
+    const faces = (map: GameMap) =>
+      recordsOf(compileLumps(map))
+        .lines.map((line) => JSON.parse(line) as { special: number })
+        .filter((line) => line.special === 1)
+        .map((line) => ({ ...line, front: null, back: null }));
+    expect(faces(after)).toHaveLength(2);
+    expect(faces(after)).toEqual(faces(rooms.map));
+  });
+
   it("keeps a cut wall's flags when the tool that cut it drops them", () => {
     const base = converted(twoRooms);
     const graph = defined(base.graph);

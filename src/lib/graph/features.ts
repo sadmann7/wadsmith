@@ -16,7 +16,13 @@ import { readMaps } from "@/lib/wad/read-map";
 import type { GraphLine, GraphSide, MapGraph } from "./types";
 
 import { type Reconciled, reconcileRooms } from "./reconcile";
-import { type RoomsView, roomsView } from "./rooms-view";
+import {
+  lineBlocks,
+  lineSettingFlags,
+  lineTwoSidedFlag,
+  type RoomsView,
+  roomsView,
+} from "./rooms-view";
 
 const unbuilt =
   "This map's rooms don't build as rooms, so a door, lift or switch can't be added to it yet, and nothing changed.";
@@ -184,12 +190,14 @@ export function reconcileFeatures(
         };
       }
     }
-    const changed = old.flags ^ built.flags;
+    // A line that takes a special is built whole, so a piece cut from a wall
+    // doesn't open as a door with that wall's tag and flags.
+    const changed = isRetriggered ? shownFlags : old.flags ^ built.flags;
     next.lines[id] = {
       ...line,
       flags: (line.flags & ~changed) | (built.flags & changed),
       special: old.special === built.special ? line.special : built.special,
-      tag: old.tag === built.tag ? line.tag : built.tag,
+      tag: isRetriggered || old.tag !== built.tag ? built.tag : line.tag,
     };
     for (const [at, [was, now]] of sides.entries()) {
       if (sameSide(was, now)) continue;
@@ -228,6 +236,11 @@ export function reconcileFeatures(
   if (added) return added;
   return { graph: next, view: roomsView(next), rooms: landed.rooms };
 }
+
+const shownFlags = lineSettingFlags.reduce(
+  (bits, [, bit]) => bits | bit,
+  lineBlocks | lineTwoSidedFlag,
+);
 
 const faceParts = ["upper", "lower", "middle"] as const;
 const offsetParts = ["offsetX", "offsetY"] as const;
