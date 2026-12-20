@@ -68,6 +68,7 @@ import {
   type MissingDependencies,
 } from "@/lib/episodes/dependencies";
 import {
+  backUpEpisode,
   bySlot,
   createEpisode,
   createMapEntry,
@@ -1781,15 +1782,24 @@ export function EpisodeScreen() {
       setBackingUp(episode.id);
       return;
     }
-    downloadBackup();
+    void downloadBackup();
   };
 
-  const downloadBackup = () => {
+  // Reading a big backup back takes a few seconds, so the page shows that it
+  // has started first.
+  const downloadBackup = async () => {
     const broken = maps.filter((entry) => entry.broken);
     setBackingUp(null);
+    setMessage("Checking the backup…");
+    await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+    const backup = backUpEpisode(episode, maps);
+    if ("problem" in backup) {
+      setMessage(backup.problem);
+      return;
+    }
     download(
       `${wadFileName(episode.name.toLowerCase()).replace(/\.wad$/, "")}-backup.json`,
-      serializeEpisode(episode, maps),
+      backup.text,
       "application/json",
     );
     setMessage(
@@ -2247,7 +2257,7 @@ export function EpisodeScreen() {
           name={episode.name}
           maps={bySlot(maps)}
           dependencies={dependencies(maps.filter((entry) => !entry.broken))}
-          onDownload={downloadBackup}
+          onDownload={() => void downloadBackup()}
           onClose={() => setBackingUp(null)}
         />
       ) : null}
