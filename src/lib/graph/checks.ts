@@ -22,6 +22,19 @@ export function graphHasTag(graph: MapGraph, tag: number) {
   return Object.values(graph.sectors).some((sector) => sector.tag === tag);
 }
 
+// Whether a sector the rooms don't show has the tag, so what stands in it
+// isn't known.
+export function graphHidesTag(map: GameMap, tag: number) {
+  const { graph } = map;
+  if (!graph) return false;
+  const shown = new Set(
+    map.sectors.map((room) => sectorOfRoom(graph, room.id)),
+  );
+  return Object.entries(graph.sectors).some(
+    ([id, sector]) => sector.tag === tag && !shown.has(id),
+  );
+}
+
 // Rooms show an exit only on a line or sector they can show, and a level also
 // ends at one they can't.
 export function graphHasExit(graph: MapGraph) {

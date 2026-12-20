@@ -26,6 +26,7 @@ import { compileLumps } from "@/lib/wad/compile";
 import { withoutFeatures } from "./features";
 import { convertToGraph } from "./model";
 import { landRoomEdit } from "./room-edits";
+import { graphMap } from "./rooms-view";
 import { liftMap, turnedRooms, twoRooms } from "./test-maps";
 import { graphTwin, recordsOf } from "./test-twin";
 
@@ -272,6 +273,42 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
       special: line.special,
       tag: line.tag,
     });
+  });
+
+  it("puts a new lift behind a line that has only a tag", () => {
+    const base = converted(liftMap);
+    const graph = defined(base.graph);
+    const lift = base.sectors[1];
+    const [id, line] = defined(
+      Object.entries(graph.lines).find(
+        ([, item]) =>
+          item.back !== null &&
+          [item.front, item.back].some(
+            (side) => graph.sides[defined(side)].sector === lift.id,
+          ),
+      ),
+    );
+    const facing =
+      graph.sides[line.front].sector === lift.id
+        ? line
+        : {
+            ...line,
+            from: line.to,
+            to: line.from,
+            front: defined(line.back),
+            back: line.front,
+          };
+    const tagged = graphMap({
+      ...graph,
+      lines: { ...graph.lines, [id]: { ...facing, tag: 9 } },
+    });
+    const after = landed(
+      tagged,
+      setRoomLift(tagged, lift.id, { trigger: "use", repeat: true }),
+    );
+    const next = defined(after.graph);
+    expect(next.lines[id].special).toBeGreaterThan(0);
+    expect(next.sides[defined(next.lines[id].back)].sector).toBe(lift.id);
   });
 
   it("aims a line at a room with a tag the graph doesn't use", () => {

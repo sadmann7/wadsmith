@@ -2,7 +2,7 @@ import type { GameInfo } from "@/lib/engine/game";
 import type { MapGraph } from "@/lib/graph/types";
 
 import { defined } from "@/lib/defined";
-import { graphHasTag, graphWarnings } from "@/lib/graph/checks";
+import { graphHasTag, graphHidesTag, graphWarnings } from "@/lib/graph/checks";
 import { type CustomThings, thingLabel } from "@/lib/wad/custom-things";
 
 import type { TextureNames } from "./textures";
@@ -1206,7 +1206,7 @@ function validateLines(
       if (stuck.length > 0) add("line-stuck", stuck.join(" "), warnings);
     } else if (
       getIsTeleport(action.kind) &&
-      map.sectors.some((sector) => sector.tag === action.tag) &&
+      !graphHidesTag(map, action.tag) &&
       !map.sectors.some(
         (sector) =>
           sector.tag === action.tag &&

@@ -126,6 +126,28 @@ describe("checks on linedefs and sectors", () => {
     expect(
       validateMap(map).filter((issue) => issue.id.startsWith("line-")),
     ).toEqual([]);
+    const [shown] = Object.keys(graph.sectors);
+    const shared = graphMap({
+      ...defined(map.graph),
+      sectors: {
+        ...defined(map.graph).sectors,
+        [shown]: { ...graph.sectors[shown], tag: 7 },
+      },
+    });
+    expect(
+      validateMap(shared).filter((issue) => issue.id.startsWith("line-")),
+    ).toEqual([]);
+    const alone = graphMap({
+      ...graph,
+      lines: defined(map.graph).lines,
+      sectors: {
+        ...graph.sectors,
+        [shown]: { ...graph.sectors[shown], tag: 7 },
+      },
+    });
+    expect(validateMap(alone).map((issue) => issue.id.split(":")[0])).toEqual([
+      "line-teleport",
+    ]);
   });
 
   it("lets a shown line act on a sector the rooms don't show", () => {

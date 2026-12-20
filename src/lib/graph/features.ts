@@ -375,7 +375,7 @@ function withFeatureDefaults(map: GameMap, was: GameMap): GameMap {
     for (const { from, to } of sectorEdges(lift)) {
       const key = wallKey(from, to);
       const line = lines[key];
-      if (!line?.front || line.action || line.raw) continue;
+      if (!line?.front || line.action || line.raw?.special) continue;
       const settings = { ...line };
       delete settings.front;
       lines[key] = settings;
