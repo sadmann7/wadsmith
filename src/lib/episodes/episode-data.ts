@@ -1,3 +1,4 @@
+import type { StoredLump } from "@/lib/graph/types";
 import type { CheckedIssue } from "@/lib/map/checks";
 import type { Complevel, GameMap } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
@@ -18,6 +19,7 @@ import { blankMap, starterMap } from "@/lib/map/starter-map";
 import {
   loadSavedMap,
   MapFileError,
+  maxFileBytes,
   parseMap,
   storedMap,
 } from "@/lib/map/storage";
@@ -93,6 +95,9 @@ const backupVersion = 1;
 // A backup with a map that keeps its linedefs and sectors is version 2, so
 // older readers refuse it instead of keeping only its rooms.
 const graphBackupVersion = 2;
+// A backup whose maps share lump data is version 3, with the data once in
+// its `lumps` list and each lump that holds it naming its place there.
+const sharedBackupVersion = 3;
 export const maxBackupBytes = 64 * 1024 * 1024;
 export const maxNameLength = 80;
 export const maxDescriptionLength = 160;
@@ -478,16 +483,29 @@ export function createMapSaver(
 }
 
 export function serializeEpisode(episode: Episode, maps: EpisodeMap[]) {
+  const kept = bySlot(maps).filter((entry) => !entry.broken);
+  const lumps = repeatedLumps(kept);
+  const places = new Map(lumps.map((data, index) => [data, index]));
+  const share = (list: StoredLump[]) =>
+    list.map((lump) => {
+      const ref = places.get(lump.data);
+      return ref === undefined ? lump : { name: lump.name, ref };
+    });
   return JSON.stringify({
     format: backupFormat,
-    version: maps.some((entry) => entry.map.graph && !entry.broken)
-      ? graphBackupVersion
-      : backupVersion,
+    version:
+      lumps.length > 0
+        ? sharedBackupVersion
+        : kept.some((entry) => entry.map.graph)
+          ? graphBackupVersion
+          : backupVersion,
     project: { name: episode.name },
-    maps: bySlot(maps)
-      .filter((entry) => !entry.broken)
-      .map(
-        ({ slot, description, par, music, sky, intertext, map, imported }) => ({
+    ...(lumps.length > 0 ? { lumps } : {}),
+    maps: kept.map(
+      ({ slot, description, par, music, sky, intertext, map, imported }) => {
+        const stored = storedMap(map);
+        const { graph } = stored;
+        return {
           slot,
           description,
           par,
@@ -495,10 +513,54 @@ export function serializeEpisode(episode: Episode, maps: EpisodeMap[]) {
           ...(sky ? { sky } : {}),
           ...(intertext ? { intertext } : {}),
           ...(imported ? { imported } : {}),
-          map: storedMap(map),
-        }),
-      ),
+          map:
+            graph && lumps.length > 0
+              ? {
+                  ...stored,
+                  graph: {
+                    ...graph,
+                    ...(graph.source ? { source: share(graph.source) } : {}),
+                    ...(graph.kept ? { kept: share(graph.kept) } : {}),
+                  },
+                }
+              : stored,
+        };
+      },
+    ),
   });
+}
+
+export type EpisodeBackup = { text: string } | { problem: string };
+
+// A backup is handed out only once it has been read back, so one that
+// downloads can be restored.
+export function backUpEpisode(
+  episode: Episode,
+  maps: EpisodeMap[],
+): EpisodeBackup {
+  const limit = Math.floor(maxBackupBytes / 1024 / 1024);
+  const tooBig = (size: string) => ({
+    problem: `This episode is too big for one backup, so nothing was downloaded. It comes to ${size}, and a backup holds ${limit} MB. Open its largest maps and save each as a map file instead.`,
+  });
+  let text: string;
+  try {
+    text = serializeEpisode(episode, maps);
+  } catch {
+    return tooBig("more than a browser can write");
+  }
+  const bytes = new Blob([text]).size;
+  if (bytes > maxBackupBytes) {
+    return tooBig(`${Math.ceil(bytes / 1024 / 1024)} MB`);
+  }
+  try {
+    parseEpisodeBackup(text);
+  } catch (error) {
+    return {
+      problem:
+        `The backup couldn't be read back, so nothing was downloaded. ${error instanceof MapFileError ? error.message : ""}`.trim(),
+    };
+  }
+  return { text };
 }
 
 export function parseEpisodeBackup(text: string) {
@@ -509,6 +571,7 @@ export function parseEpisodeBackup(text: string) {
     format?: unknown;
     version?: unknown;
     project?: { name?: unknown };
+    lumps?: unknown;
     maps?: unknown;
   };
   try {
@@ -520,11 +583,15 @@ export function parseEpisodeBackup(text: string) {
     throw new MapFileError("This isn't a Wadsmith episode backup.");
   }
   if (
-    (data.version !== backupVersion && data.version !== graphBackupVersion) ||
+    (data.version !== backupVersion &&
+      data.version !== graphBackupVersion &&
+      data.version !== sharedBackupVersion) ||
     !Array.isArray(data.maps)
   ) {
     throw new MapFileError("This episode was saved by a different version.");
   }
+  const shared =
+    data.version === sharedBackupVersion ? sharedLumps(data.lumps) : null;
   const episode = createEpisode(
     typeof data.project?.name === "string" && data.project.name.trim()
       ? data.project.name.trim().slice(0, maxNameLength)
@@ -544,7 +611,8 @@ export function parseEpisodeBackup(text: string) {
         ? (value.par as number)
         : null;
     const imported = importedField(value.imported);
-    const entry = createMapEntry(episode.id, slot, parseMap(value.map), {
+    const stored = shared ? withSharedLumps(value.map, shared) : value.map;
+    const entry = createMapEntry(episode.id, slot, parseMap(stored), {
       par,
       description:
         typeof value.description === "string"
@@ -638,6 +706,66 @@ function lumpField(field: unknown) {
     throw new MapFileError("The episode names a lump that can't exist.");
   }
   return field;
+}
+
+const minSharedLength = 1024;
+
+// The lump data more than one of the maps' lumps hold, which a backup
+// writes once. Short data stays with its lump.
+function repeatedLumps(maps: EpisodeMap[]) {
+  const counts = new Map<string, number>();
+  for (const { map } of maps) {
+    for (const { data } of [
+      ...(map.graph?.source ?? []),
+      ...(map.graph?.kept ?? []),
+    ]) {
+      if (data.length < minSharedLength) continue;
+      counts.set(data, (counts.get(data) ?? 0) + 1);
+    }
+  }
+  return [...counts].filter(([, count]) => count > 1).map(([data]) => data);
+}
+
+function sharedLumps(value: unknown) {
+  if (!Array.isArray(value) || !value.every(isText)) {
+    throw new MapFileError("The episode's shared lumps are not valid.");
+  }
+  return value;
+}
+
+// Gives each lump that names shared data its own copy of it again. A map
+// can't come out larger than a map file may be, however often it names one.
+function withSharedLumps(map: unknown, shared: string[]) {
+  const graph = (map as { graph?: unknown } | null)?.graph as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  if (typeof graph !== "object" || graph === null) return map;
+  let size = 0;
+  const fill = (list: unknown) => {
+    if (!Array.isArray(list)) return list;
+    return list.map((lump: { name?: unknown; ref?: unknown } | null) => {
+      const ref = lump?.ref;
+      if (ref === undefined) return lump;
+      const data = Number.isInteger(ref) ? shared[ref as number] : undefined;
+      if (data === undefined || Object.hasOwn(lump as object, "data")) {
+        throw new MapFileError("A lump the episode's maps share is missing.");
+      }
+      size += data.length;
+      if (size > maxFileBytes) {
+        throw new MapFileError("A map in the episode is too large.");
+      }
+      return { name: lump?.name, data };
+    });
+  };
+  return {
+    ...(map as object),
+    graph: {
+      ...graph,
+      ...(graph.source !== undefined ? { source: fill(graph.source) } : {}),
+      ...(graph.kept !== undefined ? { kept: fill(graph.kept) } : {}),
+    },
+  };
 }
 
 function importedField(value: unknown): ImportedFrom | undefined {

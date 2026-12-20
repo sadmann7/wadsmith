@@ -68,6 +68,7 @@ import {
   type MissingDependencies,
 } from "@/lib/episodes/dependencies";
 import {
+  backUpEpisode,
   bySlot,
   createEpisode,
   createMapEntry,
@@ -1787,9 +1788,14 @@ export function EpisodeScreen() {
   const downloadBackup = () => {
     const broken = maps.filter((entry) => entry.broken);
     setBackingUp(null);
+    const backup = backUpEpisode(episode, maps);
+    if ("problem" in backup) {
+      setMessage(backup.problem);
+      return;
+    }
     download(
       `${wadFileName(episode.name.toLowerCase()).replace(/\.wad$/, "")}-backup.json`,
-      serializeEpisode(episode, maps),
+      backup.text,
       "application/json",
     );
     setMessage(
