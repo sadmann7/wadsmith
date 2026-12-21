@@ -519,24 +519,24 @@ export function openLiveMap({
   };
 
   // An edit that landed just as the link dropped came back inside the whole
-  // map, so what it changed is read off the graph from before. A later map
-  // without its change came before it landed or after someone reversed it, so
-  // the edits read off that map count others' writes from before this one.
+  // map, so what it changed is read off the graph from before. Where that
+  // changes a graph, others may have written there since the edit was made, so
+  // an undo read off it counts their writes from then on.
   const landedAway = ({ away, patch }: PendingEdit): LiveAnswer["landed"] => {
     if (!away || !patch.graph) return undefined;
-    const before = away.graph;
-    const after = showGraph(before, [patch.graph]);
-    const later = new Set(pending.flatMap((item) => item.away ?? []));
-    for (const other of later) {
-      if (other === away) continue;
+    const { graph: before } = away;
+    const since = Math.min(away.revision, patch.graph.at);
+    for (const other of new Set([
+      away,
+      ...pending.flatMap((item) => item.away ?? []),
+    ])) {
       const graph = showGraph(other.graph, [patch.graph]);
       const { set, merge } = diffGraphs(other.graph, graph, 0);
       if (!set && !merge) continue;
       other.graph = graph;
-      other.revision = Math.min(other.revision, away.revision);
+      other.revision = Math.min(other.revision, since);
     }
-    away.graph = after;
-    return { before, after, revision: away.revision };
+    return { before, after: away.graph, revision: away.revision };
   };
 
   const answerOf = (

@@ -960,6 +960,35 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     expect(graphOf(server.map).sectors[sector].light).toBe(light);
   });
 
+  it("keeps a change someone else took back when a refusal went unheard", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    const { light } = graphOf(start).sectors[sector];
+
+    bo.socket?.close(1006);
+    bo.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    ana.edit((graph) => updateSector(graph, sector, { light: 64 }));
+    server.run();
+    ana.edit((graph) => updateSector(graph, sector, { light }));
+    server.run();
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    server.run(1);
+
+    server.deafen(bo);
+    bo.edit((graph) => updateSector(graph, sector, { light }));
+    server.run();
+    bo.socket?.close(1006);
+    vi.advanceTimersByTime(5000);
+    await ready(server);
+
+    bo.undo();
+    server.run();
+    expect(graphOf(server.map).sectors[sector].light).toBe(light);
+  });
+
   it("names the linedefs and sectors in the way", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
