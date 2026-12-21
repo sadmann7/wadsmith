@@ -88,28 +88,30 @@ Dropping means the step is gone from the history, and the step before it goes ba
 
 ## The model
 
-`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts. Since the editor side was built, it also drives the editor's own rules from `graph-sync.ts`: `showGraph`, `graphStepOf`, `graphPathsOf`, `markGraphWrites`, `restoreGraph`, `graphStepOrigin` and `strictRevision`. The queues of `live.ts` and the stacks of the edit history are modeled around them. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, links that may drop once and come back with the whole map, and a server that may restart once.
+`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts. Since the editor side was built, it also drives the editor's own rules from `graph-sync.ts`: `showGraph`, `landStep`, `graphPathsOf`, `markGraphWrites`, `writtenSince`, `restoreGraph` and `restoreRevision`. The queues of `live.ts` and the stacks of the edit history are modeled around them. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, one editor who joins late with a step from before the map was shared and may edit and undo before joining, links that may drop once and come back with the whole map, and a server that may restart once.
 
 It checks that the editors agree with the server once every message has arrived, that neither the server's map nor a shown map ever has a line or side pointing at nothing, that an undo or redo never changes a field someone else wrote last, and that no edit lands on a field someone else changed after it was made while the server remembers who wrote what.
 
 The first run found an undo bringing back a sector another editor had removed: both removed it, the second removal changed nothing, and its undo added the sector again. Adds now check who last added or removed the record.
 
-A later random run found an undo erasing another editor's write: the editor read what its undo would change off the map it showed, where a waiting edit of its own had already set the field, so the undo looked untouched by anyone. A step now keeps what it wrote when it was made, which is the rule under Undo.
+A later random run found an undo erasing another editor's write: the editor read what its undo would change off the map it showed, where a waiting edit of its own had already set the field, so the undo looked untouched by anyone. A step then kept what it wrote when it was made.
 
-Once links could drop, random runs found another. One editor removed a sector, undid that and removed it again before the server had answered. The undo was refused, because someone else had removed the sector first, so the second removal took nothing away, yet its undo added the sector back. That is why a step remembers the unanswered edits it was made on.
+Once links could drop, random runs found another. One editor removed a sector, undid that and removed it again before the server had answered. The undo was refused, because someone else had removed the sector first, so the second removal took nothing away, yet its undo added the sector back.
+
+A review then found four more ways for an undo to go wrong, all from trusting what the editor had shown: a value the server refused, or a map opened before others' edits were heard. The rule under Undo replaced the separate fixes for these, and the model now has the late editor it was missing.
 
 Bounds of the runs on the code and rules as they stand. "Fields" is the light and tag of one sector. "Records" is a second sector's light, its removal, and a side turned to face either.
 
 | Run | Edits | Undos and redos | Drops | Restarts | Result |
 |---|---|---|---|---|---|
-| Fields, every order | 2 | 1 | 1 | 0 | 20,982 states, complete, no violation |
-| Fields, every order | 2 | 1 | 0 | 1 | 17,254 states, complete, no violation |
-| Records, every order | 2 | 1 | 1 | 0 | 36,744 states, complete, no violation |
-| Records, every order | 2 | 1 | 0 | 1 | 30,062 states, complete, no violation |
-| Both of the above with a drop and a restart, every order | 2 | 1 | 1 | 1 | About 25,000 states each, stopped after 15 minutes, no violation |
-| All seven kinds of edit, random orders | 4 | 4 | 1 | 1 | 1,670 traces of about 33 steps, stopped after 20 minutes, no violation |
+| Fields, every order | 2 | 1 | 1 | 0 | 34,794 states, complete, no violation |
+| Fields, every order | 2 | 1 | 0 | 1 | 29,236 states, complete, no violation |
+| Records, every order | 2 | 1 | 0 | 0 | 12,161 states, complete, no violation |
+| Records, every order | 2 | 1 | 1 | 0 | 29,170 states, stopped with 10,816 waiting, no violation |
+| Records, every order | 2 | 1 | 0 | 1 | 50,358 states, stopped with 1,733 waiting, no violation |
+| All seven kinds of edit, some grouped, random orders | 4 | 4 | 1 | 1 | 666 traces of about 31 steps, stopped after 10 minutes, no violation |
 
-The last two rows are samples and prove nothing past what they reached. Without the rule for a drop, the search finds an undo erasing another editor's write at depth 8. Both editors start connected, so edits made before a link first opens are covered by unit tests alone.
+The last three rows are samples and prove nothing past what they reached. With undo sending what the editor showed instead of what landed, the random search finds an undo erasing another editor's write within 15 seconds.
 
 ## Not covered
 
