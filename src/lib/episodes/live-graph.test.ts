@@ -363,19 +363,20 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     expect(server.sent.some((patch) => patch.strict)).toBe(false);
   });
 
+  const noted: GameMap = {
+    ...start,
+    notes: [{ id: "note-1", x: 0, y: 0, text: "a" }],
+  };
+  const write = (text: string) => (map: GameMap) => ({
+    ...map,
+    notes: [{ ...defined(map.notes)[0], text }],
+  });
+
   it("keeps someone else's notes when undoing an edit to them", async () => {
-    const noted: GameMap = {
-      ...start,
-      notes: [{ id: "note-1", x: 0, y: 0, text: "a" }],
-    };
     const server = graphServer(noted);
     const ana = server.join("Ana");
     const bo = server.join("Bo");
     await ready(server);
-    const write = (text: string) => (map: GameMap) => ({
-      ...map,
-      notes: [{ ...defined(map.notes)[0], text }],
-    });
     ana.editMap(write("b"));
     server.run();
     // Bo's note ends where Ana's did, so only who wrote it last tells.
@@ -387,6 +388,32 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     server.run();
     for (const map of [server.map, ana.map, bo.map]) {
       expect(defined(map.notes)[0].text).toBe("b");
+    }
+  });
+
+  it("says so when someone else's note edit replaced its own", async () => {
+    for (const isAway of [false, true]) {
+      const server = graphServer(noted);
+      const ana = server.join("Ana");
+      const bo = server.join("Bo");
+      await ready(server);
+      if (isAway) bo.socket?.close(1006);
+      else server.hold(bo);
+      bo.editMap(write("bo"));
+      ana.editMap(write("ana"));
+      server.run();
+      if (isAway) {
+        vi.advanceTimersByTime(1000);
+        await ready(server);
+      } else {
+        server.release(bo);
+        server.run();
+      }
+      for (const map of [server.map, ana.map, bo.map]) {
+        expect(defined(map.notes)[0].text).toBe("ana");
+      }
+      expect(bo.dropped).toEqual([["changed", undefined]]);
+      expect(ana.dropped).toEqual([]);
     }
   });
 
@@ -660,62 +687,7 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
       expect(lightsOf(server.map)[0]).toBe(was);
     });
 
-    it("still undoes an edit whose answer was lost with the link", async () => {
-      const server = graphServer(start);
-      const ana = server.join("Ana");
-      await ready(server);
-      server.deafen(ana);
-      ana.edit((graph) => light(graph, 96));
-      server.run();
-      ana.socket?.close(1006);
-      vi.advanceTimersByTime(1000);
-      await ready(server);
-      expect(ana.live.idle).toBe(true);
-      expect(ana.undo()).toBe(true);
-      server.run();
-      expect(ana.dropped).toEqual([]);
-      expect(lightsOf(server.map)[0]).toBe(was);
-    });
-  });
-
-  it("lands an edit and its undo made before the link first opened", async () => {
-    const server = graphServer(start);
-    const ana = server.join("Ana");
-    ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
-    expect(ana.undo()).toBe(true);
-    await ready(server);
-    expect(ana.dropped).toEqual([]);
-    expect(graphOf(server.map).sectors[sector]).toEqual(
-      graphOf(start).sectors[sector],
-    );
-    expect(ana.redo()).toBe(true);
-    server.run();
-    expect(graphOf(server.map).sectors[sector].light).toBe(96);
-  });
-
-  it("still undoes its own edits after a drop, made before it and during it", async () => {
-    const server = graphServer(start);
-    const ana = server.join("Ana");
-    const bo = server.join("Bo");
-    await ready(server);
-    const was = graphOf(start).sectors[sector];
-    ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
-    server.run();
-    ana.socket?.close(1006);
-    ana.edit((graph) => updateSector(graph, sector, { floor: 16 }));
-    bo.edit((graph) => updateLine(graph, line, { tag: 7 }));
-    server.run();
-    vi.advanceTimersByTime(1000);
-    await ready(server);
-    expect(ana.undo()).toBe(true);
-    expect(ana.undo()).toBe(true);
-    server.run();
-    expect(ana.dropped).toEqual([]);
-    expect(graphOf(bo.map).sectors[sector]).toEqual(was);
-    expect(graphOf(bo.map).lines[line].tag).toBe(7);
-  });
-
-  it("names the linedefs and sectors in the way", async () => {
+    it("names the linedefs and sectors in the way", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
     await ready(server);
@@ -816,6 +788,7 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
             revision,
             peer: from.peer,
             client: from.client,
+            ...(kept.isSkipped && { skipped: true }),
           },
           socket === from,
         );

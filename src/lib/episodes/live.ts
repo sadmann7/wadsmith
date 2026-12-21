@@ -414,6 +414,7 @@ export function openLiveMap({
         }
         confirmedView = null;
         if (Number(data.peer) === me && data.client === client) {
+          if (data.skipped === true) isSkipped = true;
           const after = confirmed.graph ?? before;
           replayGraph(
             answerOf(confirm(Number(data.id)), { before, after, revision }),
