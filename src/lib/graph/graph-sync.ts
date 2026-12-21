@@ -1,6 +1,6 @@
 // The editor's side of syncing a map that keeps its linedefs and sectors:
-// the map it shows while its own edits wait for the server, what an edit
-// wrote, and when an undo or redo may still go out. docs/graph-sync.md has
+// the map it shows while its own edits wait for the server, what takes a
+// step back, and when that may still go out. docs/graph-sync.md has
 // the rules. It imports nothing but the patch code it shares with the rooms
 // server, so the TLA-ts model runs it as is.
 import {
@@ -20,17 +20,15 @@ export interface GraphPath {
   field?: string;
 }
 
-// An undo step on a graph: the patch that made it, the one that takes it
-// back, and what it wrote, all kept from when it was made.
-export interface GraphStep {
-  redo: GraphPatch;
-  undo: GraphPatch;
-  paths: GraphPath[];
+// What takes a step back the other way, read off what the server landed for
+// it, and the revision it landed at.
+export interface GraphLanding {
+  patch: GraphPatch;
+  since: number;
 }
 
-// For each record someone else wrote, the newest step there was when the
-// write was heard, for the whole record, for any part of it and per field.
-// Steps up to that one are no longer this editor's there.
+// For each record someone else wrote, the revision that last did, for the
+// whole record, for any part of it and per field.
 export type GraphMarks = Record<
   string,
   { whole: number; any: number; fields: Record<string, number> }
@@ -78,140 +76,81 @@ export function graphPathsOf(
   return paths;
 }
 
-export function graphStepOf(
+// Reads what reverses a step off the map as it was before and after the
+// server landed it, on top of what earlier edits of the same step landed.
+// There is nothing to reverse when it only repeated what someone else wrote.
+export function landStep(
+  last: GraphLanding | undefined,
   before: object,
   after: object,
-): GraphStep | undefined {
-  const redo = diffGraphs(before, after, 0);
-  if (!redo.set && !redo.merge) return undefined;
-  return {
-    redo,
-    undo: diffGraphs(after, before, 0),
-    paths: graphPathsOf(redo, before),
-  };
+  revision: number,
+): GraphLanding | undefined {
+  const from = last ? applyGraphPatch(before, last.patch) : before;
+  const patch = diffGraphs(after, from, 0);
+  if (!patch.set && !patch.merge) return undefined;
+  return { patch, since: last?.since ?? revision };
 }
 
-// Notes someone else's writes, as heard when the newest step was `newest`.
+// Notes someone else's writes.
 export function markGraphWrites(
   marks: GraphMarks,
   paths: readonly GraphPath[],
-  newest: number,
+  revision: number,
 ) {
   for (const { name, key, field } of paths) {
     const record = recordOf(name, key);
     const mark = (marks[record] ??= { whole: 0, any: 0, fields: {} });
-    mark.any = newest;
-    if (field === undefined) mark.whole = newest;
-    else mark.fields[field] = newest;
+    mark.any = revision;
+    if (field === undefined) mark.whole = revision;
+    else mark.fields[field] = revision;
   }
 }
 
-// Forgets marks older than every step left, which can't stop any of them.
-export function pruneGraphMarks(marks: GraphMarks, oldest: number) {
-  for (const [record, mark] of Object.entries(marks)) {
-    if (mark.any < oldest) delete marks[record];
-  }
-}
-
-// Whether someone else wrote any of what step `id` wrote since it was made.
-export function getIsMarked(
+// The records of a patch where someone else wrote any of the same after a
+// revision, as "collection:id".
+export function writtenSince(
   marks: GraphMarks,
-  paths: readonly GraphPath[],
-  id: number,
+  patch: GraphPatch,
+  since: number,
 ) {
-  return paths.some(({ name, key, field }) => {
+  const written = graphPathsOf(patch, {}).flatMap(({ name, key, field }) => {
     const mark = marks[recordOf(name, key)];
-    if (!mark) return false;
-    if (field === undefined) return mark.any >= id;
-    return mark.whole >= id || (mark.fields[field] ?? 0) >= id;
+    if (!mark) return [];
+    const last =
+      field === undefined
+        ? mark.any
+        : Math.max(mark.whole, mark.fields[field] ?? 0);
+    return last > since ? [`${name}:${key}`] : [];
   });
+  return [...new Set(written)];
 }
 
-// An undo or redo of step `id` on the graph shown, with the patch to send,
-// or null when the step has to be dropped: someone else wrote over it, or
-// it no longer fits. It never lands in part.
+// The records a patch changes, as "collection:id".
+export function graphKeys(patch: GraphPatch) {
+  const paths = graphPathsOf(patch, {});
+  return [...new Set(paths.map(({ name, key }) => `${name}:${key}`))];
+}
+
+// The graph with an undo or redo on it, or null when it no longer fits. It
+// never lands in part.
 export function restoreGraph<T extends object>(
   graph: T,
-  step: GraphStep,
-  id: number,
-  marks: GraphMarks,
-  direction: "undo" | "redo",
-): { graph: T; patch: GraphPatch } | null {
-  if (getIsMarked(marks, step.paths, id)) return null;
-  const made = direction === "undo" ? step.undo : step.redo;
-  const fit = fitGraphPatch(graph, loose(made));
-  if ("error" in fit) return null;
-  return {
-    graph: applyGraphPatch(graph, fit.patch),
-    patch: { ...made, strict: true },
-  };
-}
-
-// What an undo or redo needs to know of when its step was made: how many gaps
-// there had been, and which edits to the same records were still waiting.
-export interface GraphStepOrigin {
-  gap: number;
-  waiting: { id: number; at: number }[];
-}
-
-export function graphStepOrigin(
   patch: GraphPatch,
-  pending: readonly { id: number; patch: GraphPatch }[],
-  gaps: readonly number[],
-): GraphStepOrigin {
-  return {
-    gap: gaps.length,
-    waiting: pending
-      .filter((other) => getSharesRecord(patch, other.patch))
-      .map((other) => ({ id: other.id, at: other.patch.at })),
-  };
+): T | null {
+  const fit = fitGraphPatch(graph, loose(patch));
+  return "patch" in fit ? applyGraphPatch(graph, fit.patch) : null;
 }
 
-// An edit that landed is one its later steps can count on. One the server
-// turned away stays with them.
-export function landInOrigin(origin: GraphStepOrigin, id: number) {
-  return {
-    ...origin,
-    waiting: origin.waiting.filter((other) => other.id !== id),
-  };
-}
-
-// The revision an undo or redo is sent at, from which the server checks every
-// write someone else made. It goes back to before a gap, since a whole map
-// doesn't say who wrote it, and to any edit the step was made on that hasn't
-// landed.
-export function strictRevision(
-  origin: GraphStepOrigin,
-  gaps: readonly number[],
+// The revision an undo or redo is sent at, from which the server checks
+// every write someone else made. Writes from `heardFrom` on were all heard
+// here. A step from before that goes out at its own revision, since a whole
+// map doesn't say who wrote it.
+export function restoreRevision(
+  since: number,
+  heardFrom: number,
   revision: number,
 ) {
-  return Math.min(
-    origin.gap < gaps.length ? gaps[origin.gap] : revision,
-    ...origin.waiting.map((other) => other.at),
-  );
-}
-
-// Whether a patch changes any of what someone else wrote.
-export function getTouchesPaths(
-  patch: GraphPatch,
-  paths: readonly GraphPath[],
-) {
-  const marks: GraphMarks = {};
-  markGraphWrites(marks, paths, 1);
-  return getIsMarked(marks, graphPathsOf(patch, {}), 1);
-}
-
-function getSharesRecord(a: GraphPatch, b: GraphPatch) {
-  return graphCollections.some((name) =>
-    [
-      ...Object.keys(a.set?.[name] ?? {}),
-      ...Object.keys(a.merge?.[name] ?? {}),
-    ].some(
-      (key) =>
-        Object.hasOwn(b.set?.[name] ?? {}, key) ||
-        Object.hasOwn(b.merge?.[name] ?? {}, key),
-    ),
-  );
+  return since < heardFrom ? since : revision;
 }
 
 const recordNames: Record<GraphCollection, string> = {

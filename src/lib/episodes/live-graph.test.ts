@@ -49,7 +49,7 @@ const start = graphMap(
   },
   converted.map,
 );
-const [sector] = Object.keys(defined(start.graph).sectors);
+const [sector, other] = Object.keys(defined(start.graph).sectors);
 const [line] = Object.keys(defined(start.graph).lines);
 
 const graphOf = (map: GameMap) => defined(map.graph);
@@ -277,7 +277,9 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     // A later step of Ana's own, which was dropped, left the field changed.
     ana.edit((graph) => updateSector(graph, sector, { light: 120 }));
     server.run();
-    ana.history.applyRemote(ana.map, { refused: [2] });
+    ana.history.applyRemote(ana.map, {
+      answered: { step: 2, direction: "undo", isSettled: true },
+    });
     expect(ana.undo()).toBe(false);
     expect(graphOf(server.map).sectors[sector].light).toBe(120);
   });
@@ -392,7 +394,9 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
     await ready(server);
-    ana.edit((graph) => updateSector(graph, sector, { light: 96 }), "agent");
+    ana.edit((graph) => updateSector(graph, sector, { light: 96 }), {
+      batch: "agent",
+    });
     server.run();
     expect(
       ana.history.undoBatch("agent", ana.map, { isShared: true }),
@@ -486,6 +490,155 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     }
   });
 
+  describe("undo of what the server landed, not what was shown here", () => {
+    const light = (graph: MapGraph, value: number, ids = [sector]) =>
+      ids.reduce((next, id) => updateSector(next, id, { light: value }), graph);
+    const lightsOf = (map: GameMap) =>
+      [sector, other].map((id) => graphOf(map).sectors[id].light);
+    const was = graphOf(start).sectors[sector].light;
+
+    it("never brings back a light the server refused", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      const bo = server.join("Bo");
+      await ready(server);
+      ana.edit((graph) => light(graph, 96));
+      server.run();
+      server.hold(bo);
+      bo.edit((graph) => light(graph, 160, [sector, other]));
+      bo.edit((graph) => light(graph, 96));
+      ana.edit((graph) => light(graph, 64, [other]));
+      server.run();
+      server.release(bo);
+      server.run();
+      expect(bo.dropped.map(([reason]) => reason)).toEqual(["clash"]);
+      expect(bo.undo()).toBe(false);
+      server.run();
+      for (const map of [server.map, ana.map, bo.map]) {
+        expect(lightsOf(map)).toEqual([96, 64]);
+      }
+    });
+
+    it("counts edits made before the first welcome from the map it opened with", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      await ready(server);
+      const earlier = graphMap(light(graphOf(start), 64), start);
+      const bo = server.join("Bo", { earlier });
+      const cal = server.join("Cal");
+      expect(bo.undo()).toBe(true);
+      cal.edit((graph) => light(graph, 160, [sector, other]));
+      cal.edit((graph) => light(graph, was));
+      expect(cal.undo()).toBe(true);
+      ana.edit((graph) => light(graph, 96));
+      ana.edit((graph) => light(graph, was));
+      ana.edit((graph) => light(graph, 64, [other]));
+      server.run();
+      await ready(server);
+      expect(bo.dropped).toEqual([["clash", [`sectors:${sector}`]]]);
+      for (const map of [server.map, ana.map, bo.map, cal.map]) {
+        expect(lightsOf(map)).toEqual([was, 64]);
+      }
+    });
+
+    it("turns away the second of two early edits that someone else got between", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      await ready(server);
+      const bo = server.join("Bo");
+      bo.edit((graph) => light(graph, 96), { group: "light" });
+      bo.edit((graph) => light(graph, 200), { group: "light" });
+      ana.edit((graph) => light(graph, 96));
+      server.run();
+      await ready(server);
+      expect(bo.dropped).toEqual([["clash", [`sectors:${sector}`]]]);
+      for (const map of [server.map, ana.map, bo.map]) {
+        expect(lightsOf(map)[0]).toBe(96);
+      }
+    });
+
+    it("still undoes a light after a floor made before it was refused", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      const bo = server.join("Bo");
+      await ready(server);
+      server.hold(bo);
+      bo.edit((graph) => updateSector(graph, sector, { floor: 16 }));
+      ana.edit((graph) => updateSector(graph, sector, { floor: 32 }));
+      ana.edit((graph) => light(graph, 96));
+      server.run();
+      bo.edit((graph) => light(graph, 200));
+      server.release(bo);
+      server.run();
+      expect(lightsOf(server.map)[0]).toBe(200);
+      expect(bo.dropped).toHaveLength(1);
+      expect(bo.undo()).toBe(true);
+      server.run();
+      expect(bo.dropped).toHaveLength(1);
+      expect(lightsOf(server.map)[0]).toBe(96);
+      expect(bo.redo()).toBe(true);
+      server.run();
+      expect(lightsOf(server.map)[0]).toBe(200);
+    });
+
+    it("takes back only the part of a step that landed", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      const bo = server.join("Bo");
+      await ready(server);
+      server.hold(bo);
+      bo.edit((graph) => light(graph, 96), { group: "looks" });
+      bo.edit((graph) => light(graph, 160, [other]), { group: "looks" });
+      ana.edit((graph) => light(graph, 64, [other]));
+      server.run();
+      server.release(bo);
+      server.run();
+      expect(lightsOf(server.map)).toEqual([96, 64]);
+      expect(bo.undo()).toBe(true);
+      server.run();
+      expect(lightsOf(server.map)).toEqual([was, 64]);
+    });
+
+    it("undoes and redoes at once while its edits wait, in order", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      await ready(server);
+      server.hold(ana);
+      ana.edit((graph) => light(graph, 96));
+      expect(ana.undo()).toBe(true);
+      expect(lightsOf(ana.map)[0]).toBe(was);
+      expect(ana.redo()).toBe(true);
+      expect(ana.undo()).toBe(true);
+      ana.edit((graph) => light(graph, 120));
+      expect(lightsOf(ana.map)[0]).toBe(120);
+      server.release(ana);
+      server.run();
+      expect(ana.dropped).toEqual([]);
+      expect(ana.live.idle).toBe(true);
+      expect(lightsOf(server.map)[0]).toBe(120);
+      expect(ana.undo()).toBe(true);
+      server.run();
+      expect(lightsOf(server.map)[0]).toBe(was);
+    });
+
+    it("still undoes an edit whose answer was lost with the link", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      await ready(server);
+      server.deafen(ana);
+      ana.edit((graph) => light(graph, 96));
+      server.run();
+      ana.socket?.close(1006);
+      vi.advanceTimersByTime(1000);
+      await ready(server);
+      expect(ana.live.idle).toBe(true);
+      expect(ana.undo()).toBe(true);
+      server.run();
+      expect(ana.dropped).toEqual([]);
+      expect(lightsOf(server.map)[0]).toBe(was);
+    });
+  });
+
   it("lands an edit and its undo made before the link first opened", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
@@ -549,6 +702,7 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
   const deaf = new Map<FakeSocket, object[]>();
   const answers = new Map<FakeSocket, { left: number; kept: object[] }>();
   const hellos: Record<string, unknown>[] = [];
+  const seen = new Map<string, number>();
   const sent: GraphPatch[] = [];
   let refusal: { error: string; keys: string[] } | null = null;
 
@@ -598,6 +752,11 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
     const patch = data.patch as MapPatch & { graph?: unknown };
     const refuse = (error: string, keys?: string[]) =>
       from.hear({ type: "refused", id, error, ...(keys && { keys }) }, true);
+    // The last edit that landed answers for every one before it.
+    if (id <= (seen.get(from.client) ?? 0)) {
+      from.hear({ type: "ack", id, revision }, true);
+      return;
+    }
     if (refusal) {
       refuse(refusal.error, refusal.keys);
       return;
@@ -609,6 +768,7 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
       if ("error" in fit) return refuse(fit.error);
       map = applyPatch(map, fit.patch);
       revision += 1;
+      seen.set(from.client, id);
       for (const socket of sockets) {
         socket.hear(
           {
@@ -630,6 +790,7 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
     const landed = fitGraphPatch(held, parsed, { writes, author: from.client });
     if ("error" in landed) return refuse(landed.error, landed.keys);
     revision += 1;
+    seen.set(from.client, id);
     noteGraphWrites(writes, held, landed.patch, revision, from.client);
     map = { ...map, graph: applyGraphPatch(held, landed.patch) };
     for (const socket of sockets) {
@@ -688,10 +849,11 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
 
   // A browser editing the map, with the map its editor shows and its undo
   // steps, wired as the editor wires them.
-  const join = (name: string) => {
+  const join = (name: string, { earlier }: { earlier?: GameMap } = {}) => {
     let local = first;
     let current: FakeSocket | null = null;
-    const history = createEditHistory({ limit: 50, groupDelay: 0 });
+    const history = createEditHistory({ limit: 50, groupDelay: 60_000 });
+    if (earlier) history.record(earlier, first);
     const dropped: [string, string[] | undefined][] = [];
     let isRefused = false;
     const live = openLiveMap({
@@ -699,6 +861,7 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
       secret: "s",
       name,
       map: first,
+      revision: 1,
       connect: () => {
         const opened = socket();
         current = opened as unknown as FakeSocket;
@@ -735,10 +898,13 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
       get refused() {
         return isRefused;
       },
-      edit(change: (graph: MapGraph) => MapGraph, batch?: string) {
+      edit(
+        change: (graph: MapGraph) => MapGraph,
+        options: { batch?: string; group?: string } = {},
+      ) {
         setIdSuffix(live.suffix, { isCounting: true });
         const next = graphMap(change(graphOf(local)), local);
-        const step = history.record(local, next, { batch });
+        const step = history.record(local, next, options);
         local = next;
         live.send(local, step === undefined ? {} : { step });
       },

@@ -2312,7 +2312,7 @@ export function EditorScreen({
   // without an undo step, and saves locally without sending anything back.
   const showPatch = (patch: LivePatch) => {
     const next = history.applyRemote(mapRef.current, patch);
-    if (patch.refused?.length) syncUndoable();
+    if (patch.answered) syncUndoable();
     if (next === mapRef.current) return;
     camera.keep(next);
     clearRefusal();

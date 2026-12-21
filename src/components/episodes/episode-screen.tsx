@@ -413,7 +413,11 @@ export function EpisodeScreen() {
   }, []);
   // The live link's steps, which need the sync loop declared after them.
   const cloudSteps = React.useRef({
-    goLive: (_active: EpisodeStore, _entry: EpisodeMap): boolean => false,
+    goLive: (
+      _active: EpisodeStore,
+      _entry: EpisodeMap,
+      _heard?: number,
+    ): boolean => false,
     settle: (_active: EpisodeStore, _mapId: string) => {},
   });
 
@@ -474,7 +478,11 @@ export function EpisodeScreen() {
             : latest,
         );
         if (settled?.cloud?.id === outcome.link.id) {
-          cloudSteps.current.goLive(active, { ...entry, cloud: outcome.link });
+          cloudSteps.current.goLive(
+            active,
+            { ...entry, cloud: outcome.link },
+            outcome.heard,
+          );
         }
         return;
       }
@@ -572,7 +580,11 @@ export function EpisodeScreen() {
     // Opens the live link for the open map from an entry whose map matches
     // its online copy at the entry's revision. Edits made since go out on the
     // link as patches, so they never race a whole-map write.
-    const goLive = (active: EpisodeStore, entry: EpisodeMap) => {
+    const goLive = (
+      active: EpisodeStore,
+      entry: EpisodeMap,
+      heard?: number,
+    ) => {
       const current = sessionRef.current;
       const secret = entry.cloud?.secret;
       if (
@@ -592,6 +604,7 @@ export function EpisodeScreen() {
         secret,
         name: loadName(),
         map: entry.map,
+        revision: heard ?? entry.cloud.revision,
         onChange: (patch) => takeRemote(active, mapId, patch),
         onDropped: (reason, keys) => {
           isDropKept.current = keys !== undefined;

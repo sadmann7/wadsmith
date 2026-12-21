@@ -147,7 +147,7 @@ export async function syncMap(
 ): Promise<
   | { kind: "same" }
   | { kind: "pulled"; link: CloudLink; map: GameMap }
-  | { kind: "pushed"; link: CloudLink }
+  | { kind: "pushed"; link: CloudLink; heard?: number }
   | { kind: "conflict"; revision: number; map: GameMap }
 > {
   if (link.pending && link.secret) {
@@ -162,6 +162,8 @@ export async function syncMap(
       return {
         kind: "pushed",
         link: { ...link, revision: written.revision, pending: undefined },
+        // Others may have edited in between and set it back.
+        heard: link.revision,
       };
     }
     if (written.kind === "conflict") return written;

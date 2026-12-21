@@ -73,7 +73,11 @@ describe("a map's online copy", () => {
       { ...made, pending: true },
       renamed("Second"),
     );
-    expect(pushed).toEqual({ kind: "pushed", link: { ...made, revision: 2 } });
+    expect(pushed).toEqual({
+      kind: "pushed",
+      link: { ...made, revision: 2 },
+      heard: 1,
+    });
 
     const pulled = await syncMap(api, made, renamed("Ignored"));
     expect(pulled).toMatchObject({
@@ -105,7 +109,11 @@ describe("a map's online copy", () => {
     await api.write(made, renamed("Same"));
     expect(
       await syncMap(api, { ...made, pending: true }, renamed("Same")),
-    ).toEqual({ kind: "pushed", link: { ...made, revision: 2 } });
+    ).toEqual({
+      kind: "pushed",
+      link: { ...made, revision: 2 },
+      heard: 1,
+    });
   });
 
   it("refuses a copy the server can't vouch for", async () => {
