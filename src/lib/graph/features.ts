@@ -6,7 +6,7 @@ import type {
   DoomSide,
 } from "@/lib/wad/read-map";
 
-import { compiledSectorTags } from "@/lib/map/edit";
+import { compiledSectorTags, graphId } from "@/lib/map/edit";
 import { sectorEdges, wallKey } from "@/lib/map/geometry";
 import { inspectMap } from "@/lib/map/validate";
 import { compileLumps } from "@/lib/wad/compile";
@@ -317,14 +317,15 @@ function addControls(
   if (right + shift > wordLimit) return { problem: noRoom };
 
   const counter = { v: 0, s: 0, l: 0, d: 0 };
-  const fresh = (prefix: "v" | "s" | "l" | "d", taken: object) => {
-    let id: string;
-    do {
-      counter[prefix] += 1;
-      id = `${prefix}c${counter[prefix]}`;
-    } while (Object.hasOwn(taken, id));
-    return id;
-  };
+  const fresh = (prefix: "v" | "s" | "l" | "d", taken: object) =>
+    graphId(prefix, taken, () => {
+      let id: string;
+      do {
+        counter[prefix] += 1;
+        id = `${prefix}c${counter[prefix]}`;
+      } while (Object.hasOwn(taken, id));
+      return id;
+    });
   const vertexIds = new Map<number, string>();
   for (const at of corners) {
     const id = fresh("v", next.vertices);

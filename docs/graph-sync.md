@@ -1,6 +1,6 @@
 # Syncing a map that keeps its linedefs and sectors
 
-Status: the rooms server reads graph edits. No browser sends them yet, and the editor still refuses to share a map that keeps its linedefs and sectors.
+Status: the rooms server reads graph edits, and the editor sends them, but it still refuses to share a map that keeps its linedefs and sectors unless it was built with `NEXT_PUBLIC_GRAPH_SHARING=1`.
 
 ## What the server keeps
 
@@ -59,47 +59,64 @@ A browser says it reads graph patches with `graph: 1` in its hello, and must sen
 
 Edits the server has taken wait in its log until they fold into the stored map, at most a second later. A log entry with a graph part is only read by this server. Rolling the server back past this change, once browsers send graph edits, would drop the graph edits of that last second.
 
-## How an editor keeps up (client work, not built)
+## How an editor keeps up
 
-- **Shown map.** The map the server confirmed, with the editor's own unanswered patches applied on top in order, each through `fitGraphPatch`. One that no longer fits is left off, as the server will refuse it. The rooms shown are read from that graph again.
-- **A refusal.** The patch comes off, its step leaves the edit history, and a notice names the linedefs or sectors from `keys`.
-- **Ids.** New records end with the editor's letters, as room ids do. They must also never return after a delete, so a counter per editor, not highest plus one.
+`src/lib/episodes/live.ts` keeps the link, and `src/lib/graph/graph-sync.ts` holds the rules it and the edit history share.
+
+- **Hello.** On a graph map the hello carries `graph: 1`, and graph edits go out only once the welcome carries `graph` too. A welcome without it, or with a map kept as rooms, ends the link as a refused one.
+- **Shown map.** The map the server confirmed, with the editor's own unanswered patches applied on top in order, each through `fitGraphPatch`. One that no longer fits is left off, as the server will refuse it. The rooms shown are read from that graph again, and the editor gets the whole map.
+- **A refusal.** The patch comes off, its step leaves the edit history, and a notice names the linedefs or sectors from `keys`. It stays up until the next edit made there.
+- **Ids.** New records end with the editor's letters, six of them on a graph map, and take a number from a counter that only grows, so an id never returns after a delete.
 
 ## Undo
 
-A step is the graph patch that made it, the patch that takes it back, each with its `base`, and the fields and records it wrote when it was made. Undo and redo send that patch with `strict` and the revision the editor has heard of. The step is dropped, whole, when:
+An undo or redo sends the reverse of what the server landed, never of what the editor showed. When a step's edit comes back from the server, the editor compares the map from just before it with the one after it, and that difference is what an undo will send, with `strict`. Three things follow:
 
-- the editor has heard someone else write any of what the step wrote since it was made, whatever the value now;
+- An undo waits, on the map at once but unsent, until the server has answered everything the editor sent before it. Edits made after it wait behind it.
+- A step whose edit was refused, or only repeated what someone else had done, has nothing to take back, so it leaves the history. Of a step made of several edits, the ones that landed still go back.
+- A step made before the map was shared, or between two links, counts as landed at the revision the link opened with.
+
+The step is dropped, whole, when:
+
+- the editor has heard someone else write any of it since it landed, whatever the value now;
 - it no longer fits the map shown;
 - the server refuses it, which covers writes the editor hadn't heard of yet.
 
-Dropping means the step is gone from the history and nothing changes. An undo never lands in part.
+A welcome or a whole map says what the map is, not who changed it. A step from before one goes out at the revision it landed at, so the server checks every write since. Any other goes out at the latest revision, so an undo still works after the server restarts. An edit that landed just as the link dropped is answered as already taken, and what it changed is read off the map from before the drop. If the link drops again before that answer, the map from before the first drop is kept, since the edit may have landed as early as then.
 
-The server only knows the writes after the revision a patch carries, so the first rule is the editor's to keep, and it has to go by what the step wrote, not by what the patch would change on the map now.
+Dropping means the step is gone from the history, and the step before it goes back instead, as on a room map. An undo never lands in part. Undoing an agent's whole request at once is refused on a shared graph map; its steps go back one at a time.
 
 ## The model
 
-`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts, with the editor side above written into the model. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, and a server that may restart once.
+`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts. Since the editor side was built, it also drives the editor's own rules from `graph-sync.ts`: `showGraph`, `landStep`, `graphPathsOf`, `markGraphWrites`, `writtenSince`, `restoreGraph` and `restoreRevision`. The queues of `live.ts` and the stacks of the edit history are modeled around them. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, one editor who joins late with a step from before the map was shared and may edit and undo before joining, links that may drop, even before an edit sent again is answered, and come back with the whole map, and a server that may restart once.
 
 It checks that the editors agree with the server once every message has arrived, that neither the server's map nor a shown map ever has a line or side pointing at nothing, that an undo or redo never changes a field someone else wrote last, and that no edit lands on a field someone else changed after it was made while the server remembers who wrote what.
 
 The first run found an undo bringing back a sector another editor had removed: both removed it, the second removal changed nothing, and its undo added the sector again. Adds now check who last added or removed the record.
 
-A later random run found an undo erasing another editor's write: the editor read what its undo would change off the map it showed, where a waiting edit of its own had already set the field, so the undo looked untouched by anyone. A step now keeps what it wrote when it was made, which is the rule under Undo.
+A later random run found an undo erasing another editor's write: the editor read what its undo would change off the map it showed, where a waiting edit of its own had already set the field, so the undo looked untouched by anyone. A step then kept what it wrote when it was made.
 
-Bounds of the runs on the code and rules as they stand, all with one restart:
+Once links could drop, random runs found another. One editor removed a sector, undid that and removed it again before the server had answered. The undo was refused, because someone else had removed the sector first, so the second removal took nothing away, yet its undo added the sector back.
 
-| Run | Edits | Undos and redos | Result |
-|---|---|---|---|
-| Light and tag of one sector, every order | 2 | 1 | 18,384 states, depth 14, complete, no violation |
-| A second sector's light, its removal, and a side turned to face either, every order | 2 | 1 | 31,832 states, depth 14, complete, no violation |
-| All seven kinds of edit, random orders | 4 | 4 | 1,894 traces of about 27 steps, stopped after 20 minutes, no violation |
+A review then found four more ways for an undo to go wrong, all from trusting what the editor had shown: a value the server refused, or a map opened before others' edits were heard. The rule under Undo replaced the separate fixes for these, and the model now has the late editor it was missing.
 
-A search of every order with more edits than that runs out of memory before it ends, so the last row samples and proves nothing.
+Bounds of the runs on the code and rules as they stand. "Fields" is the light and tag of one sector. "Records" is a second sector's light, its removal, and a side turned to face either.
+
+| Run | Edits | Undos and redos | Drops | Restarts | Result |
+|---|---|---|---|---|---|
+| Fields, every order | 2 | 1 | 1 | 0 | 59,161 states, complete, no violation |
+| Fields, every order | 2 | 1 | 0 | 1 | 29,236 states, complete, no violation |
+| Records, every order | 2 | 1 | 0 | 0 | 12,161 states, complete, no violation |
+| Records, every order | 2 | 1 | 1 | 0 | 26,906 states, stopped with 11,925 waiting, no violation |
+| Records, every order | 2 | 1 | 0 | 1 | 50,358 states, stopped with 1,733 waiting, no violation |
+| All seven kinds of edit, some grouped, random orders | 4 | 4 | 2 | 1 | 467 traces of about 32 steps, stopped after 8 minutes, no violation |
+
+The last three rows are samples and prove nothing past what they reached. With undo sending what the editor showed instead of what landed, the random search finds an undo erasing another editor's write within 15 seconds.
 
 ## Not covered
 
+- An edit the server refused just as the link dropped, when a later edit from the same browser landed. Sent again, it is answered as already taken, so it comes off the map without a notice. Room maps do the same.
 - Geometry. Two edits that each leave the map whole can cross lines or overlap sectors between them, as two room edits can today. The map checks report it.
 - An edit that depends on a record it didn't name in `base`.
-- The name, complevel and notes of a graph map. They follow the rules room maps have, which compare values, and `strict` doesn't reach them.
+- The name, complevel and notes of a graph map. They follow the rules room maps have, which compare values, and `strict` doesn't reach them. One someone else set first is kept, with a notice. Undo keeps what the editor heard someone else write, even the same value, but can't tell that from a whole map after a drop.
 - What a browser with the map's secret sends as a whole map or as a name or complevel. The server checks its size, as before, not that an editor can read it.

@@ -29,7 +29,7 @@ import {
 import * as React from "react";
 
 import type { ProblemScope } from "@/lib/editor/selection-problems";
-import type { LivePatch, LivePeer } from "@/lib/episodes/live";
+import type { LivePatch, LivePeer, LiveSendOptions } from "@/lib/episodes/live";
 import type {
   GameMap,
   LineActionKind,
@@ -92,7 +92,10 @@ import {
   holdFragment,
   originOf,
 } from "@/lib/editor/clipboard";
-import { createEditHistory } from "@/lib/editor/edit-history";
+import {
+  createEditHistory,
+  type RestoredStep,
+} from "@/lib/editor/edit-history";
 import { endsFieldEdit, mapKeys, notTyping } from "@/lib/editor/field-keys";
 import { keysIn } from "@/lib/editor/keymap";
 import {
@@ -400,6 +403,10 @@ const savedRenderer = createLocalStorage("wadsmith:scene-renderer");
 const savedCamera = createLocalStorage("wadsmith:map-camera");
 const noCallouts: { id: string; x: number; y: number; text: string }[] = [];
 
+// A remote edit saves here without going out again. Others go out with the
+// undo step they belong to.
+export type SaveOptions = LiveSendOptions & { remote?: boolean };
+
 export interface NavigationDrawer {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -418,7 +425,7 @@ interface AppProps {
   description?: string;
   imported?: ImportedFrom;
   saveStatus: "saving" | "saved" | "failed" | "session";
-  onSave: (map: GameMap, options?: { remote?: boolean }) => void;
+  onSave: (map: GameMap, options?: SaveOptions) => void;
   watchExternal: (listener: (map: GameMap) => void) => () => void;
   // Edits other people make to the map at the same time, as patches.
   watchRemote?: (listener: (patch: LivePatch) => void) => () => void;
@@ -439,6 +446,8 @@ interface AppProps {
   onPublish?: () => void;
   // Why the map can't switch between rooms and linedefs here, if it can't.
   modelBlocked?: string | null;
+  // Whether others edit this map's linedefs and sectors at the same time.
+  isGraphShared?: boolean;
   // Saves the map's slot, par, sky, music and texts, or says why it can't.
   onSettingsChange: (patch: Partial<MapSettings>) => Promise<string | null>;
   playing: boolean;
@@ -500,6 +509,7 @@ export function EditorScreen({
   onShare,
   onPublish,
   modelBlocked,
+  isGraphShared = false,
   onSettingsChange,
   playing,
   onPlayingChange,
@@ -924,11 +934,11 @@ export function EditorScreen({
   );
   const doors = map.sectors.filter((item) => item.door || item.lift);
 
-  const showMap = (next: GameMap) => {
+  const showMap = (next: GameMap, sent?: LiveSendOptions) => {
     clearRefusal();
     mapRef.current = next;
     setMap(next);
-    onSave(next);
+    onSave(next, sent);
     syncUndoable();
   };
 
@@ -967,27 +977,30 @@ export function EditorScreen({
     }
     // The person's own edit ends what a browser agent was doing.
     agentSession.endRequest();
-    history.record(mapRef.current, next, { group });
-    showMap(next);
+    const step = history.record(mapRef.current, next, { group });
+    showMap(next, step === undefined ? undefined : { step });
     return true;
   };
 
   const restore = (
-    step: { map: GameMap; label: string } | undefined,
+    step: RestoredStep | undefined,
     verb?: "Undid" | "Redid",
   ) => {
     syncUndoable();
     if (!step) return;
-    showMap(step.map);
+    showMap(step.map, step.sent);
     setSelection([]);
     if (verb) showUndoToast(`${verb}: ${step.label}`);
   };
   const takeStep = (verb: "Undid" | "Redid") => {
-    const isModelFixed = Boolean(modelBlocked);
+    const options = {
+      isModelFixed: Boolean(modelBlocked),
+      isShared: isGraphShared,
+    };
     const found =
       verb === "Undid"
-        ? history.undoStep(mapRef.current, { isModelFixed })
-        : history.redoStep(mapRef.current, { isModelFixed });
+        ? history.undoStep(mapRef.current, options)
+        : history.redoStep(mapRef.current, options);
     if (found?.isRefused) {
       if (modelBlocked) setNotice(modelBlocked);
       return;
@@ -2299,6 +2312,7 @@ export function EditorScreen({
   // without an undo step, and saves locally without sending anything back.
   const showPatch = (patch: LivePatch) => {
     const next = history.applyRemote(mapRef.current, patch);
+    if (patch.answered) syncUndoable();
     if (next === mapRef.current) return;
     camera.keep(next);
     clearRefusal();
@@ -2901,7 +2915,10 @@ export function EditorScreen({
     agentEdit.current = history.record(mapRef.current, next, {
       batch: `agent-${request}`,
     });
-    showMap(next);
+    showMap(
+      next,
+      agentEdit.current === undefined ? undefined : { step: agentEdit.current },
+    );
   };
   const undoAgentRequest = () => {
     const request = agentState.request;
@@ -2915,14 +2932,18 @@ export function EditorScreen({
       setNotice("The agent's changes are too far back to undo any more.");
       return;
     }
-    const next = history.undoBatch(batch, mapRef.current);
+    const next = history.undoBatch(batch, mapRef.current, {
+      isShared: isGraphShared,
+    });
     restore(next ? { map: next, label: "agent changes" } : undefined, "Undid");
     // A request stopped mid-way stays, so the rest of its calls are refused.
     if (next && working) agentSession.clearTrail();
     else if (next) agentSession.dismiss();
     else {
       setNotice(
-        "The agent's changes can't be undone together any more. Undo them one at a time.",
+        isGraphShared && mapRef.current.graph
+          ? "On a shared map that keeps its linedefs and sectors, the agent's changes go back one at a time. Use Undo."
+          : "The agent's changes can't be undone together any more. Undo them one at a time.",
       );
     }
   };

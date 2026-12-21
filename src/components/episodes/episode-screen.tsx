@@ -1,8 +1,10 @@
 "use client";
 
-import { diffMaps, getIsEmptyPatch, type MapPatch } from "@rooms/map-patch";
+import type { MapPatch } from "@rooms/map-patch";
+
 import * as React from "react";
 
+import type { SaveOptions } from "@/components/editor/editor-screen";
 import type { MapSettings } from "@/components/editor/map-home";
 import type { Level } from "@/components/play/play-panel";
 import type { HostedGame } from "@/components/play/play-together";
@@ -99,6 +101,7 @@ import {
   openEpisodeStore,
 } from "@/lib/episodes/episode-store";
 import {
+  getIsSameLiveMap,
   type LiveMap,
   type LivePatch,
   type LivePeer,
@@ -113,6 +116,7 @@ import {
   pathOf,
   type Route,
 } from "@/lib/episodes/routes";
+import { describeGraphKeys } from "@/lib/graph/graph-sync";
 import { savableGraphImport } from "@/lib/graph/import";
 import { type FeaturedMap, featuredMaps } from "@/lib/map/featured";
 import {
@@ -224,6 +228,10 @@ const cloudDelayMs = 1500;
 const cloudUrl = cloudBase();
 const cloudApi = cloudUrl ? createCloudApi(cloudUrl) : null;
 const saveFailure = "Your browser couldn't save that change.";
+// Sharing maps that keep their linedefs and sectors stays off until it has
+// been tried with two browsers. NEXT_PUBLIC_GRAPH_SHARING=1 turns it on for a
+// local build.
+const isGraphSharing = process.env.NEXT_PUBLIC_GRAPH_SHARING === "1";
 const graphShareNotice =
   "Maps that keep their linedefs and sectors can't be shared for editing together yet. Publish it to give someone a link to play.";
 const sharedModelNotice =
@@ -312,6 +320,9 @@ export function EpisodeScreen() {
   } | null>(null);
   // A wait before each map's next sync, so a burst of edits goes as one.
   const live = React.useRef<{ mapId: string; link: LiveMap } | null>(null);
+  // A notice naming the linedefs or sectors an edit clashed with stays up
+  // until the next edit made here, past the link going quiet again.
+  const isDropKept = React.useRef(false);
   const remoteListeners = React.useRef(new Set<(patch: LivePatch) => void>());
   const [peers, setPeers] = React.useState<LivePeer[]>([]);
   const cloudTimers = React.useRef(
@@ -402,7 +413,11 @@ export function EpisodeScreen() {
   }, []);
   // The live link's steps, which need the sync loop declared after them.
   const cloudSteps = React.useRef({
-    goLive: (_active: EpisodeStore, _entry: EpisodeMap): boolean => false,
+    goLive: (
+      _active: EpisodeStore,
+      _entry: EpisodeMap,
+      _heard?: number,
+    ): boolean => false,
     settle: (_active: EpisodeStore, _mapId: string) => {},
   });
 
@@ -418,7 +433,13 @@ export function EpisodeScreen() {
         sessionRef.current?.id === mapId ? sessionRef.current : null;
       await opened()?.saver.flush();
       const entry = await active.getMap(mapId);
-      if (!entry?.cloud || entry.broken || entry.map.graph) return;
+      if (
+        !entry?.cloud ||
+        entry.broken ||
+        (entry.map.graph && !isGraphSharing)
+      ) {
+        return;
+      }
       let outcome: Awaited<ReturnType<typeof syncMap>>;
       try {
         outcome = await syncMap(cloudApi, entry.cloud, entry.map);
@@ -457,7 +478,11 @@ export function EpisodeScreen() {
             : latest,
         );
         if (settled?.cloud?.id === outcome.link.id) {
-          cloudSteps.current.goLive(active, { ...entry, cloud: outcome.link });
+          cloudSteps.current.goLive(
+            active,
+            { ...entry, cloud: outcome.link },
+            outcome.heard,
+          );
         }
         return;
       }
@@ -511,9 +536,7 @@ export function EpisodeScreen() {
       const saver =
         sessionRef.current?.id === mapId ? sessionRef.current.saver : null;
       const memoryMatches =
-        saver !== null &&
-        !saver.busy &&
-        getIsEmptyPatch(diffMaps(confirmed, saver.map));
+        saver !== null && !saver.busy && getIsSameLiveMap(confirmed, saver.map);
       void active
         .updateMap(mapId, (latest) =>
           latest.cloud &&
@@ -522,7 +545,7 @@ export function EpisodeScreen() {
           ((saver !== null &&
             latest.mapRevision === saver.revision &&
             memoryMatches) ||
-            getIsEmptyPatch(diffMaps(confirmed, latest.map)))
+            getIsSameLiveMap(confirmed, latest.map))
             ? {
                 ...latest,
                 cloud: { ...latest.cloud, revision, pending: undefined },
@@ -557,14 +580,18 @@ export function EpisodeScreen() {
     // Opens the live link for the open map from an entry whose map matches
     // its online copy at the entry's revision. Edits made since go out on the
     // link as patches, so they never race a whole-map write.
-    const goLive = (active: EpisodeStore, entry: EpisodeMap) => {
+    const goLive = (
+      active: EpisodeStore,
+      entry: EpisodeMap,
+      heard?: number,
+    ) => {
       const current = sessionRef.current;
       const secret = entry.cloud?.secret;
       if (
         !cloudUrl ||
         !entry.cloud ||
         !secret ||
-        entry.map.graph ||
+        (entry.map.graph && !isGraphSharing) ||
         current?.id !== entry.id ||
         live.current?.mapId === entry.id
       ) {
@@ -577,24 +604,29 @@ export function EpisodeScreen() {
         secret,
         name: loadName(),
         map: entry.map,
+        revision: heard ?? entry.cloud.revision,
         onChange: (patch) => takeRemote(active, mapId, patch),
-        onDropped: (reason) =>
+        onDropped: (reason, keys) => {
+          isDropKept.current = keys !== undefined;
           setCloudProblem(
-            reason === "too-big"
-              ? "That edit would make the map too big to keep online, so it was taken back."
-              : reason === "missing-corners"
-                ? "That edit was taken back: someone removed corners it uses at the same moment."
-                : reason === "taken"
-                  ? "That edit was taken back: someone added something with the same id at the same moment."
-                  : reason === "reshaped"
-                    ? "That edit was taken back: someone changed the same wall at the same moment."
-                    : reason === "changed"
-                      ? "Someone else changed the same thing before your edit reached the online copy, so their edit was kept."
-                      : "The online copy turned an edit away, so it was taken back.",
-          ),
+            keys
+              ? graphDropNotice(reason, keys)
+              : reason === "too-big"
+                ? "That edit would make the map too big to keep online, so it was taken back."
+                : reason === "missing-corners"
+                  ? "That edit was taken back: someone removed corners it uses at the same moment."
+                  : reason === "taken"
+                    ? "That edit was taken back: someone added something with the same id at the same moment."
+                    : reason === "reshaped"
+                      ? "That edit was taken back: someone changed the same wall at the same moment."
+                      : reason === "changed"
+                        ? "Someone else changed the same thing before your edit reached the online copy, so their edit was kept."
+                        : "The online copy turned an edit away, so it was taken back.",
+          );
+        },
         onPeers: setPeers,
         onIdle: () => {
-          setCloudProblem(null);
+          if (!isDropKept.current) setCloudProblem(null);
           if (
             sessionRef.current?.id === mapId &&
             sessionRef.current.saver.busy
@@ -603,8 +635,12 @@ export function EpisodeScreen() {
           }
           settle(active, mapId);
         },
-        onConnected: (connected) =>
-          setCloudProblem(connected ? null : reconnectingNotice),
+        onConnected: (connected) => {
+          if (!connected) isDropKept.current = false;
+          if (!isDropKept.current) {
+            setCloudProblem(connected ? null : reconnectingNotice);
+          }
+        },
         onRefused: () => {
           if (live.current?.link !== link) return;
           live.current = null;
@@ -629,9 +665,7 @@ export function EpisodeScreen() {
             live.current?.mapId === entry.id ? live.current.link : null;
           const confirmed = link?.idle ? link.confirmed : null;
           if (!link || !confirmed || name !== confirmed.name) return undefined;
-          return getIsEmptyPatch(diffMaps(confirmed, map))
-            ? link.revision
-            : undefined;
+          return getIsSameLiveMap(confirmed, map) ? link.revision : undefined;
         },
         onSaved: (saved) => {
           announce(saved.id);
@@ -677,7 +711,10 @@ export function EpisodeScreen() {
       live.current?.link.close();
       live.current = null;
       setPeers([]);
-      setOnlineIds(Boolean(entry.cloud));
+      const isGraph = Boolean(entry.map.graph);
+      setOnlineIds(Boolean(entry.cloud) && (!isGraph || isGraphSharing), {
+        isGraph,
+      });
       selectEpisode(entry.episodeId);
       // A map in step with its online copy goes live at once, so edits made
       // while it joins are sent on the link.
@@ -1081,24 +1118,24 @@ export function EpisodeScreen() {
 
   // An edit goes out on the live link the moment it is made, so a remote edit
   // arriving while it saves can't come between.
-  const onSave = React.useCallback(
-    (map: GameMap, options?: { remote?: boolean }) => {
-      const current = sessionRef.current;
-      if (!current) return;
-      const link =
-        live.current?.mapId === current.id ? live.current.link : null;
-      if (options?.remote) {
-        current.saver.saveMap(map, {
-          settledRevision: link?.idle ? link.revision : undefined,
-          defer: true,
-        });
-        return;
-      }
-      if (!map.graph) link?.send(map);
-      current.saver.saveMap(map);
-    },
-    [],
-  );
+  const onSave = React.useCallback((map: GameMap, options?: SaveOptions) => {
+    const current = sessionRef.current;
+    if (!current) return;
+    const link = live.current?.mapId === current.id ? live.current.link : null;
+    if (options?.remote) {
+      current.saver.saveMap(map, {
+        settledRevision: link?.idle ? link.revision : undefined,
+        defer: true,
+      });
+      return;
+    }
+    if (isDropKept.current) {
+      isDropKept.current = false;
+      setCloudProblem(null);
+    }
+    if (!map.graph || isGraphSharing) link?.send(map, options);
+    current.saver.saveMap(map);
+  }, []);
 
   const watchRemote = React.useCallback(
     (listener: (patch: LivePatch) => void) => {
@@ -1857,12 +1894,14 @@ export function EpisodeScreen() {
           onShare={
             cloudApi
               ? () => {
-                  if (session.saver.map.graph) setMessage(graphShareNotice);
-                  else setSharing(true);
+                  if (session.saver.map.graph && !isGraphSharing) {
+                    setMessage(graphShareNotice);
+                  } else setSharing(true);
                 }
               : undefined
           }
           modelBlocked={current?.cloud ? sharedModelNotice : null}
+          isGraphShared={isGraphSharing && Boolean(current?.cloud)}
           onPublish={
             publishBase ? () => setPublishing({ kind: "map" }) : undefined
           }
@@ -1932,7 +1971,9 @@ export function EpisodeScreen() {
               await session.saver.flush();
               const latest = await store.getMap(session.id);
               if (!latest) throw new Error("This map no longer exists.");
-              if (latest.map.graph) throw new Error(graphShareNotice);
+              if (latest.map.graph && !isGraphSharing) {
+                throw new Error(graphShareNotice);
+              }
               const made = await cloudApi.create(latest.map);
               await store.updateMap(session.id, (entry) => ({
                 ...entry,
@@ -2634,4 +2675,29 @@ function missingText({ slot, textures, things }: MissingDependencies) {
       : []),
   ];
   return `${slot} uses ${parts.join(" and ")}, which this browser doesn't have.`;
+}
+
+// Why the online copy of a map that keeps its linedefs and sectors turned an
+// edit away, naming the records in its way.
+function graphDropNotice(reason: string, keys: string[]) {
+  const named = describeGraphKeys(keys);
+  const them = named || "the same records";
+  if (reason === "clash") {
+    return `Someone else changed ${them} first, so your edit was taken back.`;
+  }
+  if (reason === "taken") {
+    return `Someone added ${them} at the same moment, so your edit was taken back.`;
+  }
+  if (reason === "broken") {
+    return `That edit would have left ${them} on something someone else removed, so it was taken back.`;
+  }
+  if (reason === "stale") {
+    return "The online copy restarted since that step, so it can't be undone any more.";
+  }
+  if (reason === "too-big") {
+    return "That edit would make the map too big to keep online, so it was taken back.";
+  }
+  return named
+    ? `The online copy turned away your edit to ${named}, so it was taken back.`
+    : "The online copy turned an edit away, so it was taken back.";
 }

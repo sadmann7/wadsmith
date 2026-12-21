@@ -3,6 +3,7 @@ import type { DoomMap } from "@/lib/wad/read-map";
 
 import { sectorSpecialOf } from "@/lib/map/boom";
 import { thingCatalog } from "@/lib/map/catalog";
+import { graphId } from "@/lib/map/edit";
 import { wallKey, wallPartTexture, wallTextureOf } from "@/lib/map/geometry";
 import { lineSpecial } from "@/lib/map/lines";
 import { compileLumps } from "@/lib/wad/compile";
@@ -125,15 +126,16 @@ export function reconcileRooms(
   // another room or cut it, and know only the room's defaults for it.
   const kept = new Set<string>();
   const counter = { side: 0, line: 0 };
-  const newId = (prefix: "d" | "l", records: Record<string, unknown>) => {
-    const kind = prefix === "d" ? "side" : "line";
-    let id: string;
-    do {
-      counter[kind] += 1;
-      id = `${prefix}n${counter[kind]}`;
-    } while (Object.hasOwn(records, id));
-    return id;
-  };
+  const newId = (prefix: "d" | "l", records: Record<string, unknown>) =>
+    graphId(prefix, records, () => {
+      const kind = prefix === "d" ? "side" : "line";
+      let id: string;
+      do {
+        counter[kind] += 1;
+        id = `${prefix}n${counter[kind]}`;
+      } while (Object.hasOwn(records, id));
+      return id;
+    });
   const sectorFor = (room: string | null) =>
     room === null ? null : (roomSector.get(room) ?? null);
   const pieces: Piece[] = [];
@@ -447,8 +449,10 @@ function reconcileThings(graph: MapGraph, was: GameMap, after: GameMap) {
     if (shown.has(thing.id)) continue;
     let id = thing.id;
     while (Object.hasOwn(things, id) || Object.hasOwn(graph.things, id)) {
-      count += 1;
-      id = `tn${count}`;
+      id = graphId("t", { ...graph.things, ...things }, () => {
+        count += 1;
+        return `tn${count}`;
+      });
     }
     things[id] = graphThing(thing);
   }
@@ -513,8 +517,10 @@ function reconcileSectors(
       sectorOfRoom(graph, id) !== null ||
       !/^[\w-]+$/.test(id)
     ) {
-      count += 1;
-      id = `sn${count}`;
+      id = graphId("s", next.sectors, () => {
+        count += 1;
+        return `sn${count}`;
+      });
     }
     return id;
   };
