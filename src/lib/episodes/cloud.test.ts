@@ -73,11 +73,7 @@ describe("a map's online copy", () => {
       { ...made, pending: true },
       renamed("Second"),
     );
-    expect(pushed).toEqual({
-      kind: "pushed",
-      link: { ...made, revision: 2 },
-      heard: 1,
-    });
+    expect(pushed).toEqual({ kind: "pushed", link: { ...made, revision: 2 } });
 
     const pulled = await syncMap(api, made, renamed("Ignored"));
     expect(pulled).toMatchObject({

@@ -70,15 +70,21 @@ Edits the server has taken wait in its log until they fold into the stored map, 
 
 ## Undo
 
-A step is the graph patch that made it, the patch that takes it back, each with its `base`, and the fields and records it wrote when it was made. Undo and redo send that patch with `strict` and the revision the editor has heard of. A step made before the link dropped goes out at the revision heard before the drop instead: coming back brings the whole map but not who wrote it, so the server has to check every write since. A step made on top of an unanswered edit to the same record goes out at the revision that edit was sent at, until that edit has landed, since the server may turn it away. The step is dropped, whole, when:
+An undo or redo sends the reverse of what the server landed, never of what the editor showed. When a step's edit comes back from the server, the editor compares the map from just before it with the one after it, and that difference is what an undo will send, with `strict`. Three things follow:
 
-- the editor has heard someone else write any of what the step wrote since it was made, whatever the value now;
+- An undo waits, on the map at once but unsent, until the server has answered everything the editor sent before it. Edits made after it wait behind it.
+- A step whose edit was refused, or only repeated what someone else had done, has nothing to take back, so it leaves the history. Of a step made of several edits, the ones that landed still go back.
+- A step made before the map was shared, or between two links, counts as landed at the revision the link opened with.
+
+The step is dropped, whole, when:
+
+- the editor has heard someone else write any of it since it landed, whatever the value now;
 - it no longer fits the map shown;
 - the server refuses it, which covers writes the editor hadn't heard of yet.
 
-Dropping means the step is gone from the history, and the step before it goes back instead, as on a room map. An undo never lands in part. Undoing an agent's whole request at once is refused on a shared graph map; its steps go back one at a time.
+A welcome or a whole map says what the map is, not who changed it. A step from before one goes out at the revision it landed at, so the server checks every write since. Any other goes out at the latest revision, so an undo still works after the server restarts. An edit that landed just as the link dropped is answered as already taken, and what it changed is read off the map from before the drop.
 
-The server only knows the writes after the revision a patch carries, so the first rule is the editor's to keep, and it has to go by what the step wrote, not by what the patch would change on the map now.
+Dropping means the step is gone from the history, and the step before it goes back instead, as on a room map. An undo never lands in part. Undoing an agent's whole request at once is refused on a shared graph map; its steps go back one at a time.
 
 ## The model
 
