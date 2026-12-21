@@ -70,7 +70,7 @@ Edits the server has taken wait in its log until they fold into the stored map, 
 
 ## Undo
 
-A step is the graph patch that made it, the patch that takes it back, each with its `base`, and the fields and records it wrote when it was made. Undo and redo send that patch with `strict` and the revision the editor has heard of. The step is dropped, whole, when:
+A step is the graph patch that made it, the patch that takes it back, each with its `base`, and the fields and records it wrote when it was made. Undo and redo send that patch with `strict` and the revision the editor has heard of. A step made before the link dropped goes out at the revision heard before the drop instead: coming back brings the whole map but not who wrote it, so the server has to check every write since. The step is dropped, whole, when:
 
 - the editor has heard someone else write any of what the step wrote since it was made, whatever the value now;
 - it no longer fits the map shown;
@@ -102,6 +102,7 @@ A search of every order with more edits than that runs out of memory before it e
 
 ## Not covered
 
+- An edit the server refused just as the link dropped, when a later edit from the same browser landed. Sent again, it is answered as already taken, so it comes off the map without a notice. Room maps do the same.
 - Geometry. Two edits that each leave the map whole can cross lines or overlap sectors between them, as two room edits can today. The map checks report it.
 - An edit that depends on a record it didn't name in `base`.
 - The name, complevel and notes of a graph map. They follow the rules room maps have, which compare values, and `strict` doesn't reach them.

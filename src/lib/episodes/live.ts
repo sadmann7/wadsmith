@@ -341,8 +341,13 @@ export function openLiveMap({
         events.onConnected(true);
         // Nothing made here has gone out before the first welcome, so what
         // differs from the map the link opened with is someone else's.
-        if (isGraph && isFirst) replayGraph({ wrote: writtenSinceOpen() });
-        else replay();
+        if (isGraph && isFirst) {
+          // An undo made before it had no revision to go by.
+          for (const { patch } of pending) {
+            if (patch.graph?.strict) patch.graph.at = revision;
+          }
+          replayGraph({ wrote: writtenSinceOpen() });
+        } else replay();
         // Edits not confirmed before a drop go again. The server skips any
         // it already took.
         for (const { id, patch } of pending) postPatch(id, patch);

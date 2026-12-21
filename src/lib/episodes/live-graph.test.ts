@@ -423,6 +423,21 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     expect(ana.history.canRedo()).toBe(false);
   });
 
+  it("lands an edit and its undo made before the link first opened", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    expect(ana.undo()).toBe(true);
+    await ready(server);
+    expect(ana.dropped).toEqual([]);
+    expect(graphOf(server.map).sectors[sector]).toEqual(
+      graphOf(start).sectors[sector],
+    );
+    expect(ana.redo()).toBe(true);
+    server.run();
+    expect(graphOf(server.map).sectors[sector].light).toBe(96);
+  });
+
   it("still undoes its own edits after a drop, made before it and during it", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
