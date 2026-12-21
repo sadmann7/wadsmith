@@ -451,6 +451,41 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     }
   });
 
+  it("still undoes edits made in quick succession after the server restarts", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    await ready(server);
+    ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    ana.edit((graph) => updateSector(graph, sector, { light: 200 }));
+    server.run();
+    server.restart();
+    expect(ana.undo()).toBe(true);
+    server.run();
+    expect(ana.dropped).toEqual([]);
+    expect(graphOf(server.map).sectors[sector].light).toBe(96);
+  });
+
+  it("keeps a removal that an undo made before the link first opened would erase", async () => {
+    const server = graphServer(start);
+    const removed = (graph: MapGraph) => {
+      const sectors = { ...graph.sectors };
+      delete sectors.spare;
+      return { ...graph, sectors };
+    };
+    const ana = server.join("Ana");
+    await ready(server);
+    const bo = server.join("Bo");
+    bo.edit(removed);
+    expect(bo.undo()).toBe(true);
+    ana.edit(removed);
+    server.run();
+    await ready(server);
+    expect(bo.dropped).toHaveLength(1);
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(graphOf(map).sectors).not.toHaveProperty("spare");
+    }
+  });
+
   it("lands an edit and its undo made before the link first opened", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
@@ -763,6 +798,11 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
       answers.delete(opened);
       for (const message of kept)
         opened.hear(message as Record<string, unknown>);
+    },
+    // Starts the memory of who wrote what over, as after a deploy.
+    restart() {
+      writes.from = revision;
+      writes.paths.clear();
     },
     refuseWith(error: string, keys: string[]) {
       refusal = { error, keys };

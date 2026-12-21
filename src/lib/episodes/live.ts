@@ -23,10 +23,12 @@ import type { GameMap, Point } from "@/lib/map/types";
 
 import {
   getFitsGraph,
+  getTouchesPaths,
   type GraphPath,
   graphPathsOf,
   type GraphStepOrigin,
   graphStepOrigin,
+  landInOrigin,
   showGraph,
   strictRevision,
 } from "@/lib/graph/graph-sync";
@@ -343,11 +345,17 @@ export function openLiveMap({
         // Nothing made here has gone out before the first welcome, so what
         // differs from the map the link opened with is someone else's.
         if (isGraph && isFirst) {
-          // What was made before it had no revision to go by.
+          const wrote = writtenSinceOpen();
+          // What was made before it had no revision to go by. An undo of
+          // something written over since keeps none, so it is turned away.
           for (const { patch } of pending) {
-            if (patch.graph) patch.graph.at = revision;
+            const part = patch.graph;
+            if (!part || (part.strict && getTouchesPaths(part, wrote))) {
+              continue;
+            }
+            part.at = revision;
           }
-          replayGraph({ wrote: writtenSinceOpen() });
+          replayGraph({ wrote });
         } else replay();
         // Edits not confirmed before a drop go again. The server skips any
         // it already took.
@@ -393,6 +401,9 @@ export function openLiveMap({
         confirmedView = null;
         if (Number(data.peer) === me && data.client === client) {
           confirm(Number(data.id));
+          for (const [step, origin] of origins) {
+            origins.set(step, landInOrigin(origin, Number(data.id)));
+          }
           replayGraph();
         } else {
           replayGraph({ wrote: landed ? graphPathsOf(landed, before) : [] });
@@ -483,7 +494,7 @@ export function openLiveMap({
     // A step from before the link opened came before every gap.
     const origin = (step !== undefined && origins.get(step)) || {
       gap: 0,
-      floor: null,
+      waiting: [],
     };
     const patch = graph
       ? { ...graph, at: strictRevision(origin, gaps, revision) }
@@ -495,13 +506,14 @@ export function openLiveMap({
     if (step !== undefined && !graph) {
       // Nothing waiting has a revision to go by before the first welcome.
       const waiting = confirmed
-        ? pending.flatMap((item) => item.patch.graph ?? [])
+        ? pending.flatMap(({ id, patch: { graph: part } }) =>
+            part ? [{ id, patch: part }] : [],
+          )
         : [];
       const made = graphStepOrigin(patch, waiting, gaps);
-      const floors = [origin.floor, made.floor].filter((at) => at !== null);
       origins.set(step, {
         gap: origins.has(step) ? origin.gap : made.gap,
-        floor: floors.length > 0 ? Math.min(...floors) : null,
+        waiting: [...origin.waiting, ...made.waiting],
       });
     }
     push({ ...details, ...(hasGraph && { graph: patch }) }, before, step);

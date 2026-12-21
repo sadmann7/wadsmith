@@ -148,38 +148,57 @@ export function restoreGraph<T extends object>(
 }
 
 // What an undo or redo needs to know of when its step was made: how many gaps
-// there had been, and the oldest revision among the edits to the same records
-// still waiting then, which the server may have turned away since.
+// there had been, and which edits to the same records were still waiting.
 export interface GraphStepOrigin {
   gap: number;
-  floor: number | null;
+  waiting: { id: number; at: number }[];
 }
 
 export function graphStepOrigin(
   patch: GraphPatch,
-  waiting: readonly GraphPatch[],
+  pending: readonly { id: number; patch: GraphPatch }[],
   gaps: readonly number[],
 ): GraphStepOrigin {
-  const revisions = waiting
-    .filter((other) => getSharesRecord(patch, other))
-    .map((other) => other.at);
   return {
     gap: gaps.length,
-    floor: revisions.length > 0 ? Math.min(...revisions) : null,
+    waiting: pending
+      .filter((other) => getSharesRecord(patch, other.patch))
+      .map((other) => ({ id: other.id, at: other.patch.at })),
+  };
+}
+
+// An edit that landed is one its later steps can count on. One the server
+// turned away stays with them.
+export function landInOrigin(origin: GraphStepOrigin, id: number) {
+  return {
+    ...origin,
+    waiting: origin.waiting.filter((other) => other.id !== id),
   };
 }
 
 // The revision an undo or redo is sent at, from which the server checks every
-// write someone else made. Coming back from a drop brings the whole map and
-// not who wrote it, so a step made before a gap goes back to the revision
-// heard before it.
+// write someone else made. It goes back to before a gap, since a whole map
+// doesn't say who wrote it, and to any edit the step was made on that hasn't
+// landed.
 export function strictRevision(
-  { gap, floor }: GraphStepOrigin,
+  origin: GraphStepOrigin,
   gaps: readonly number[],
   revision: number,
 ) {
-  const heard = gap < gaps.length ? gaps[gap] : revision;
-  return floor === null ? heard : Math.min(floor, heard);
+  return Math.min(
+    origin.gap < gaps.length ? gaps[origin.gap] : revision,
+    ...origin.waiting.map((other) => other.at),
+  );
+}
+
+// Whether a patch changes any of what someone else wrote.
+export function getTouchesPaths(
+  patch: GraphPatch,
+  paths: readonly GraphPath[],
+) {
+  const marks: GraphMarks = {};
+  markGraphWrites(marks, paths, 1);
+  return getIsMarked(marks, graphPathsOf(patch, {}), 1);
 }
 
 function getSharesRecord(a: GraphPatch, b: GraphPatch) {

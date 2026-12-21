@@ -70,7 +70,7 @@ Edits the server has taken wait in its log until they fold into the stored map, 
 
 ## Undo
 
-A step is the graph patch that made it, the patch that takes it back, each with its `base`, and the fields and records it wrote when it was made. Undo and redo send that patch with `strict` and the revision the editor has heard of. A step made before the link dropped goes out at the revision heard before the drop instead: coming back brings the whole map but not who wrote it, so the server has to check every write since. The step is dropped, whole, when:
+A step is the graph patch that made it, the patch that takes it back, each with its `base`, and the fields and records it wrote when it was made. Undo and redo send that patch with `strict` and the revision the editor has heard of. A step made before the link dropped goes out at the revision heard before the drop instead: coming back brings the whole map but not who wrote it, so the server has to check every write since. A step made on top of an unanswered edit to the same record goes out at the revision that edit was sent at, until that edit has landed, since the server may turn it away. The step is dropped, whole, when:
 
 - the editor has heard someone else write any of what the step wrote since it was made, whatever the value now;
 - it no longer fits the map shown;
@@ -82,13 +82,15 @@ The server only knows the writes after the revision a patch carries, so the firs
 
 ## The model
 
-`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts. Since the editor side was built, it also drives the editor's own rules from `graph-sync.ts`: `showGraph`, `graphStepOf`, `graphPathsOf`, `markGraphWrites` and `restoreGraph`. The queues of `live.ts` and the stacks of the edit history are modeled around them. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, and a server that may restart once.
+`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts. Since the editor side was built, it also drives the editor's own rules from `graph-sync.ts`: `showGraph`, `graphStepOf`, `graphPathsOf`, `markGraphWrites`, `restoreGraph`, `graphStepOrigin` and `strictRevision`. The queues of `live.ts` and the stacks of the edit history are modeled around them. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, links that may drop once and come back with the whole map, and a server that may restart once.
 
 It checks that the editors agree with the server once every message has arrived, that neither the server's map nor a shown map ever has a line or side pointing at nothing, that an undo or redo never changes a field someone else wrote last, and that no edit lands on a field someone else changed after it was made while the server remembers who wrote what.
 
 The first run found an undo bringing back a sector another editor had removed: both removed it, the second removal changed nothing, and its undo added the sector again. Adds now check who last added or removed the record.
 
 A later random run found an undo erasing another editor's write: the editor read what its undo would change off the map it showed, where a waiting edit of its own had already set the field, so the undo looked untouched by anyone. A step now keeps what it wrote when it was made, which is the rule under Undo.
+
+Once links could drop, random runs found another. One editor removed a sector, undid that and removed it again before the server had answered. The undo was refused, because someone else had removed the sector first, so the second removal took nothing away, yet its undo added the sector back. That is why a step remembers the unanswered edits it was made on.
 
 Bounds of the runs on the code and rules as they stand, all with one restart:
 
