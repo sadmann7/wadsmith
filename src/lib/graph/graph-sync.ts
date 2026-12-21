@@ -147,6 +147,18 @@ export function restoreGraph<T extends object>(
   };
 }
 
+// The revision an undo or redo is sent at. Coming back from a drop brings the
+// whole map and not who wrote it, so a step made before a gap goes out at the
+// revision heard before it, and the server checks every write since. `madeIn`
+// is how many gaps there had been when the step was made.
+export function strictRevision(
+  gaps: readonly number[],
+  madeIn: number,
+  revision: number,
+) {
+  return madeIn < gaps.length ? gaps[madeIn] : revision;
+}
+
 const recordNames: Record<GraphCollection, string> = {
   vertices: "vertex",
   lines: "linedef",

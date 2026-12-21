@@ -26,6 +26,7 @@ import {
   type GraphPath,
   graphPathsOf,
   showGraph,
+  strictRevision,
 } from "@/lib/graph/graph-sync";
 import { graphMap } from "@/lib/graph/rooms-view";
 import { setIdSuffix } from "@/lib/map/edit";
@@ -141,6 +142,10 @@ export function openLiveMap({
   if (isGraph) suffix = ownGraphSuffix;
   let canSendGraph = false;
   let confirmedView: GameMap | null = null;
+  // The revision heard before each time the whole map came again, and how
+  // many of those there had been when each undo step was made.
+  const gaps: number[] = [];
+  const stepGaps = new Map<number, number>();
   let isSkipped = false;
   const peers = new Map<number, LivePeer>();
   let socket: WebSocket | null = null;
@@ -315,13 +320,12 @@ export function openLiveMap({
           suffix = data.suffix;
         }
         setIdSuffix(suffix, { isCounting: isGraph });
-        revision = Number(data.revision);
-        confirmed = data.map as GameMap;
-        confirmedView = null;
+        const isFirst = confirmed === null;
+        takeWhole(data);
         canSendGraph = Number(data.graph) >= graphPatchVersion;
         // An online copy kept as rooms can't take graph patches, and a
         // server that doesn't read them would drop them.
-        if (isGraph && (!confirmed.graph || !canSendGraph)) {
+        if (isGraph && (!confirmed?.graph || !canSendGraph)) {
           stopped = true;
           opened.close();
           events.onRefused();
@@ -335,7 +339,10 @@ export function openLiveMap({
         welcomed = true;
         post({ type: "ping" });
         events.onConnected(true);
-        replay();
+        // Nothing made here has gone out before the first welcome, so what
+        // differs from the map the link opened with is someone else's.
+        if (isGraph && isFirst) replayGraph({ wrote: writtenSinceOpen() });
+        else replay();
         // Edits not confirmed before a drop go again. The server skips any
         // it already took.
         for (const { id, patch } of pending) postPatch(id, patch);
@@ -360,9 +367,7 @@ export function openLiveMap({
         showPeers();
       } else if (data.type === "map" && confirmed) {
         // The map was saved whole elsewhere.
-        revision = Number(data.revision);
-        confirmed = data.map as GameMap;
-        confirmedView = null;
+        takeWhole(data);
         replay();
       } else if (data.type === "patch" && confirmed && isGraph) {
         const patch = parsePatch(data.patch);
@@ -434,6 +439,19 @@ export function openLiveMap({
     });
   };
 
+  const takeWhole = (data: Record<string, unknown>) => {
+    const next = Number(data.revision);
+    if (confirmed && next > revision) gaps.push(revision);
+    revision = next;
+    confirmed = data.map as GameMap;
+    confirmedView = null;
+  };
+
+  const writtenSinceOpen = () => {
+    const opened = map.graph ?? {};
+    return graphPathsOf(diffGraphs(opened, confirmed?.graph ?? {}, 0), opened);
+  };
+
   const confirm = (id: number) => {
     const at = pending.findIndex((item) => item.id === id);
     if (at >= 0) pending.splice(at, 1);
@@ -456,8 +474,13 @@ export function openLiveMap({
 
   const sendGraph = (next: GameMap, { step, graph }: LiveSendOptions) => {
     const before = shown;
+    // A step from before the link opened came before every gap.
+    const madeIn = step === undefined ? 0 : (stepGaps.get(step) ?? 0);
+    if (step !== undefined && !graph && !stepGaps.has(step)) {
+      stepGaps.set(step, gaps.length);
+    }
     const patch = graph
-      ? { ...graph, at: revision }
+      ? { ...graph, at: strictRevision(gaps, madeIn, revision) }
       : diffGraphs(before.graph ?? {}, next.graph ?? {}, revision);
     const details = diffMaps(detailsOf(before), detailsOf(next));
     const hasGraph = Boolean(patch.set || patch.merge);

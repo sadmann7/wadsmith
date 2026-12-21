@@ -400,6 +400,51 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     expect(ana.history.hasBatch("agent")).toBe(true);
   });
 
+  it("keeps what someone else wrote while it was away, whatever the value", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    server.run();
+    ana.socket?.close(1006);
+    // Bo's light ends where Ana's did, so the map alone can't tell.
+    bo.edit((graph) => updateSector(graph, sector, { light: 200 }));
+    bo.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    server.run();
+    vi.advanceTimersByTime(1000);
+    await ready(server);
+    expect(ana.live.idle).toBe(true);
+    ana.undo();
+    server.run();
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(graphOf(map).sectors[sector].light).toBe(96);
+    }
+    expect(ana.history.canRedo()).toBe(false);
+  });
+
+  it("still undoes its own edits after a drop, made before it and during it", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    const was = graphOf(start).sectors[sector];
+    ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    server.run();
+    ana.socket?.close(1006);
+    ana.edit((graph) => updateSector(graph, sector, { floor: 16 }));
+    bo.edit((graph) => updateLine(graph, line, { tag: 7 }));
+    server.run();
+    vi.advanceTimersByTime(1000);
+    await ready(server);
+    expect(ana.undo()).toBe(true);
+    expect(ana.undo()).toBe(true);
+    server.run();
+    expect(ana.dropped).toEqual([]);
+    expect(graphOf(bo.map).sectors[sector]).toEqual(was);
+    expect(graphOf(bo.map).lines[line].tag).toBe(7);
+  });
+
   it("names the linedefs and sectors in the way", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
