@@ -82,13 +82,13 @@ The step is dropped, whole, when:
 - it no longer fits the map shown;
 - the server refuses it, which covers writes the editor hadn't heard of yet.
 
-A welcome or a whole map says what the map is, not who changed it. A step from before one goes out at the revision it landed at, so the server checks every write since. Any other goes out at the latest revision, so an undo still works after the server restarts. An edit that landed just as the link dropped is answered as already taken, and what it changed is read off the map from before the drop.
+A welcome or a whole map says what the map is, not who changed it. A step from before one goes out at the revision it landed at, so the server checks every write since. Any other goes out at the latest revision, so an undo still works after the server restarts. An edit that landed just as the link dropped is answered as already taken, and what it changed is read off the map from before the drop. If the link drops again before that answer, the map from before the first drop is kept, since the edit may have landed as early as then.
 
 Dropping means the step is gone from the history, and the step before it goes back instead, as on a room map. An undo never lands in part. Undoing an agent's whole request at once is refused on a shared graph map; its steps go back one at a time.
 
 ## The model
 
-`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts. Since the editor side was built, it also drives the editor's own rules from `graph-sync.ts`: `showGraph`, `landStep`, `graphPathsOf`, `markGraphWrites`, `writtenSince`, `restoreGraph` and `restoreRevision`. The queues of `live.ts` and the stacks of the edit history are modeled around them. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, one editor who joins late with a step from before the map was shared and may edit and undo before joining, links that may drop once and come back with the whole map, and a server that may restart once.
+`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts. Since the editor side was built, it also drives the editor's own rules from `graph-sync.ts`: `showGraph`, `landStep`, `graphPathsOf`, `markGraphWrites`, `writtenSince`, `restoreGraph` and `restoreRevision`. The queues of `live.ts` and the stacks of the edit history are modeled around them. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, one editor who joins late with a step from before the map was shared and may edit and undo before joining, links that may drop, even before an edit sent again is answered, and come back with the whole map, and a server that may restart once.
 
 It checks that the editors agree with the server once every message has arrived, that neither the server's map nor a shown map ever has a line or side pointing at nothing, that an undo or redo never changes a field someone else wrote last, and that no edit lands on a field someone else changed after it was made while the server remembers who wrote what.
 
@@ -104,12 +104,12 @@ Bounds of the runs on the code and rules as they stand. "Fields" is the light an
 
 | Run | Edits | Undos and redos | Drops | Restarts | Result |
 |---|---|---|---|---|---|
-| Fields, every order | 2 | 1 | 1 | 0 | 34,794 states, complete, no violation |
+| Fields, every order | 2 | 1 | 1 | 0 | 59,161 states, complete, no violation |
 | Fields, every order | 2 | 1 | 0 | 1 | 29,236 states, complete, no violation |
 | Records, every order | 2 | 1 | 0 | 0 | 12,161 states, complete, no violation |
-| Records, every order | 2 | 1 | 1 | 0 | 29,170 states, stopped with 10,816 waiting, no violation |
+| Records, every order | 2 | 1 | 1 | 0 | 26,906 states, stopped with 11,925 waiting, no violation |
 | Records, every order | 2 | 1 | 0 | 1 | 50,358 states, stopped with 1,733 waiting, no violation |
-| All seven kinds of edit, some grouped, random orders | 4 | 4 | 1 | 1 | 666 traces of about 31 steps, stopped after 10 minutes, no violation |
+| All seven kinds of edit, some grouped, random orders | 4 | 4 | 2 | 1 | 467 traces of about 32 steps, stopped after 8 minutes, no violation |
 
 The last three rows are samples and prove nothing past what they reached. With undo sending what the editor showed instead of what landed, the random search finds an undo erasing another editor's write within 15 seconds.
 
@@ -118,5 +118,5 @@ The last three rows are samples and prove nothing past what they reached. With u
 - An edit the server refused just as the link dropped, when a later edit from the same browser landed. Sent again, it is answered as already taken, so it comes off the map without a notice. Room maps do the same.
 - Geometry. Two edits that each leave the map whole can cross lines or overlap sectors between them, as two room edits can today. The map checks report it.
 - An edit that depends on a record it didn't name in `base`.
-- The name, complevel and notes of a graph map. They follow the rules room maps have, which compare values, and `strict` doesn't reach them.
+- The name, complevel and notes of a graph map. They follow the rules room maps have, which compare values, and `strict` doesn't reach them. One someone else set first is kept, with a notice. Undo keeps what the editor heard someone else write, even the same value, but can't tell that from a whole map after a drop.
 - What a browser with the map's secret sends as a whole map or as a name or complevel. The server checks its size, as before, not that an editor can read it.
