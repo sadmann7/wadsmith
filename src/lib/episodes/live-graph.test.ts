@@ -467,6 +467,12 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     server.run();
     expect(ana.dropped).toEqual([]);
     expect(graphOf(server.map).sectors[sector].light).toBe(96);
+    expect(ana.undo()).toBe(true);
+    server.run();
+    expect(ana.dropped).toEqual([]);
+    expect(graphOf(server.map).sectors[sector]).toEqual(
+      graphOf(start).sectors[sector],
+    );
   });
 
   it("keeps a removal that an undo made before the link first opened would erase", async () => {
@@ -597,6 +603,39 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
       expect(bo.undo()).toBe(true);
       server.run();
       expect(lightsOf(server.map)).toEqual([was, 64]);
+    });
+
+    it("takes back only that part when the undo was made before the answer", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      const bo = server.join("Bo");
+      await ready(server);
+      server.hold(bo);
+      bo.edit((graph) => light(graph, 96), { group: "looks" });
+      bo.edit((graph) => light(graph, 160, [other]), { group: "looks" });
+      expect(bo.undo()).toBe(true);
+      ana.edit((graph) => light(graph, 64, [other]));
+      server.run();
+      server.release(bo);
+      server.run();
+      for (const map of [server.map, ana.map, bo.map]) {
+        expect(lightsOf(map)).toEqual([was, 64]);
+      }
+    });
+
+    it("keeps a light someone else changed and set back since", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      const bo = server.join("Bo");
+      await ready(server);
+      bo.edit((graph) => light(graph, 96));
+      server.run();
+      ana.edit((graph) => light(graph, 200));
+      ana.edit((graph) => light(graph, 96));
+      server.run();
+      expect(bo.undo()).toBe(false);
+      server.run();
+      expect(lightsOf(server.map)[0]).toBe(96);
     });
 
     it("undoes and redoes at once while its edits wait, in order", async () => {
