@@ -94,9 +94,9 @@ Bounds of the runs on the code and rules as they stand, all with one restart:
 
 | Run | Edits | Undos and redos | Result |
 |---|---|---|---|
-| Light and tag of one sector, every order | 2 | 1 | 18,384 states, depth 14, complete, no violation |
-| A second sector's light, its removal, and a side turned to face either, every order | 2 | 1 | 31,832 states, depth 14, complete, no violation |
-| All seven kinds of edit, random orders | 4 | 4 | 1,894 traces of about 27 steps, stopped after 20 minutes, no violation |
+| Light and tag of one sector, every order | 2 | 1 | 17,170 states, depth 14, complete, no violation |
+| A second sector's light, its removal, and a side turned to face either, every order | 2 | 1 | 29,942 states, depth 14, complete, no violation |
+| All seven kinds of edit, random orders | 4 | 4 | 1,914 traces of about 27 steps, stopped after 21 minutes, no violation |
 
 A search of every order with more edits than that runs out of memory before it ends, so the last row samples and proves nothing.
 
