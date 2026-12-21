@@ -1,0 +1,105 @@
+# Syncing a map that keeps its linedefs and sectors
+
+Status: the rooms server reads graph edits. No browser sends them yet, and the editor still refuses to share a map that keeps its linedefs and sectors.
+
+## What the server keeps
+
+A room map online is the whole map, as before. A graph map online is what `storedMap` writes: its name, complevel and notes, and `graph` with its five record collections and whatever else it carries (the rooms it was converted from, the lumps it was read from). The rooms shown for a graph are never stored, so nothing can edit them out of step with it.
+
+A map online is one or the other for good. A whole-map save that would swap rooms for a graph, or back, is answered with 422. To convert a shared map, stop sharing it, convert it and share it again.
+
+## The patch
+
+A graph edit travels inside the patch an edit already is, under `graph`:
+
+```ts
+interface GraphPatch {
+  set?: Record<Collection, Record<string, Record | null>>; // added whole, or null for removed
+  merge?: Record<Collection, Record<string, Fields>>; // changed fields of records that stay
+  base?: Record<Collection, Record<string, Fields>>; // what the edit saw
+  at: number; // the revision its maker had heard of
+  strict?: true; // set on an undo or redo
+}
+```
+
+`base` holds the old value of every field the patch changes and the whole of every record it removes. It may also name fields the edit only read, which then have to stay as they were for it to land. Fields that only mean something together travel together in `base`: a vertex's or thing's `x` and `y`, and a line's `from`, `to`, `front` and `back`.
+
+`diffGraphs(before, after, at)` makes the patch. The server checks every record against what a graph can hold (known fields, whole numbers in range, texture names of 8 characters) and answers `refused` with `invalid` otherwise, so a field the server doesn't know never lands half-read.
+
+On a graph map the rest of the patch may change only the map's name, complevel and notes, by the rules room maps have. If any of that would be left out because someone changed it first, the whole patch is refused with `clash`.
+
+## What lands
+
+A graph patch lands whole or not at all. The server turns it away, with the records in the way as `collection:id`, when:
+
+| Error | When |
+|---|---|
+| `clash` | A field in `base` no longer holds that value, or someone else wrote it after `at`. A record to remove changed, or someone else wrote any part of it. A record to add was added, removed or changed by someone else after `at`. A record to change is gone. A name or note in the same patch was changed first. |
+| `taken` | A record to add has an id the map already uses for something else. |
+| `broken` | Landing it would leave a line on a missing vertex or side, a line that starts where it ends, two lines on one side, or a side facing a missing sector. A fault the map already had doesn't count, but a new one in the same record does. |
+| `too-big` | A collection would pass 65,535 records, or the map 5 MB. |
+| `stale` | It is `strict` and was made before the server's memory of writes begins, so the server can't tell who wrote what since. |
+| `model` | A room edit on a graph map, or a graph edit on a room map. |
+
+A field that already holds what the patch wants never stands in its way, so two people making the same change both land, and an edit sent again changes nothing.
+
+So edits to different records combine, edits to different fields of one record combine, and of two edits to one field the first to reach the server stays. The second is refused whole and its maker is told which linedef or sector it was.
+
+The server remembers who wrote each field, each whole record and any part of each record, and at which revision, from the moment it reads the map from storage. That memory is not stored, and it starts over when the server restarts, when a whole map is saved over the online copy, and once it holds 50,000 entries. An edit made before it starts is checked by value alone, and an undo made before it is refused as `stale`.
+
+## Old and new on each side
+
+| | Server before this | Server with this |
+|---|---|---|
+| **Browser of today, room map** | As today. | As today. The welcome carries one more field, `graph: 1`, which it doesn't read. |
+| **Browser of today, graph map** | The editor never connects (`entry.map.graph` stops it). A browser from before graphs can't parse the map. | The same, and if one did connect, its hello has no `graph`, so the server closes it with the code for a refused link. Any room edit is refused with `model`. |
+| **Browser that sends graph edits** | The welcome has no `graph`, so it must not send any: this server would land the room part and drop the graph part unread. | Lands, as above. |
+
+A browser says it reads graph patches with `graph: 1` in its hello, and must send a `client` id, which is how the server tells its writes from everyone else's.
+
+Edits the server has taken wait in its log until they fold into the stored map, at most a second later. A log entry with a graph part is only read by this server. Rolling the server back past this change, once browsers send graph edits, would drop the graph edits of that last second.
+
+## How an editor keeps up (client work, not built)
+
+- **Shown map.** The map the server confirmed, with the editor's own unanswered patches applied on top in order, each through `fitGraphPatch`. One that no longer fits is left off, as the server will refuse it. The rooms shown are read from that graph again.
+- **A refusal.** The patch comes off, its step leaves the edit history, and a notice names the linedefs or sectors from `keys`.
+- **Ids.** New records end with the editor's letters, as room ids do. They must also never return after a delete, so a counter per editor, not highest plus one.
+
+## Undo
+
+A step is the graph patch that made it, the patch that takes it back, each with its `base`, and the fields and records it wrote when it was made. Undo and redo send that patch with `strict` and the revision the editor has heard of. The step is dropped, whole, when:
+
+- the editor has heard someone else write any of what the step wrote since it was made, whatever the value now;
+- it no longer fits the map shown;
+- the server refuses it, which covers writes the editor hadn't heard of yet.
+
+Dropping means the step is gone from the history and nothing changes. An undo never lands in part.
+
+The server only knows the writes after the revision a patch carries, so the first rule is the editor's to keep, and it has to go by what the step wrote, not by what the patch would change on the map now.
+
+## The model
+
+`graph-sync.tla.ts` drives the real `fitGraphPatch`, `applyGraphPatch`, `noteGraphWrites`, `diffGraphs` and `graphFaults` with TLA-ts, with the editor side above written into the model. Two editors, a graph of two sectors and a side, links that deliver each editor's messages in order and in any order between editors, and a server that may restart once.
+
+It checks that the editors agree with the server once every message has arrived, that neither the server's map nor a shown map ever has a line or side pointing at nothing, that an undo or redo never changes a field someone else wrote last, and that no edit lands on a field someone else changed after it was made while the server remembers who wrote what.
+
+The first run found an undo bringing back a sector another editor had removed: both removed it, the second removal changed nothing, and its undo added the sector again. Adds now check who last added or removed the record.
+
+A later random run found an undo erasing another editor's write: the editor read what its undo would change off the map it showed, where a waiting edit of its own had already set the field, so the undo looked untouched by anyone. A step now keeps what it wrote when it was made, which is the rule under Undo.
+
+Bounds of the runs on the code and rules as they stand, all with one restart:
+
+| Run | Edits | Undos and redos | Result |
+|---|---|---|---|
+| Light and tag of one sector, every order | 2 | 1 | 18,384 states, depth 14, complete, no violation |
+| A second sector's light, its removal, and a side turned to face either, every order | 2 | 1 | 31,832 states, depth 14, complete, no violation |
+| All seven kinds of edit, random orders | 4 | 4 | 1,894 traces of about 27 steps, stopped after 20 minutes, no violation |
+
+A search of every order with more edits than that runs out of memory before it ends, so the last row samples and proves nothing.
+
+## Not covered
+
+- Geometry. Two edits that each leave the map whole can cross lines or overlap sectors between them, as two room edits can today. The map checks report it.
+- An edit that depends on a record it didn't name in `base`.
+- The name, complevel and notes of a graph map. They follow the rules room maps have, which compare values, and `strict` doesn't reach them.
+- What a browser with the map's secret sends as a whole map or as a name or complevel. The server checks its size, as before, not that an editor can read it.
