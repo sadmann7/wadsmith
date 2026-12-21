@@ -715,7 +715,125 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
       expect(lightsOf(server.map)[0]).toBe(was);
     });
 
-    it("names the linedefs and sectors in the way", async () => {
+    it("still undoes an edit whose answer was lost with the link", async () => {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      await ready(server);
+      server.deafen(ana);
+      ana.edit((graph) => light(graph, 96));
+      server.run();
+      ana.socket?.close(1006);
+      vi.advanceTimersByTime(1000);
+      await ready(server);
+      expect(ana.live.idle).toBe(true);
+      expect(ana.undo()).toBe(true);
+      server.run();
+      expect(ana.dropped).toEqual([]);
+      expect(lightsOf(server.map)[0]).toBe(was);
+    });
+  });
+
+  it("lands an edit and its undo made before the link first opened", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    expect(ana.undo()).toBe(true);
+    await ready(server);
+    expect(ana.dropped).toEqual([]);
+    expect(graphOf(server.map).sectors[sector]).toEqual(
+      graphOf(start).sectors[sector],
+    );
+    expect(ana.redo()).toBe(true);
+    server.run();
+    expect(graphOf(server.map).sectors[sector].light).toBe(96);
+  });
+
+  it("still undoes its own edits after a drop, made before it and during it", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    const was = graphOf(start).sectors[sector];
+    ana.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    server.run();
+    ana.socket?.close(1006);
+    ana.edit((graph) => updateSector(graph, sector, { floor: 16 }));
+    bo.edit((graph) => updateLine(graph, line, { tag: 7 }));
+    server.run();
+    vi.advanceTimersByTime(1000);
+    await ready(server);
+    expect(ana.undo()).toBe(true);
+    expect(ana.undo()).toBe(true);
+    server.run();
+    expect(ana.dropped).toEqual([]);
+    expect(graphOf(bo.map).sectors[sector]).toEqual(was);
+    expect(graphOf(bo.map).lines[line].tag).toBe(7);
+  });
+
+  it("still undoes an edit whose answer was lost to two drops", async () => {
+    for (const isQueued of [false, true]) {
+      const server = graphServer(start);
+      const ana = server.join("Ana");
+      const bo = server.join("Bo");
+      await ready(server);
+      const was = graphOf(start).sectors[sector].light;
+      server.deafen(bo);
+      bo.edit((graph) => updateSector(graph, sector, { light: 96 }));
+      server.run();
+      if (isQueued) expect(bo.undo()).toBe(true);
+      bo.socket?.close(1006);
+      vi.advanceTimersByTime(1000);
+      await Promise.resolve();
+      server.holdAnswers(bo, 1);
+      server.run();
+      bo.socket?.close(1006);
+      ana.edit((graph) => updateSector(graph, other, { light: 64 }));
+      server.run();
+      vi.advanceTimersByTime(5000);
+      await ready(server);
+      if (!isQueued) {
+        expect(graphOf(server.map).sectors[sector].light).toBe(96);
+        expect(bo.undo()).toBe(true);
+        server.run();
+      }
+      expect(bo.dropped).toEqual([]);
+      for (const map of [server.map, ana.map, bo.map]) {
+        expect(graphOf(map).sectors[sector].light).toBe(was);
+        expect(graphOf(map).sectors[other].light).toBe(64);
+      }
+    }
+  });
+
+  it("undoes to its own earlier edit when that one was answered between two drops", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    server.hold(bo);
+    bo.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    bo.edit((graph) => updateSector(graph, sector, { light: 120 }));
+    bo.socket?.close(1006);
+    ana.edit((graph) => updateSector(graph, other, { light: 64 }));
+    server.run();
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    // The hello, the ping and the first edit are heard, and the answer to
+    // the second is lost.
+    server.run(3);
+    expect(graphOf(server.map).sectors[sector].light).toBe(96);
+    server.deafen(bo);
+    server.run();
+    expect(graphOf(server.map).sectors[sector].light).toBe(120);
+    bo.socket?.close(1006);
+    vi.advanceTimersByTime(5000);
+    await ready(server);
+    expect(bo.undo()).toBe(true);
+    server.run();
+    expect(bo.dropped).toEqual([]);
+    expect(graphOf(server.map).sectors[sector].light).toBe(96);
+  });
+
+  it("names the linedefs and sectors in the way", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
     await ready(server);
@@ -848,8 +966,8 @@ function graphServer(first: GameMap, { isGraph = true } = {}) {
     }
   };
 
-  const run = () => {
-    while (queue.length > 0) {
+  const run = (count = Number.POSITIVE_INFINITY) => {
+    for (let left = count; queue.length > 0 && left > 0; left -= 1) {
       const [from, data] = queue.shift() as [
         FakeSocket,
         Record<string, unknown>,

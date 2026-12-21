@@ -175,8 +175,8 @@ export function openLiveMap({
   // brings others' edits without saying whose they are.
   let heardFrom = openedAt;
   // The graph as last heard before a whole map came, with this browser's own
-  // edits that turn out to be in that map.
-  let away: { graph: MapGraph; revision: number } | null = null;
+  // edits that turn out to be in that map. `sent` is its last edit by then.
+  let away: { graph: MapGraph; revision: number; sent: number } | null = null;
   let isSkipped = false;
   const peers = new Map<number, LivePeer>();
   let socket: WebSocket | null = null;
@@ -418,6 +418,9 @@ export function openLiveMap({
         confirmedView = null;
         if (Number(data.peer) === me && data.client === client) {
           if (data.skipped === true) isSkipped = true;
+          // The server takes edits in order, so none after this one was in
+          // the last whole map.
+          away = null;
           const after = confirmed.graph ?? before;
           replayGraph(
             answerOf(confirm(Number(data.id)), { before, after, revision }),
@@ -486,7 +489,13 @@ export function openLiveMap({
   const takeWhole = (data: Record<string, unknown>) => {
     const next = Number(data.revision);
     if (next > revision) {
-      if (confirmed?.graph) away = { graph: confirmed.graph, revision };
+      // An edit still unanswered since an earlier gap may have landed back
+      // then, so what it changed is read off the graph from before that one.
+      const last = away?.sent ?? 0;
+      const isAwaited = pending.some(({ id }) => id <= last);
+      if (confirmed?.graph && !isAwaited) {
+        away = { graph: confirmed.graph, revision, sent };
+      }
       heardFrom = next;
     }
     revision = next;
