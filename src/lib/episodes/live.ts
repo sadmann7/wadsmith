@@ -205,7 +205,9 @@ export function openLiveMap({
 
   // The same as replay, for a map that keeps its linedefs and sectors. Its
   // rooms are read from the graph again whenever the graph shown changes.
-  const replayGraph = (heard: Pick<LivePatch, "wrote" | "answered"> = {}) => {
+  const replayGraph = (
+    heard: Pick<LivePatch, "wrote" | "answered" | "received"> = {},
+  ) => {
     if (!confirmed?.graph) return;
     let meta = confirmed;
     let graph = confirmed.graph;
@@ -404,6 +406,7 @@ export function openLiveMap({
         const { graph: landed, ...rest } = patch as SentPatch & {
           graph?: LandedGraphPatch;
         };
+        const previous = confirmed;
         const before = confirmed.graph;
         confirmed = applyPatch(confirmed, rest);
         if (landed) {
@@ -422,7 +425,12 @@ export function openLiveMap({
           flush();
         } else {
           const paths = landed ? graphPathsOf(landed, before) : [];
-          replayGraph({ wrote: { paths, revision } });
+          replayGraph({
+            wrote: { paths, revision },
+            ...(!getIsEmptyPatch(rest) && {
+              received: { before: previous, patch: rest },
+            }),
+          });
         }
         idle();
       } else if (data.type === "patch" && confirmed) {

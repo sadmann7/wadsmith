@@ -115,7 +115,9 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
     if (!before || (before === current && !patch?.received)) return;
     if (done.length === 0 && undone.length === 0) return;
     const change =
-      patch && !patch.fields?.name ? patch : diffMaps(before, current);
+      patch && !patch.map && !patch.fields?.name
+        ? patch
+        : diffMaps(before, current);
     const received = patch?.received;
     if (getIsEmptyPatch(change) && !received) return;
     lastRemote = nextId - 1;
@@ -238,7 +240,7 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       if (patch.answered) takeAnswer(patch.answered);
       if (patch.map) {
         // The name, complevel and notes still go by the rules of room maps.
-        observe(patch.map);
+        observe(patch.map, patch);
         return patch.map;
       }
       const next = getIsEmptyPatch(patch)

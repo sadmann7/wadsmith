@@ -417,6 +417,34 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     }
   });
 
+  it("keeps a note or complevel someone else set to the same when undoing", async () => {
+    const setLevel = (map: GameMap): GameMap => ({
+      ...map,
+      complevel: "mbf21",
+    });
+    for (const change of [write("b"), setLevel]) {
+      for (const isFirst of [true, false]) {
+        const server = graphServer(noted);
+        const ana = server.join("Ana");
+        const bo = server.join("Bo");
+        await ready(server);
+        const [first, second] = isFirst ? [ana, bo] : [bo, ana];
+        server.hold(second);
+        first.editMap(change);
+        second.editMap(change);
+        server.run();
+        server.release(second);
+        server.run();
+        bo.undo();
+        server.run();
+        for (const map of [server.map, ana.map, bo.map]) {
+          expect(map.complevel).toBe(change(noted).complevel);
+          expect(map.notes).toEqual(change(noted).notes);
+        }
+      }
+    }
+  });
+
   it("doesn't take back a batch of steps at once", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");
