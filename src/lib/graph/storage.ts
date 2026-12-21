@@ -11,6 +11,8 @@ import type {
   MapGraph,
 } from "./types";
 
+import { changedKeys, graphIndex } from "./graph-index";
+
 // A format of its own while the graph is a prototype, so the editor's map
 // reader refuses these files instead of misreading them.
 export const graphFormat = "wadsmith-graph-prototype";
@@ -125,6 +127,67 @@ export function parseGraph(value: unknown): MapGraph {
     sectors,
     things,
   };
+}
+
+const collections = [
+  "vertices",
+  "lines",
+  "sides",
+  "sectors",
+  "things",
+] as const;
+
+// Refuses a graph the format can't hold, reading only what changed since a
+// graph it could.
+export function checkGraphChange(before: MapGraph, after: MapGraph) {
+  for (const name of collections) {
+    if (Object.keys(after[name]).length > maxRecords) {
+      fail(`The ${name} are too many for a map.`);
+    }
+  }
+  const index = graphIndex(after);
+  const vertices = changedKeys(before.vertices, after.vertices);
+  const sides = changedKeys(before.sides, after.sides);
+  const sectors = changedKeys(before.sectors, after.sectors);
+  const lines = pick(after.lines, [
+    ...changedKeys(before.lines, after.lines),
+    ...vertices.flatMap((id) => index.vertexLines.get(id) ?? []),
+    ...sides.flatMap((id) => index.sideLines.get(id) ?? []),
+    ...sectors.flatMap((id) => index.sectorLines.get(id) ?? []),
+  ]);
+  const facing = Object.values(lines).flatMap(({ front, back }) =>
+    back === null ? [front] : [front, back],
+  );
+  const reached = pick(after.sides, [...sides, ...facing]);
+  parseGraph({
+    ...after,
+    vertices: pick(after.vertices, [
+      ...vertices,
+      ...Object.values(lines).flatMap((line) => [line.from, line.to]),
+    ]),
+    lines,
+    sides: reached,
+    sectors: pick(after.sectors, [
+      ...sectors,
+      ...Object.values(reached).map((side) => side.sector),
+    ]),
+    things: pick(after.things, changedKeys(before.things, after.things)),
+  });
+  for (const [id, line] of Object.entries(lines)) {
+    for (const side of [line.front, line.back]) {
+      if (side !== null && index.sideLines.get(side) !== id) {
+        fail("Two lines share one side.");
+      }
+    }
+  }
+}
+
+function pick<T>(records: Record<string, T>, ids: Iterable<string>) {
+  return Object.fromEntries(
+    [...new Set(ids)].flatMap((id) =>
+      Object.hasOwn(records, id) ? [[id, records[id]] as const] : [],
+    ),
+  );
 }
 
 function fail(message: string): never {

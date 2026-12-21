@@ -1824,6 +1824,16 @@ export function nextId(prefix: string, used: Iterable<string>) {
   return nextIds(prefix, used, 1)[0];
 }
 
+// The same id for a caller that already knows the highest number in use.
+export function idAfter(
+  prefix: string,
+  highest: number,
+  isTaken: (id: string) => boolean,
+) {
+  if (!isCounted || !idSuffix) return `${prefix}${highest + 1}${idSuffix}`;
+  return freshId(prefix, isTaken);
+}
+
 export function nextIds(prefix: string, used: Iterable<string>, count: number) {
   if (isCounted && idSuffix) return countedIds(prefix, used, count);
   let highest = 0;
@@ -1838,18 +1848,22 @@ export function nextIds(prefix: string, used: Iterable<string>, count: number) {
   );
 }
 
-let counted = 0;
-
 function countedIds(prefix: string, used: Iterable<string>, count: number) {
   const taken = new Set(used);
-  return Array.from({ length: count }, () => {
-    let id: string;
-    do {
-      counted += 1;
-      id = `${prefix}${counted}${idSuffix}`;
-    } while (taken.has(id));
-    return id;
-  });
+  return Array.from({ length: count }, () =>
+    freshId(prefix, (id) => taken.has(id)),
+  );
+}
+
+let counted = 0;
+
+function freshId(prefix: string, isTaken: (id: string) => boolean) {
+  let id: string;
+  do {
+    counted += 1;
+    id = `${prefix}${counted}${idSuffix}`;
+  } while (isTaken(id));
+  return id;
 }
 
 function looksOf(sector: Sector) {

@@ -598,7 +598,7 @@ function fieldsOf(room: Sector) {
 }
 
 function sameFields(a: Sector | object, b: Sector | object) {
-  return sameJson(pickFields(a), pickFields(b));
+  return a === b || sameJson(pickFields(a), pickFields(b));
 }
 
 function pickFields(room: object) {
@@ -640,6 +640,14 @@ function applyLineSettings(
     if (!line) continue;
     const old = graph.lines[id];
     const key = wallKey(line.from, line.to);
+    const isUntouched =
+      line === old &&
+      was.lines?.[key] === after.lines?.[key] &&
+      [line.front, line.back].every((sideId) => {
+        const room = view.sideRooms.get(sideId ?? "") ?? "";
+        return wasRooms.get(room) === afterRooms.get(room);
+      });
+    if (isUntouched) continue;
     next.lines[id] = withSettings(
       line,
       was.lines?.[key] ?? {},
@@ -864,27 +872,46 @@ function contains(
   });
 }
 
+// Rooms and settings that are the very objects shown need no comparing.
 function showsEdit(shown: GameMap, after: GameMap, kept: Set<string>) {
-  const rooms = new Map(shown.sectors.map((room) => [outline(room), room]));
   const renamed = new Map<string, string>();
   const afterRooms = new Map(after.sectors.map((room) => [room.id, room]));
   const shownRooms = new Map(shown.sectors.map((room) => [room.id, room]));
+  let byOutline: Map<string, Sector> | null = null;
   for (const room of after.sectors) {
-    const match = rooms.get(outline(room));
+    if (shownRooms.get(room.id) === room) {
+      renamed.set(room.id, room.id);
+      continue;
+    }
+    byOutline ??= new Map(shown.sectors.map((item) => [outline(item), item]));
+    const match = byOutline.get(outline(room));
     if (!match || !sameFields(fieldsOf(match), fieldsOf(room))) return false;
     if ((match.holes?.length ?? 0) !== (room.holes?.length ?? 0)) return false;
     renamed.set(room.id, match.id);
   }
   if (shown.sectors.length !== after.sectors.length) return false;
-  if (thingList(shown) !== thingList(after)) return false;
+  if (
+    shown.things.length !== after.things.length ||
+    (shown.things.some((thing, index) => thing !== after.things[index]) &&
+      thingList(shown) !== thingList(after))
+  ) {
+    return false;
+  }
   for (const [key, wall] of roomWalls(after)) {
     if ("conflict" in wall) return false;
+    const rooms = [wall.front, wall.back].flatMap((id) => id ?? []);
+    if (
+      after.lines?.[key] === shown.lines?.[key] &&
+      rooms.every((id) => afterRooms.get(id) === shownRooms.get(id))
+    ) {
+      continue;
+    }
     const now = after.lines?.[key] ?? {};
     const there = shown.lines?.[key] ?? {};
     if (!sameJson(lineFlags(now), lineFlags(there))) return false;
     const nowFront = now.front;
-    for (const room of [wall.front, wall.back]) {
-      if (room === null || kept.has(`${key}|${room}`)) continue;
+    for (const room of rooms) {
+      if (kept.has(`${key}|${room}`)) continue;
       const mapped = renamed.get(room);
       const isTwoSided = wall.back !== null && wall.back !== wall.front;
       const a = face(after, afterRooms.get(room), key, isTwoSided);
@@ -929,7 +956,7 @@ function sorted(value: Record<string, unknown>) {
 }
 
 function sameJson(a: unknown, b: unknown) {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 function defined<T>(value: T | null | undefined): T {

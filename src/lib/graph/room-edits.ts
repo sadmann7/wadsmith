@@ -3,7 +3,7 @@ import type { GameMap } from "@/lib/map/types";
 import { getHasFeatures, reconcileFeatures } from "./features";
 import { reconcileRooms } from "./reconcile";
 import { roomsView } from "./rooms-view";
-import { parseGraph } from "./storage";
+import { checkGraphChange } from "./storage";
 
 export type RoomEdit = { map: GameMap } | { problem: string };
 
@@ -32,13 +32,8 @@ export function landRoomEdit(
     : reconcileRooms(graph, roomsView(graph), after);
   if ("problem" in landed) return landed;
   const { graph: records, view } = landed;
-  const stored = { ...records };
-  delete stored.rooms;
-  delete stored.source;
-  delete stored.kept;
-  delete stored.info;
   try {
-    parseGraph(stored);
+    checkGraphChange(graph, records);
   } catch {
     return {
       problem:
