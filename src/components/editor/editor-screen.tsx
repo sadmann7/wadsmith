@@ -2937,7 +2937,9 @@ export function EditorScreen({
     else if (next) agentSession.dismiss();
     else {
       setNotice(
-        "The agent's changes can't be undone together any more. Undo them one at a time.",
+        modelBlocked && mapRef.current.graph
+          ? "On a shared map that keeps its linedefs and sectors, the agent's changes go back one at a time. Use Undo."
+          : "The agent's changes can't be undone together any more. Undo them one at a time.",
       );
     }
   };

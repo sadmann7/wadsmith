@@ -308,8 +308,10 @@ export function openLiveMap({
           typeof data.suffix === "string" &&
           suffixPattern.test(data.suffix)
         ) {
-          if (isGraph) ownGraphSuffix = data.suffix;
-          else ownSuffix = data.suffix;
+          if (!isGraph) ownSuffix = data.suffix;
+          else if (data.suffix.length >= ownGraphSuffix.length) {
+            ownGraphSuffix = data.suffix;
+          }
           suffix = data.suffix;
         }
         setIdSuffix(suffix, { isCounting: isGraph });
