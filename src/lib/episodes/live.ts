@@ -25,6 +25,8 @@ import {
   getFitsGraph,
   type GraphPath,
   graphPathsOf,
+  type GraphStepOrigin,
+  graphStepOrigin,
   showGraph,
   strictRevision,
 } from "@/lib/graph/graph-sync";
@@ -142,10 +144,9 @@ export function openLiveMap({
   if (isGraph) suffix = ownGraphSuffix;
   let canSendGraph = false;
   let confirmedView: GameMap | null = null;
-  // The revision heard before each time the whole map came again, and how
-  // many of those there had been when each undo step was made.
+  // The revision heard before each time the whole map came again.
   const gaps: number[] = [];
-  const stepGaps = new Map<number, number>();
+  const origins = new Map<number, GraphStepOrigin>();
   let isSkipped = false;
   const peers = new Map<number, LivePeer>();
   let socket: WebSocket | null = null;
@@ -342,9 +343,9 @@ export function openLiveMap({
         // Nothing made here has gone out before the first welcome, so what
         // differs from the map the link opened with is someone else's.
         if (isGraph && isFirst) {
-          // An undo made before it had no revision to go by.
+          // What was made before it had no revision to go by.
           for (const { patch } of pending) {
-            if (patch.graph?.strict) patch.graph.at = revision;
+            if (patch.graph) patch.graph.at = revision;
           }
           replayGraph({ wrote: writtenSinceOpen() });
         } else replay();
@@ -480,17 +481,29 @@ export function openLiveMap({
   const sendGraph = (next: GameMap, { step, graph }: LiveSendOptions) => {
     const before = shown;
     // A step from before the link opened came before every gap.
-    const madeIn = step === undefined ? 0 : (stepGaps.get(step) ?? 0);
-    if (step !== undefined && !graph && !stepGaps.has(step)) {
-      stepGaps.set(step, gaps.length);
-    }
+    const origin = (step !== undefined && origins.get(step)) || {
+      gap: 0,
+      floor: null,
+    };
     const patch = graph
-      ? { ...graph, at: strictRevision(gaps, madeIn, revision) }
+      ? { ...graph, at: strictRevision(origin, gaps, revision) }
       : diffGraphs(before.graph ?? {}, next.graph ?? {}, revision);
     const details = diffMaps(detailsOf(before), detailsOf(next));
     const hasGraph = Boolean(patch.set || patch.merge);
     if (!hasGraph && getIsEmptyPatch(details)) return false;
     shown = { ...next, name: before.name };
+    if (step !== undefined && !graph) {
+      // Nothing waiting has a revision to go by before the first welcome.
+      const waiting = confirmed
+        ? pending.flatMap((item) => item.patch.graph ?? [])
+        : [];
+      const made = graphStepOrigin(patch, waiting, gaps);
+      const floors = [origin.floor, made.floor].filter((at) => at !== null);
+      origins.set(step, {
+        gap: origins.has(step) ? origin.gap : made.gap,
+        floor: floors.length > 0 ? Math.min(...floors) : null,
+      });
+    }
     push({ ...details, ...(hasGraph && { graph: patch }) }, before, step);
     return true;
   };

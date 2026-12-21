@@ -423,6 +423,34 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     expect(ana.history.canRedo()).toBe(false);
   });
 
+  // The third counterexample: Bo's second removal was made on top of an undo
+  // the server was about to turn away, so it never removed anything itself.
+  it("keeps a removal that an undo made on top of a refused edit would erase", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    const removed = (graph: MapGraph) => {
+      const sectors = { ...graph.sectors };
+      delete sectors.spare;
+      return { ...graph, sectors };
+    };
+    server.hold(bo);
+    bo.edit(removed);
+    expect(bo.undo()).toBe(true);
+    ana.edit(removed);
+    server.run();
+    // Bo has heard Ana's removal, and still shows the sector his undo adds.
+    expect(graphOf(bo.map).sectors).toHaveProperty("spare");
+    bo.edit(removed);
+    expect(bo.undo()).toBe(true);
+    server.release(bo);
+    server.run();
+    for (const map of [server.map, ana.map, bo.map]) {
+      expect(graphOf(map).sectors).not.toHaveProperty("spare");
+    }
+  });
+
   it("lands an edit and its undo made before the link first opened", async () => {
     const server = graphServer(start);
     const ana = server.join("Ana");

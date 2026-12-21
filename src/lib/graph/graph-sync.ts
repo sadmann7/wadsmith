@@ -147,16 +147,52 @@ export function restoreGraph<T extends object>(
   };
 }
 
-// The revision an undo or redo is sent at. Coming back from a drop brings the
-// whole map and not who wrote it, so a step made before a gap goes out at the
-// revision heard before it, and the server checks every write since. `madeIn`
-// is how many gaps there had been when the step was made.
-export function strictRevision(
+// What an undo or redo needs to know of when its step was made: how many gaps
+// there had been, and the oldest revision among the edits to the same records
+// still waiting then, which the server may have turned away since.
+export interface GraphStepOrigin {
+  gap: number;
+  floor: number | null;
+}
+
+export function graphStepOrigin(
+  patch: GraphPatch,
+  waiting: readonly GraphPatch[],
   gaps: readonly number[],
-  madeIn: number,
+): GraphStepOrigin {
+  const revisions = waiting
+    .filter((other) => getSharesRecord(patch, other))
+    .map((other) => other.at);
+  return {
+    gap: gaps.length,
+    floor: revisions.length > 0 ? Math.min(...revisions) : null,
+  };
+}
+
+// The revision an undo or redo is sent at, from which the server checks every
+// write someone else made. Coming back from a drop brings the whole map and
+// not who wrote it, so a step made before a gap goes back to the revision
+// heard before it.
+export function strictRevision(
+  { gap, floor }: GraphStepOrigin,
+  gaps: readonly number[],
   revision: number,
 ) {
-  return madeIn < gaps.length ? gaps[madeIn] : revision;
+  const heard = gap < gaps.length ? gaps[gap] : revision;
+  return floor === null ? heard : Math.min(floor, heard);
+}
+
+function getSharesRecord(a: GraphPatch, b: GraphPatch) {
+  return graphCollections.some((name) =>
+    [
+      ...Object.keys(a.set?.[name] ?? {}),
+      ...Object.keys(a.merge?.[name] ?? {}),
+    ].some(
+      (key) =>
+        Object.hasOwn(b.set?.[name] ?? {}, key) ||
+        Object.hasOwn(b.merge?.[name] ?? {}, key),
+    ),
+  );
 }
 
 const recordNames: Record<GraphCollection, string> = {
