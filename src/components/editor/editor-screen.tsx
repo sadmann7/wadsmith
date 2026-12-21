@@ -446,6 +446,8 @@ interface AppProps {
   onPublish?: () => void;
   // Why the map can't switch between rooms and linedefs here, if it can't.
   modelBlocked?: string | null;
+  // Whether others edit this map's linedefs and sectors at the same time.
+  isGraphShared?: boolean;
   // Saves the map's slot, par, sky, music and texts, or says why it can't.
   onSettingsChange: (patch: Partial<MapSettings>) => Promise<string | null>;
   playing: boolean;
@@ -507,6 +509,7 @@ export function EditorScreen({
   onShare,
   onPublish,
   modelBlocked,
+  isGraphShared = false,
   onSettingsChange,
   playing,
   onPlayingChange,
@@ -990,9 +993,10 @@ export function EditorScreen({
     if (verb) showUndoToast(`${verb}: ${step.label}`);
   };
   const takeStep = (verb: "Undid" | "Redid") => {
-    // A map is kept one way while it is shared, so this says it is shared.
-    const isModelFixed = Boolean(modelBlocked);
-    const options = { isModelFixed, isShared: isModelFixed };
+    const options = {
+      isModelFixed: Boolean(modelBlocked),
+      isShared: isGraphShared,
+    };
     const found =
       verb === "Undid"
         ? history.undoStep(mapRef.current, options)
@@ -2929,7 +2933,7 @@ export function EditorScreen({
       return;
     }
     const next = history.undoBatch(batch, mapRef.current, {
-      isShared: Boolean(modelBlocked),
+      isShared: isGraphShared,
     });
     restore(next ? { map: next, label: "agent changes" } : undefined, "Undid");
     // A request stopped mid-way stays, so the rest of its calls are refused.
@@ -2937,7 +2941,7 @@ export function EditorScreen({
     else if (next) agentSession.dismiss();
     else {
       setNotice(
-        modelBlocked && mapRef.current.graph
+        isGraphShared && mapRef.current.graph
           ? "On a shared map that keeps its linedefs and sectors, the agent's changes go back one at a time. Use Undo."
           : "The agent's changes can't be undone together any more. Undo them one at a time.",
       );

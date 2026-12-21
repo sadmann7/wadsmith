@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import * as patches from "@rooms/graph-patch";
+import { describe, expect, it, vi } from "vitest";
 
 import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
+import { convertToGraph } from "@/lib/graph/model";
+import { landRoomEdit } from "@/lib/graph/room-edits";
 import {
+  addNote,
   addRoom,
+  removeNote,
   setRoomDoor,
   splitWall,
   updateLine,
@@ -17,6 +22,10 @@ import { testMap } from "@/lib/map/test-map";
 import { createEditHistory } from "./edit-history";
 
 const options = { limit: 3, groupDelay: 60_000 };
+
+const converted = convertToGraph(testMap);
+if (!("map" in converted)) throw new Error(converted.problem);
+const graphed = converted.map;
 
 describe("an edit history", () => {
   it("undoes and redoes one's own edits", () => {
@@ -501,7 +510,42 @@ describe("an edit history", () => {
     defined(history.undoBatch("agent-1", fourth));
     expect(history.getDoneIds()).toEqual(new Set([b]));
   });
+
+  it("takes back a note on a shared graph map, not the step before it", () => {
+    const history = createEditHistory(options);
+    const start = addNote(graphed, { x: 32, y: 32 }, "keep");
+    const [room] = start.sectors;
+    const dimmed = land(start, updateSector(start, room.id, { light: 96 }));
+    history.record(start, dimmed);
+    const [note] = defined(dimmed.notes);
+    const removed = land(dimmed, removeNote(dimmed, note.id));
+    history.record(dimmed, removed);
+    const shared = { isModelFixed: true, isShared: true };
+    const undone = defined(history.undoStep(removed, shared));
+    expect(undone.map.notes).toEqual(start.notes);
+    expect(undone.map.graph).toEqual(dimmed.graph);
+    const redone = defined(history.redoStep(undone.map, shared));
+    expect(redone.map.notes).toBeUndefined();
+  });
+
+  it("makes no graph patches for a map that isn't shared", () => {
+    const history = createEditHistory(options);
+    const made = vi.spyOn(patches, "diffGraphs");
+    const [room] = graphed.sectors;
+    const next = land(graphed, updateSector(graphed, room.id, { light: 96 }));
+    made.mockClear();
+    history.record(graphed, next);
+    expect(history.undo(next)).toEqual(graphed);
+    expect(made).not.toHaveBeenCalled();
+    made.mockRestore();
+  });
 });
+
+function land(before: GameMap, next: GameMap) {
+  const landed = landRoomEdit(before, next);
+  if ("problem" in landed) throw new Error(landed.problem);
+  return landed.map;
+}
 
 function imp(map: GameMap) {
   return map.things.find((thing) => thing.id === "imp-1")?.x;

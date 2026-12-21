@@ -698,7 +698,10 @@ export function EpisodeScreen() {
       live.current?.link.close();
       live.current = null;
       setPeers([]);
-      setOnlineIds(Boolean(entry.cloud), { isGraph: Boolean(entry.map.graph) });
+      const isGraph = Boolean(entry.map.graph);
+      setOnlineIds(Boolean(entry.cloud) && (!isGraph || isGraphSharing), {
+        isGraph,
+      });
       selectEpisode(entry.episodeId);
       // A map in step with its online copy goes live at once, so edits made
       // while it joins are sent on the link.
@@ -1885,6 +1888,7 @@ export function EpisodeScreen() {
               : undefined
           }
           modelBlocked={current?.cloud ? sharedModelNotice : null}
+          isGraphShared={isGraphSharing && Boolean(current?.cloud)}
           onPublish={
             publishBase ? () => setPublishing({ kind: "map" }) : undefined
           }

@@ -35,19 +35,11 @@ interface GraphChange {
   redo: MapGraph | null;
 }
 
-// A step on a map that keeps its graph, as an online copy of it is undone:
-// patches made from the graph before the step's first edit, and kept.
-interface GraphEdit {
-  from: MapGraph;
-  step: GraphStep;
-}
-
 interface Step {
   id: number;
   undo: MapPatch;
   redo: MapPatch;
   graph?: GraphChange;
-  edit?: GraphEdit;
   label: string;
   group?: string;
   batch?: string;
@@ -118,12 +110,13 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
   function restoreEdit(
     current: GameMap,
     step: Step,
+    edit: GraphStep,
     direction: "undo" | "redo",
   ): RestoredStep | undefined {
-    if (!step.edit || !current.graph) return undefined;
+    if (!current.graph) return undefined;
     const restored = restoreGraph(
       current.graph,
-      step.edit.step,
+      edit,
       step.id,
       marks,
       direction,
@@ -192,11 +185,6 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
           : { undo: before.graph ?? null, redo: after.graph ?? null };
       if (getIsEmptyPatch(redo) && !graph) return;
       const undo = diffMaps(after, before);
-      const editOf = (from: MapGraph | undefined) => {
-        if (!from || !after.graph) return undefined;
-        const step = graphStepOf(from, after.graph);
-        return step ? { from, step } : undefined;
-      };
       const stepLabel = label ?? describeEdit(before, after, redo);
       const now = Date.now();
       const last = done.at(-1);
@@ -216,9 +204,6 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
             undo: last.graph?.undo ?? graph.undo,
             redo: graph.redo,
           };
-          const edit = editOf(last.edit?.from ?? before.graph);
-          if (edit) last.edit = edit;
-          else delete last.edit;
         }
         if (label) last.label = label;
         last.at = now;
@@ -231,9 +216,6 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
         undo,
         redo,
         ...(graph ? { graph } : {}),
-        ...(graph && editOf(before.graph)
-          ? { edit: editOf(before.graph) }
-          : {}),
         label: stepLabel,
         group,
         batch,
@@ -255,13 +237,15 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       { isModelFixed = false, isShared = false }: StepOptions = {},
     ): RestoredStep | undefined {
       observe(current);
+      const isGraphKept = isShared && Boolean(current.graph);
       for (let step = done.pop(); step; step = done.pop()) {
         if (isModelFixed && switchesModel(current, step.graph?.undo)) {
           done.push(step);
           return { map: current, label: step.label, isRefused: true };
         }
-        if (isShared && current.graph && step.graph) {
-          const restored = restoreEdit(current, step, "undo");
+        const edit = isShared ? sharedEdit(current, step) : undefined;
+        if (edit) {
+          const restored = restoreEdit(current, step, edit, "undo");
           if (!restored) continue;
           undone.push(step);
           return restored;
@@ -272,10 +256,12 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
           step.redo,
           remote.since(step.id),
         );
-        if (getIsEmptyPatch(inverse) && !step.graph) continue;
+        if (getIsEmptyPatch(inverse) && (!step.graph || isGraphKept)) {
+          continue;
+        }
         const next = withGraph(
           keepCorners(current, applyPatch(current, patch)),
-          step.graph?.undo,
+          isGraphKept ? undefined : step.graph?.undo,
         );
         // A room can't come back on corners someone else removed since, so
         // that step is gone.
@@ -294,13 +280,15 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
       { isModelFixed = false, isShared = false }: StepOptions = {},
     ): RestoredStep | undefined {
       observe(current);
+      const isGraphKept = isShared && Boolean(current.graph);
       for (let step = undone.pop(); step; step = undone.pop()) {
         if (isModelFixed && switchesModel(current, step.graph?.redo)) {
           undone.push(step);
           return { map: current, label: step.label, isRefused: true };
         }
-        if (isShared && current.graph && step.graph) {
-          const restored = restoreEdit(current, step, "redo");
+        const edit = isShared ? sharedEdit(current, step) : undefined;
+        if (edit) {
+          const restored = restoreEdit(current, step, edit, "redo");
           if (!restored) continue;
           done.push({ ...step, group: undefined });
           return restored;
@@ -311,10 +299,12 @@ export function createEditHistory({ limit, groupDelay }: EditHistoryOptions) {
           step.undo,
           remote.since(step.id),
         );
-        if (getIsEmptyPatch(inverse) && !step.graph) continue;
+        if (getIsEmptyPatch(inverse) && (!step.graph || isGraphKept)) {
+          continue;
+        }
         const next = withGraph(
           keepCorners(current, applyPatch(current, patch)),
-          step.graph?.redo,
+          isGraphKept ? undefined : step.graph?.redo,
         );
         if (getHasLostCorners(current, next)) return undefined;
         done.push({ ...step, undo: inverse, redo: patch, group: undefined });
@@ -403,6 +393,13 @@ function keepCorners(current: GameMap, next: GameMap): GameMap {
       ...Object.fromEntries(missing.map((id) => [id, current.vertices[id]])),
     },
   };
+}
+
+// What a step changed of a shared map's linedefs and sectors, or nothing
+// when it only changed what goes beside them, such as its notes.
+function sharedEdit(current: GameMap, { graph }: Step) {
+  if (!current.graph || !graph?.undo || !graph.redo) return undefined;
+  return graphStepOf(graph.undo, graph.redo);
 }
 
 function switchesModel(map: GameMap, graph: MapGraph | null | undefined) {
