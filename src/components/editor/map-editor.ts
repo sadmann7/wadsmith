@@ -20,6 +20,7 @@ import {
 import { createParts } from "@ui-sdk/react/primitive";
 import * as React from "react";
 
+import type { StrokeEffect } from "@/lib/graph/commands";
 import type { GameMap, Point, Sector, ThingKind } from "@/lib/map/types";
 import type { CheckContext } from "@/lib/map/validate";
 import type { Camera } from "@/lib/preview/render";
@@ -60,6 +61,7 @@ import {
   zoomedView,
   zoomStep,
 } from "@/lib/editor/zoom";
+import { drawOnMap, dropOnMap, strokeOnMap } from "@/lib/graph/graph-edits";
 import { dropRooms, planRoomDrop, type RoomDrop } from "@/lib/map/drop";
 import {
   addSwitch,
@@ -513,6 +515,19 @@ export const mapEditor = definePrimitive({
           }
         }
         const { map } = store.get();
+        const isDrop = details.reason === "drag" && keys !== null;
+        const placed = plan?.isCopy
+          ? null
+          : dropOnMap(map, next, {
+              join: isDrop && context.options().autoMerge !== false,
+            });
+        if (placed) {
+          const done = change("map", placed, details);
+          isDropped = isDrop && done;
+          const isJoined = keys?.some((key) => !(key in placed.vertices));
+          if (isDropped && isJoined) select([]);
+          return done;
+        }
         const moved = applyPositions(map, next);
         if (details.reason !== "drag" || !keys) {
           return change("map", moved, details);
@@ -1120,6 +1135,19 @@ export const mapEditor = definePrimitive({
     // A line that no room can hold stays as a draft to adjust or throw away.
     const finishLine = () => {
       const { drawing, map } = store.get();
+      const stroke = drawOnMap(map, drawing);
+      if (stroke) {
+        keyboardDrawing = false;
+        store.set({ drawing: [], cursor: null });
+        change("map", stroke.map, { reason: "draw" });
+        select([], stroke.rooms[0] ?? null);
+        announce(strokeDone[stroke.effect]);
+        return true;
+      }
+      if (map.graph) {
+        if (drawing.length >= 2) announce("That line closes nothing yet.");
+        return false;
+      }
       const added = drawing.length >= 2 ? drawLines(map, drawing, 1) : null;
       if (!added) {
         if (keyboardDrawing && drawing.length >= 2) {
@@ -1335,7 +1363,10 @@ export const mapEditor = definePrimitive({
               `First corner, ${count} corners, wall ${length}. Press Enter to close the room.`,
             );
           } else {
-            announce(`${count} ${count === 1 ? unit : units}, wall ${length}.`);
+            const doing = strokeText({ ...store.get(), cursor: next });
+            announce(
+              `${count} ${count === 1 ? unit : units}, wall ${length}.${doing ? ` ${doing}.` : ""}`,
+            );
           }
         }
         return true;
@@ -2894,10 +2925,8 @@ export const mapEditor = definePrimitive({
       })),
     }),
     draft: slot({
-      attrs: (state) => ({ points: draftPoints(state) }),
-      live: live<MapEditorState, unknown, {}>((state) => ({
-        points: draftPoints(state),
-      })),
+      attrs: (state) => draftAttrs(state),
+      live: live<MapEditorState, unknown, {}>((state) => draftAttrs(state)),
     }),
     marquee: slot({
       attrs: (state) => ({ style: marqueeStyle(state) }),
@@ -3292,6 +3321,51 @@ function marqueeStyle({ marquee }: MapEditorState) {
   });
 }
 
+const strokeDone: Record<StrokeEffect, string> = {
+  cut: "Split the room.",
+  room: "Closed a room.",
+  join: "Joined the walls.",
+  line: "Drew a trigger line.",
+  none: "Drew nothing.",
+};
+
+const strokeTexts: Record<StrokeEffect, string> = {
+  cut: "Splits the room",
+  room: "Closes a room",
+  join: "Joins the walls",
+  line: "Trigger line",
+  none: "Closes nothing yet",
+};
+
+function strokeText(state: MapEditorState) {
+  const effect = strokeOf(state);
+  return effect && strokeTexts[effect];
+}
+
+function draftAttrs(state: MapEditorState) {
+  return {
+    points: draftPoints(state),
+    "data-effect": strokeOf(state) ?? undefined,
+  };
+}
+
+// What the line being drawn would do to a map that keeps its linedefs and
+// sectors. Several parts ask while the pointer stays on one spot.
+let lastStroke: { map: GameMap; at: string; effect: StrokeEffect } | null =
+  null;
+
+function strokeOf({ map, tool, drawing, cursor }: MapEditorState) {
+  if (tool !== "line" || !map.graph || !cursor || drawing.length === 0) {
+    return null;
+  }
+  const points = [...drawing, cursor];
+  const at = points.map(({ x, y }) => `${x},${y}`).join(" ");
+  if (lastStroke?.map !== map || lastStroke.at !== at) {
+    lastStroke = { map, at, effect: strokeOnMap(map, points) ?? "none" };
+  }
+  return lastStroke.effect;
+}
+
 function draftPoints(state: MapEditorState) {
   const shape = shapeDraft(state);
   const outline =
@@ -3351,7 +3425,9 @@ function measureOf(state: MapEditorState) {
   const last = drawing.at(-1);
   if ((tool === "draw" || tool === "line") && last && cursor) {
     if (tool === "line" || drawShape === "outline") {
-      return { at: cursor, text: measureText(last, cursor) };
+      const doing = strokeText(state);
+      const text = measureText(last, cursor);
+      return { at: cursor, text: doing ? `${text} · ${doing}` : text };
     }
     const wide = Math.abs(cursor.x - last.x);
     const tall = Math.abs(cursor.y - last.y);

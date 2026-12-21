@@ -1346,6 +1346,16 @@
   .map-draft {
     fill: color-mix(in oklab, var(--color-primary) 10%, transparent);
     stroke: var(--color-primary);
+
+    /* A stroke that closes nothing, whether it does something or not yet. */
+    &:is([data-effect="line"], [data-effect="join"], [data-effect="none"]) {
+      fill: none;
+      stroke-dasharray: 6 4;
+    }
+
+    &[data-effect="none"] {
+      stroke: var(--color-muted-foreground);
+    }
   }
 
   .map-ghost {

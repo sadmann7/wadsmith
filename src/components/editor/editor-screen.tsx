@@ -131,6 +131,7 @@ import { defaultGame, defaultSky, engineSlot } from "@/lib/engine/game";
 import { texturesOf } from "@/lib/engine/iwad";
 import { buildForPlay } from "@/lib/episodes/build-checks";
 import { freeSlots, withComplevel } from "@/lib/episodes/episode-data";
+import { joinOnMap, mergeOnMap } from "@/lib/graph/graph-edits";
 import { convertToGraph, roomsBeforeConversion } from "@/lib/graph/model";
 import { graphMapNote, landRoomEdit } from "@/lib/graph/room-edits";
 import {
@@ -1468,10 +1469,33 @@ export function EditorScreen({
     setSelection([]);
     setActiveSector(joined.id);
   };
+  const combineSelection = (combine: typeof joinOnMap) => {
+    const combined = combine(
+      map,
+      selectedRooms.map((room) => room.id),
+    );
+    if ("problem" in combined) {
+      setNotice(combined.problem);
+      return;
+    }
+    setNotice("");
+    if (!commit(combined.map)) return;
+    setSurface(null);
+    setSelection([]);
+    setActiveSector(combined.rooms[0] ?? null);
+  };
   useShortcut(
     shortcutKeys.joinRooms,
-    joinSelection,
+    () => (map.graph ? combineSelection(mergeOnMap) : joinSelection()),
     shortcut("joinRooms", () => modeKeys() && selectedRooms.length > 1),
+  );
+  useShortcut(
+    shortcutKeys.joinSectors,
+    () => combineSelection(joinOnMap),
+    shortcut(
+      "joinSectors",
+      () => modeKeys() && Boolean(map.graph) && selectedRooms.length > 1,
+    ),
   );
 
   // The registry skips key repeats, and holding mod+Z should keep stepping back.

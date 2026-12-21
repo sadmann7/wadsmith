@@ -32,6 +32,7 @@ import {
 } from "./types";
 
 const reach = 0.5;
+const lineBlocks = 0x0001;
 
 export function vertexNear(graph: MapGraph, point: Point, within = reach) {
   return draftVertexNear(draftOf(graph), point, within);
@@ -54,19 +55,59 @@ export function moveVertices(
   moves: Record<string, Point>,
 ): MapGraph {
   const draft = draftOf(graph);
-  for (const [id, point] of Object.entries(moves)) {
-    if (recordOf(draft, "vertices", id)) {
-      write(draft, "vertices", id, wholePoint(point));
-    }
-  }
-  const moved = new Set(Object.keys(moves));
-  for (const id of moved) {
-    const point = recordOf(draft, "vertices", id);
-    if (!point) continue;
-    const target = verticesNear(draft, areaOf(point, point)).find(
-      ([other]) => other !== id && !moved.has(other),
+  moveOn(draft, moves);
+  return finishDraft(draft);
+}
+
+// Moves vertices without joining any that end up on the same spot.
+export function placeVertices(
+  graph: MapGraph,
+  moves: Record<string, Point>,
+): MapGraph {
+  const draft = draftOf(graph);
+  place(draft, moves);
+  return finishDraft(draft);
+}
+
+// Moves vertices and joins what they land on: a vertex dropped on a line
+// splits it, and so does a line dragged onto a vertex.
+export function dropVertices(
+  graph: MapGraph,
+  moves: Record<string, Point>,
+): MapGraph {
+  const draft = draftOf(graph);
+  moveOn(draft, moves);
+  for (const id of Object.keys(moves)) {
+    const vertex = recordOf(draft, "vertices", id);
+    if (!vertex) continue;
+    const under = linesNear(draft, areaOf(vertex, vertex, reach)).find(
+      ({ line, a, b }) =>
+        line.from !== id && line.to !== id && getIsOn(vertex, a, b),
     );
-    if (target) stitch(draft, id, target[0]);
+    if (under) stitch(draft, split(draft, under.id, vertex), id);
+  }
+  const moved = Object.keys(moves).flatMap((id) => linesAt(draft, id));
+  const waiting = [...new Set(moved)];
+  for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+    const line = recordOf(draft, "lines", id);
+    if (!line) continue;
+    const a = known(draft, "vertices", line.from);
+    const b = known(draft, "vertices", line.to);
+    const on = verticesNear(draft, areaOf(a, b, reach)).find(
+      ([other, vertex]) =>
+        other !== line.from &&
+        other !== line.to &&
+        linesAt(draft, other).length > 0 &&
+        getIsOn(vertex, a, b),
+    );
+    if (!on) continue;
+    const [vertex, point] = on;
+    const before = new Set(draft.changes.lines.keys());
+    stitch(draft, split(draft, id, point), vertex);
+    waiting.push(
+      id,
+      ...[...draft.changes.lines.keys()].filter((item) => !before.has(item)),
+    );
   }
   return finishDraft(draft);
 }
@@ -120,119 +161,28 @@ export function splitLine(
   return { graph: finishDraft(draft), vertex };
 }
 
-export type StrokeEffect = "cut" | "line" | "none";
+// What a stroke does: cuts a sector in two, closes a room off from empty
+// space, joins lines without closing anything, or draws a line on its own.
+export type StrokeEffect = "cut" | "room" | "join" | "line" | "none";
 
 export interface StrokeResult {
   graph: MapGraph;
   effect: StrokeEffect;
   added: string[];
+  // The sectors it made.
   sectors: string[];
 }
 
-// Lines crossed by the stroke meet it at new vertices. A part of a sector it
-// closes off becomes a new sector with the same properties, and a stroke
-// that closes nothing stays a line with the sector on both sides.
 export function drawStroke(graph: MapGraph, points: Point[]): StrokeResult {
   const draft = draftOf(graph);
-  const { regions } = draft.index;
-  const chain: string[] = [];
-  const visit = (vertex: string) => {
-    if (chain.at(-1) !== vertex) chain.push(vertex);
-  };
-  for (let index = 0; index < points.length; index += 1) {
-    const placed = placeVertex(draft, points[index]);
-    visit(placed);
-    const after = points[index + 1];
-    if (!after) continue;
-    const start = known(draft, "vertices", placed);
-    const area = areaOf(start, after, 1);
-    const stops: { t: number; point: Point; line?: string; vertex?: string }[] =
-      [];
-    for (const { id, a, b } of linesNear(draft, area)) {
-      const hit = crossing(start, after, a, b);
-      if (hit) stops.push({ ...hit, line: id });
-    }
-    for (const [id, vertex] of verticesNear(draft, area)) {
-      if (id === placed) continue;
-      const { distance, t } = distanceToSegment(vertex, start, after);
-      if (distance <= reach && t > 0 && t < 1) {
-        stops.push({ t, point: vertex, vertex: id });
-      }
-    }
-    stops.sort((a, b) => a.t - b.t);
-    for (const stop of stops) {
-      if (stop.vertex) {
-        visit(stop.vertex);
-        continue;
-      }
-      const lineId = stop.line ?? "";
-      const crossed = recordOf(draft, "lines", lineId);
-      if (!crossed) continue;
-      const point = wholePoint(stop.point);
-      const near = draftVertexNear(draft, point);
-      if (near && (near === crossed.from || near === crossed.to)) {
-        visit(near);
-        continue;
-      }
-      const vertex = split(
-        draft,
-        lineId,
-        near ? known(draft, "vertices", near) : point,
-      );
-      if (near) stitch(draft, vertex, near);
-      visit(near ?? vertex);
-    }
-  }
+  const stroke = drawOn(draft, points);
+  if (stroke.effect === "none") return { ...stroke, graph };
+  return { ...stroke, graph: finishDraft(draft) };
+}
 
-  const all = [...regions.values()].flat();
-  const added: string[] = [];
-  const touched = new Set<string>();
-  for (let index = 1; index < chain.length; index += 1) {
-    const from = chain[index - 1];
-    const to = chain[index];
-    if (from === to || connects(draft, from, to)) continue;
-    const a = recordOf(draft, "vertices", from);
-    const b = recordOf(draft, "vertices", to);
-    if (!a || !b) continue;
-    const sector = regionAt(all, {
-      x: (a.x + b.x) / 2,
-      y: (a.y + b.y) / 2,
-    })?.sector;
-    if (!sector) continue;
-    const side = {
-      sector,
-      upper: "-",
-      lower: "-",
-      middle: "-",
-      offsetX: 0,
-      offsetY: 0,
-    };
-    added.push(
-      add(draft, "lines", {
-        from,
-        to,
-        front: add(draft, "sides", side),
-        back: add(draft, "sides", { ...side }),
-        flags: lineTwoSided,
-        special: 0,
-        tag: 0,
-      }),
-    );
-    touched.add(sector);
-  }
-  if (added.length === 0) {
-    return { graph, effect: "none", added, sectors: [] };
-  }
-  const sectors = separateRegions(
-    draft,
-    new Map([...touched].map((id) => [id, regions.get(id) ?? []])),
-  );
-  return {
-    graph: finishDraft(draft),
-    effect: sectors.length > 0 ? "cut" : "line",
-    added,
-    sectors,
-  };
+// What a stroke would do, for showing while it is drawn.
+export function strokeEffect(graph: MapGraph, points: Point[]) {
+  return drawOn(draftOf(graph), points).effect;
 }
 
 // Gives the other sectors' sides to the first, keeping every line between
@@ -397,6 +347,33 @@ function draftLineNear(draft: GraphDraft, point: Point, within = reach) {
   return best;
 }
 
+function place(draft: GraphDraft, moves: Record<string, Point>) {
+  for (const [id, point] of Object.entries(moves)) {
+    if (recordOf(draft, "vertices", id)) {
+      write(draft, "vertices", id, wholePoint(point));
+    }
+  }
+}
+
+function moveOn(draft: GraphDraft, moves: Record<string, Point>) {
+  place(draft, moves);
+  const moved = new Set(Object.keys(moves));
+  for (const id of moved) {
+    const point = recordOf(draft, "vertices", id);
+    if (!point) continue;
+    const target = verticesNear(draft, areaOf(point, point)).find(
+      ([other]) => other !== id && !moved.has(other),
+    );
+    if (target) stitch(draft, id, target[0]);
+  }
+}
+
+// Whether a point lies along a line, clear of its ends.
+function getIsOn(point: Point, a: Point, b: Point) {
+  const { distance, t } = distanceToSegment(point, a, b);
+  return distance <= reach && t > 0 && t < 1;
+}
+
 function stitch(draft: GraphDraft, dropped: string, keep: string) {
   const lines = linesAt(draft, dropped);
   drop(draft, "vertices", dropped);
@@ -452,6 +429,269 @@ function joinInto(draft: GraphDraft, keep: string, others: Set<string>) {
   for (const id of others) drop(draft, "sectors", id);
 }
 
+// Lines crossed by the stroke meet it at new vertices. A part of a sector it
+// closes off becomes a new sector with the same properties, and a stroke
+// that closes nothing stays a line with the sector on both sides.
+function drawOn(
+  draft: GraphDraft,
+  points: Point[],
+): Omit<StrokeResult, "graph"> {
+  const { regions } = draft.index;
+  const chain = placeStroke(draft, points);
+  const all = [...regions.values()].flat();
+  const added: string[] = [];
+  const outside: [string, string][] = [];
+  const touched = new Set<string>();
+  for (let index = 1; index < chain.length; index += 1) {
+    const from = chain[index - 1];
+    const to = chain[index];
+    if (from === to || connects(draft, from, to)) continue;
+    const a = recordOf(draft, "vertices", from);
+    const b = recordOf(draft, "vertices", to);
+    if (!a || !b) continue;
+    const sector = regionAt(all, {
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+    })?.sector;
+    if (!sector) {
+      if (!outside.some((ends) => ends.includes(from) && ends.includes(to))) {
+        outside.push([from, to]);
+      }
+      continue;
+    }
+    added.push(
+      add(draft, "lines", {
+        from,
+        to,
+        front: add(draft, "sides", bareSide(sector)),
+        back: add(draft, "sides", bareSide(sector)),
+        flags: lineTwoSided,
+        special: 0,
+        tag: 0,
+      }),
+    );
+    touched.add(sector);
+  }
+  const inner = new Set(added);
+  const isJoining = [chain[0], chain.at(-1) ?? ""].every((end) =>
+    linesAt(draft, end).some((id) => !inner.has(id)),
+  );
+  const closed = closeRooms(draft, outside);
+  added.push(...closed.lines);
+  if (added.length === 0) return { effect: "none", added, sectors: [] };
+  const cut = separateRegions(
+    draft,
+    new Map([...touched].map((id) => [id, regions.get(id) ?? []])),
+  );
+  return {
+    effect:
+      closed.sectors.length > 0
+        ? "room"
+        : cut.length > 0
+          ? "cut"
+          : isJoining
+            ? "join"
+            : "line",
+    added,
+    sectors: [...closed.sectors, ...cut],
+  };
+}
+
+// The vertices a stroke passes, with every line it crosses split.
+function placeStroke(draft: GraphDraft, points: Point[]) {
+  const chain: string[] = [];
+  const visit = (vertex: string) => {
+    if (chain.at(-1) !== vertex) chain.push(vertex);
+  };
+  for (let index = 0; index < points.length; index += 1) {
+    const placed = placeVertex(draft, points[index]);
+    visit(placed);
+    const after = points[index + 1];
+    if (!after) continue;
+    const start = known(draft, "vertices", placed);
+    const area = areaOf(start, after, 1);
+    const stops: { t: number; point: Point; line?: string; vertex?: string }[] =
+      [];
+    for (const { id, a, b } of linesNear(draft, area)) {
+      const hit = crossing(start, after, a, b);
+      if (hit) stops.push({ ...hit, line: id });
+    }
+    for (const [id, vertex] of verticesNear(draft, area)) {
+      if (id === placed) continue;
+      const { distance, t } = distanceToSegment(vertex, start, after);
+      if (distance <= reach && t > 0 && t < 1) {
+        stops.push({ t, point: vertex, vertex: id });
+      }
+    }
+    stops.sort((a, b) => a.t - b.t);
+    for (const stop of stops) {
+      if (stop.vertex) {
+        visit(stop.vertex);
+        continue;
+      }
+      const lineId = stop.line ?? "";
+      const crossed = recordOf(draft, "lines", lineId);
+      if (!crossed) continue;
+      const point = wholePoint(stop.point);
+      const near = draftVertexNear(draft, point);
+      if (near && (near === crossed.from || near === crossed.to)) {
+        visit(near);
+        continue;
+      }
+      const vertex = split(
+        draft,
+        lineId,
+        near ? known(draft, "vertices", near) : point,
+      );
+      if (near) stitch(draft, vertex, near);
+      visit(near ?? vertex);
+    }
+  }
+  return chain;
+}
+
+const newRoom: GraphSector = {
+  floor: 0,
+  ceiling: 128,
+  light: 160,
+  floorTexture: "FLOOR4_8",
+  ceilingTexture: "CEIL3_5",
+  special: 0,
+  tag: 0,
+};
+const newWall = "STARTAN3";
+const skyFlat = "F_SKY1";
+const outer = "outer";
+
+// Makes a sector of each part of empty space that lines drawn there close
+// off, on their own or with walls already around it. A new room looks like
+// the one it shares a wall with. Lines that close nothing are left out.
+function closeRooms(draft: GraphDraft, ends: [string, string][]) {
+  const sectors: string[] = [];
+  const lines: string[] = [];
+  if (ends.length === 0) return { sectors, lines };
+  // Every line with empty space beside it, as if that space were a sector.
+  const space: Pick<MapGraph, "vertices" | "lines" | "sides"> = {
+    vertices: {},
+    lines: {},
+    sides: { outer: bareSide(outer) },
+  };
+  const plain = { flags: 0, special: 0, tag: 0 };
+  const walls = new Set([
+    ...Object.keys(draft.index.graph.lines),
+    ...draft.changes.lines.keys(),
+  ]);
+  const hold = (id: string) => {
+    space.vertices[id] = known(draft, "vertices", id);
+  };
+  for (const id of walls) {
+    const line = recordOf(draft, "lines", id);
+    if (!line || line.back !== null) continue;
+    space.lines[id] = { ...line, front: "", back: `${id} back` };
+    space.sides[`${id} back`] = space.sides.outer;
+    hold(line.from);
+    hold(line.to);
+  }
+  const drawn = ends.map(([from, to], index) => {
+    const id = `new ${index}`;
+    space.lines[id] = {
+      ...plain,
+      from,
+      to,
+      front: `${id} front`,
+      back: `${id} back`,
+    };
+    space.sides[`${id} front`] = space.sides.outer;
+    space.sides[`${id} back`] = space.sides.outer;
+    hold(from);
+    hold(to);
+    return { id, from, to };
+  });
+  const sectorOf = new Map<string, string>();
+  const wallOf = new Map<string, string>();
+  for (const region of sectorRegions(space).get(outer) ?? []) {
+    if (!region.outline.closed || !region.outline.sides.some(isDrawn)) continue;
+    const loops = [region.outline, ...region.holes, ...region.loose];
+    const sides = loops.flatMap((loop) => loop.sides);
+    const beside = sides.find((side) => !isDrawn(side));
+    const wall = beside
+      ? known(draft, "lines", beside.slice(0, -" back".length))
+      : null;
+    const side = wall ? known(draft, "sides", wall.front) : null;
+    const look = side ? known(draft, "sectors", side.sector) : newRoom;
+    const record: GraphSector = {
+      ...look,
+      special: 0,
+      tag: 0,
+    };
+    delete record.name;
+    // A door under a sky ceiling between two sky rooms shows sky.
+    if (record.ceilingTexture === skyFlat) {
+      record.ceilingTexture = newRoom.ceilingTexture;
+    }
+    const sector = add(draft, "sectors", record);
+    wallOf.set(sector, side && side.middle !== "-" ? side.middle : newWall);
+    for (const id of sides) sectorOf.set(id, sector);
+    sectors.push(sector);
+  }
+  for (const id of walls) {
+    const sector = sectorOf.get(`${id} back`);
+    const line = recordOf(draft, "lines", id);
+    if (!sector || !line) continue;
+    const front = opened(known(draft, "sides", line.front));
+    write(draft, "sides", line.front, front);
+    write(draft, "lines", id, {
+      ...line,
+      back: add(draft, "sides", { ...front, sector, offsetX: 0, offsetY: 0 }),
+      flags: (line.flags | lineTwoSided) & ~lineBlocks,
+    });
+  }
+  for (const { id, from, to } of drawn) {
+    const front = sectorOf.get(`${id} front`);
+    const back = sectorOf.get(`${id} back`);
+    const facing = front ?? back;
+    if (facing === undefined) {
+      for (const vertex of [from, to]) {
+        const isNew = !Object.hasOwn(draft.index.graph.vertices, vertex);
+        if (isNew && linesAt(draft, vertex).length === 0) {
+          drop(draft, "vertices", vertex);
+        }
+      }
+      continue;
+    }
+    const isTwoSided = front !== undefined && back !== undefined;
+    const wall = {
+      ...bareSide(facing),
+      middle: isTwoSided ? "-" : (wallOf.get(facing) ?? newWall),
+    };
+    lines.push(
+      add(draft, "lines", {
+        ...plain,
+        ...(front === undefined ? { from: to, to: from } : { from, to }),
+        front: add(draft, "sides", wall),
+        back: isTwoSided ? add(draft, "sides", bareSide(back)) : null,
+        flags: isTwoSided ? lineTwoSided : lineBlocks,
+      }),
+    );
+  }
+  return { sectors, lines };
+}
+
+function isDrawn(side: string) {
+  return side.startsWith("new ");
+}
+
+function bareSide(sector: string): GraphSide {
+  return {
+    sector,
+    upper: "-",
+    lower: "-",
+    middle: "-",
+    offsetX: 0,
+    offsetY: 0,
+  };
+}
+
 // WAD vertices are whole numbers in a signed word.
 function wholePoint(point: Point): Point {
   return { x: wholeCoordinate(point.x), y: wholeCoordinate(point.y) };
@@ -470,8 +710,6 @@ function removeLine(draft: GraphDraft, id: string) {
   drop(draft, "sides", line.front);
   if (line.back !== null) drop(draft, "sides", line.back);
 }
-
-const lineBlocks = 0x0001;
 
 function fuseLines(draft: GraphDraft, keepId: string, dropId: string) {
   const keep = known(draft, "lines", keepId);
