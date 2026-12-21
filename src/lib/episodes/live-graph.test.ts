@@ -23,7 +23,7 @@ import { createEditHistory } from "@/lib/editor/edit-history";
 import { splitLine, updateLine, updateSector } from "@/lib/graph/commands";
 import { convertToGraph } from "@/lib/graph/model";
 import { graphMap } from "@/lib/graph/rooms-view";
-import { nextIds, setIdSuffix } from "@/lib/map/edit";
+import { addNote, nextIds, setIdSuffix } from "@/lib/map/edit";
 import { storedMap } from "@/lib/map/storage";
 import { testMap } from "@/lib/map/test-map";
 
@@ -830,6 +830,104 @@ describe("live editing of a map that keeps its linedefs and sectors", () => {
     expect(bo.undo()).toBe(true);
     server.run();
     expect(bo.dropped).toEqual([]);
+    expect(graphOf(server.map).sectors[sector].light).toBe(96);
+  });
+
+  it("still undoes a note or complevel whose answer was lost with the link", async () => {
+    const noted = addNote(start, { x: 12, y: 12 }, "first");
+    const [note] = defined(noted.notes);
+    const changes: ((map: GameMap) => GameMap)[] = [
+      (map) => ({ ...map, notes: [{ ...note, text: "bo" }] }),
+      (map) => ({ ...map, complevel: "boom" }),
+    ];
+    for (const change of changes) {
+      const server = graphServer(noted);
+      const bo = server.join("Bo");
+      await ready(server);
+      bo.edit((graph) => updateSector(graph, sector, { light: 96 }));
+      server.run();
+      server.deafen(bo);
+      bo.editMap(change);
+      server.run();
+      bo.socket?.close(1006);
+      vi.advanceTimersByTime(1000);
+      await ready(server);
+      const { notes, complevel } = change(noted);
+      expect(server.map.notes).toEqual(notes);
+      expect(server.map.complevel).toBe(complevel);
+      expect(bo.undo()).toBe(true);
+      server.run();
+      expect(bo.dropped).toEqual([]);
+      expect(server.map.notes).toEqual(noted.notes);
+      expect(server.map.complevel).toBe(noted.complevel);
+      // The edit before it stays.
+      expect(graphOf(server.map).sectors[sector].light).toBe(96);
+    }
+  });
+
+  it("still undoes an edit to what someone else changed, made between two drops", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    server.deafen(bo);
+    bo.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    server.run();
+    ana.edit((graph) => updateSector(graph, other, { light: 64 }));
+    server.run();
+    bo.socket?.close(1006);
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    // The hello alone, so Bo sees Ana's light and hears no answer.
+    server.run(1);
+    server.deafen(bo);
+    bo.edit((graph) => updateSector(graph, other, { light: 200 }));
+    server.run();
+    bo.socket?.close(1006);
+    vi.advanceTimersByTime(5000);
+    await ready(server);
+    expect(graphOf(server.map).sectors[other].light).toBe(200);
+    expect(bo.undo()).toBe(true);
+    server.run();
+    expect(bo.dropped).toEqual([]);
+    expect(graphOf(server.map).sectors[other].light).toBe(64);
+    expect(graphOf(server.map).sectors[sector].light).toBe(96);
+  });
+
+  it("doesn't take its own edit for someone else's after three drops", async () => {
+    const server = graphServer(start);
+    const ana = server.join("Ana");
+    const bo = server.join("Bo");
+    await ready(server);
+    server.deafen(bo);
+    bo.edit((graph) => updateSector(graph, sector, { light: 96 }));
+    server.run();
+    bo.socket?.close(1006);
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    server.run(1);
+    server.deafen(bo);
+    bo.edit((graph) => {
+      const sectors = { ...graph.sectors };
+      delete sectors.spare;
+      return { ...graph, sectors };
+    });
+    server.run();
+    bo.socket?.close(1006);
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    // The hello, the ping and the first edit are heard, and the answer to
+    // the second is lost again.
+    server.run(3);
+    server.deafen(bo);
+    expect(bo.undo()).toBe(true);
+    ana.edit((graph) => updateSector(graph, other, { light: 64 }));
+    server.run();
+    bo.socket?.close(1006);
+    vi.advanceTimersByTime(5000);
+    await ready(server);
+    expect(bo.dropped).toEqual([]);
+    expect(graphOf(server.map).sectors.spare).toEqual(spare);
     expect(graphOf(server.map).sectors[sector].light).toBe(96);
   });
 

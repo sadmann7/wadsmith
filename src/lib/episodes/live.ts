@@ -109,10 +109,18 @@ interface LiveOptions extends LiveEvents {
 
 type SentPatch = MapPatch & { graph?: GraphPatch };
 
+interface AwayGraph {
+  graph: MapGraph;
+  revision: number;
+}
+
 interface PendingEdit extends LiveSendOptions {
   id: number;
   patch: SentPatch;
   isSent?: boolean;
+  // The map as last heard on the first link the edit went out on, once a
+  // whole map came that may already hold the edit.
+  away?: AwayGraph;
 }
 
 const cursorEveryMs = 100;
@@ -174,9 +182,6 @@ export function openLiveMap({
   // From this revision on every edit was heard as it landed. A whole map
   // brings others' edits without saying whose they are.
   let heardFrom = openedAt;
-  // The graph as last heard before a whole map came, with this browser's own
-  // edits that turn out to be in that map. `sent` is its last edit by then.
-  let away: { graph: MapGraph; revision: number; sent: number } | null = null;
   let isSkipped = false;
   const peers = new Map<number, LivePeer>();
   let socket: WebSocket | null = null;
@@ -351,7 +356,9 @@ export function openLiveMap({
           suffix = data.suffix;
         }
         setIdSuffix(suffix, { isCounting: isGraph });
+        const heard = { graph: confirmed?.graph, revision };
         takeWhole(data);
+        if (revision > heard.revision) noteAway(heard);
         canSendGraph = Number(data.graph) >= graphPatchVersion;
         // An online copy kept as rooms can't take graph patches, and a
         // server that doesn't read them would drop them.
@@ -418,9 +425,9 @@ export function openLiveMap({
         confirmedView = null;
         if (Number(data.peer) === me && data.client === client) {
           if (data.skipped === true) isSkipped = true;
-          // The server takes edits in order, so none after this one was in
-          // the last whole map.
-          away = null;
+          // The server takes edits in order, so none after this one has
+          // landed yet.
+          for (const item of pending) delete item.away;
           const after = confirmed.graph ?? before;
           replayGraph(
             answerOf(confirm(Number(data.id)), { before, after, revision }),
@@ -462,7 +469,11 @@ export function openLiveMap({
         const item = confirm(Number(data.id));
         if (data.skipped === true) isSkipped = true;
         if (isGraph) {
-          replayGraph(answerOf(item, landedAway(item)));
+          // An edit to the name, complevel or notes alone landed too, but
+          // changed nothing in the graph.
+          replayGraph(
+            item?.patch.graph ? answerOf(item, landedAway(item)) : {},
+          );
           flush();
         } else replay();
         idle();
@@ -488,16 +499,7 @@ export function openLiveMap({
 
   const takeWhole = (data: Record<string, unknown>) => {
     const next = Number(data.revision);
-    if (next > revision) {
-      // An edit still unanswered since an earlier gap may have landed back
-      // then, so what it changed is read off the graph from before that one.
-      const last = away?.sent ?? 0;
-      const isAwaited = pending.some(({ id }) => id <= last);
-      if (confirmed?.graph && !isAwaited) {
-        away = { graph: confirmed.graph, revision, sent };
-      }
-      heardFrom = next;
-    }
+    if (next > revision) heardFrom = next;
     revision = next;
     confirmed = data.map as GameMap;
     confirmedView = null;
@@ -508,13 +510,27 @@ export function openLiveMap({
     return at >= 0 ? pending.splice(at, 1)[0] : undefined;
   };
 
+  // An edit sent on the link that dropped may have landed on it, and one from
+  // an earlier link as early as then.
+  const noteAway = ({ graph, revision }: Partial<AwayGraph>) => {
+    if (!graph || revision === undefined) return;
+    const away = { graph, revision };
+    for (const item of pending) if (item.isSent) item.away ??= away;
+  };
+
   // An edit that landed just as the link dropped came back inside the whole
-  // map, so what it changed is read off the graph from before.
-  const landedAway = (item: PendingEdit | undefined): LiveAnswer["landed"] => {
-    if (!away || !item?.patch.graph) return undefined;
+  // map, so what it changed is read off the graph from before. The edits
+  // after it landed on top of it.
+  const landedAway = ({ away, patch }: PendingEdit): LiveAnswer["landed"] => {
+    if (!away || !patch.graph) return undefined;
     const before = away.graph;
-    away.graph = showGraph(before, [item.patch.graph]);
-    return { before, after: away.graph, revision: away.revision };
+    const after = showGraph(before, [patch.graph]);
+    const later = new Set(pending.flatMap((item) => item.away ?? []));
+    for (const other of later) {
+      other.graph =
+        other === away ? after : showGraph(other.graph, [patch.graph]);
+    }
+    return { before, after, revision: away.revision };
   };
 
   const answerOf = (

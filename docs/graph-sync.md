@@ -82,7 +82,7 @@ The step is dropped, whole, when:
 - it no longer fits the map shown;
 - the server refuses it, which covers writes the editor hadn't heard of yet.
 
-A welcome or a whole map says what the map is, not who changed it. A step from before one goes out at the revision it landed at, so the server checks every write since. Any other goes out at the latest revision, so an undo still works after the server restarts. An edit that landed just as the link dropped is answered as already taken, and what it changed is read off the map from before the drop. If the link drops again before that answer, the map from before the first drop is kept, since the edit may have landed as early as then.
+A welcome or a whole map says what the map is, not who changed it. A step from before one goes out at the revision it landed at, so the server checks every write since. Any other goes out at the latest revision, so an undo still works after the server restarts. An edit that landed just as the link dropped is answered as already taken, and what it changed is read off the map from before the drop. If the link drops again before that answer, each edit is still read off the map from before the drop that ended the first link it went out on, since it may have landed as early as then and no earlier. An edit to only the name, complevel or notes has nothing to read off the graph and just counts as landed.
 
 Dropping means the step is gone from the history, and the step before it goes back instead, as on a room map. An undo never lands in part. Undoing an agent's whole request at once is refused on a shared graph map; its steps go back one at a time.
 
