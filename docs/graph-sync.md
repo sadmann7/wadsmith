@@ -92,15 +92,18 @@ A later random run found an undo erasing another editor's write: the editor read
 
 Once links could drop, random runs found another. One editor removed a sector, undid that and removed it again before the server had answered. The undo was refused, because someone else had removed the sector first, so the second removal took nothing away, yet its undo added the sector back. That is why a step remembers the unanswered edits it was made on.
 
-Bounds of the runs on the code and rules as they stand, all with one restart:
+Bounds of the runs on the code and rules as they stand. "Fields" is the light and tag of one sector. "Records" is a second sector's light, its removal, and a side turned to face either.
 
-| Run | Edits | Undos and redos | Result |
-|---|---|---|---|
-| Light and tag of one sector, every order | 2 | 1 | 17,170 states, depth 14, complete, no violation |
-| A second sector's light, its removal, and a side turned to face either, every order | 2 | 1 | 29,942 states, depth 14, complete, no violation |
-| All seven kinds of edit, random orders | 4 | 4 | 1,914 traces of about 27 steps, stopped after 21 minutes, no violation |
+| Run | Edits | Undos and redos | Drops | Restarts | Result |
+|---|---|---|---|---|---|
+| Fields, every order | 2 | 1 | 1 | 0 | 20,982 states, complete, no violation |
+| Fields, every order | 2 | 1 | 0 | 1 | 17,254 states, complete, no violation |
+| Records, every order | 2 | 1 | 1 | 0 | 36,744 states, complete, no violation |
+| Records, every order | 2 | 1 | 0 | 1 | 30,062 states, complete, no violation |
+| Both of the above with a drop and a restart, every order | 2 | 1 | 1 | 1 | About 25,000 states each, stopped after 15 minutes, no violation |
+| All seven kinds of edit, random orders | 4 | 4 | 1 | 1 | 1,670 traces of about 33 steps, stopped after 20 minutes, no violation |
 
-A search of every order with more edits than that runs out of memory before it ends, so the last row samples and proves nothing.
+The last two rows are samples and prove nothing past what they reached. Without the rule for a drop, the search finds an undo erasing another editor's write at depth 8. Both editors start connected, so edits made before a link first opens are covered by unit tests alone.
 
 ## Not covered
 
