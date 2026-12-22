@@ -145,6 +145,7 @@ export function checkGraphChange(before: MapGraph, after: MapGraph) {
       fail(`The ${name} are too many for a map.`);
     }
   }
+  const owners = graphIndex(before).sideLines;
   const index = graphIndex(after);
   const vertices = changedKeys(before.vertices, after.vertices);
   const sides = changedKeys(before.sides, after.sides);
@@ -173,7 +174,6 @@ export function checkGraphChange(before: MapGraph, after: MapGraph) {
     ]),
     things: pick(after.things, changedKeys(before.things, after.things)),
   });
-  const owners = graphIndex(before).sideLines;
   const getHasSide = (id: string | undefined, side: string) => {
     const line = id === undefined ? undefined : after.lines[id];
     return line?.front === side || line?.back === side;

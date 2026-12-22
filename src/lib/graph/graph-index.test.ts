@@ -19,10 +19,12 @@ import {
   updateLine,
   updateSector,
 } from "./commands";
-import { graphFromDoom } from "./convert";
+import { graphFromDoom, graphFromRooms } from "./convert";
 import { areaOf, graphIndex, idsNear } from "./graph-index";
 import { sectorRegions } from "./regions";
 import { roomsView } from "./rooms-view";
+import { checkGraphChange } from "./storage";
+import { twoRooms } from "./test-maps";
 
 const wad = new Uint8Array(
   readFileSync(
@@ -128,3 +130,18 @@ function sorted(lists: Map<string, string[]>) {
     [...lists].map(([id, items]) => [id, items.toSorted()]),
   );
 }
+
+it("refuses a side two lines share, however often it's asked", () => {
+  const [first, ...others] = Object.keys(graphFromRooms(twoRooms).lines);
+  for (const other of others) {
+    const graph = graphFromRooms(twoRooms);
+    const side = graph.lines[other].front;
+    for (const end of ["front", "back"]) {
+      const line = { ...graph.lines[first], [end]: side };
+      const lines = { ...graph.lines, [first]: line };
+      expect(() => checkGraphChange(graph, { ...graph, lines })).toThrow(
+        /share one side/,
+      );
+    }
+  }
+});
