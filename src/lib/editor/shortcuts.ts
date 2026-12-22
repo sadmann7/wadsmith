@@ -64,6 +64,12 @@ export const editorShortcuts = {
     description: "Join the selected rooms into one",
     area: "map",
   },
+  joinSectors: {
+    keys: "shift+j",
+    description:
+      "Make the selected rooms move and light as one, keeping the walls between them, on a map that keeps its lines",
+    area: "map",
+  },
   makeDoor: {
     keys: "o",
     description: "Make the selected rooms doors, or rooms again",

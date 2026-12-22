@@ -131,6 +131,7 @@ import { defaultGame, defaultSky, engineSlot } from "@/lib/engine/game";
 import { texturesOf } from "@/lib/engine/iwad";
 import { buildForPlay } from "@/lib/episodes/build-checks";
 import { freeSlots, withComplevel } from "@/lib/episodes/episode-data";
+import { joinOnMap, mergeOnMap } from "@/lib/graph/graph-edits";
 import { convertToGraph, roomsBeforeConversion } from "@/lib/graph/model";
 import { graphMapNote, landRoomEdit } from "@/lib/graph/room-edits";
 import {
@@ -951,7 +952,7 @@ export function EditorScreen({
   const commit = (
     edited: GameMap,
     group?: string,
-    options?: { isModelChange?: boolean },
+    { label, ...options }: { isModelChange?: boolean; label?: string } = {},
   ) => {
     // An edit is made from the map as last drawn. When another landed since,
     // in the same press or from someone else, this one goes on top of it.
@@ -977,7 +978,7 @@ export function EditorScreen({
     }
     // The person's own edit ends what a browser agent was doing.
     agentSession.endRequest();
-    const step = history.record(mapRef.current, next, { group });
+    const step = history.record(mapRef.current, next, { group, label });
     showMap(next, step === undefined ? undefined : { step });
     return true;
   };
@@ -1468,10 +1469,35 @@ export function EditorScreen({
     setSelection([]);
     setActiveSector(joined.id);
   };
+  const combineSelection = (combine: typeof joinOnMap, done: string) => {
+    const combined = combine(
+      map,
+      selectedRooms.map((room) => room.id),
+    );
+    if ("problem" in combined) {
+      setNotice(combined.problem);
+      return;
+    }
+    setNotice("");
+    if (!commit(combined.map, undefined, { label: "join rooms" })) return;
+    announce(`${selectedRooms.length} rooms ${done}.`);
+    setSurface(null);
+    setSelection([]);
+    setActiveSector(combined.rooms[0] ?? null);
+  };
   useShortcut(
     shortcutKeys.joinRooms,
-    joinSelection,
+    () =>
+      map.graph ? combineSelection(mergeOnMap, "merged") : joinSelection(),
     shortcut("joinRooms", () => modeKeys() && selectedRooms.length > 1),
+  );
+  useShortcut(
+    shortcutKeys.joinSectors,
+    () => combineSelection(joinOnMap, "now move and light as one"),
+    shortcut(
+      "joinSectors",
+      () => modeKeys() && Boolean(map.graph) && selectedRooms.length > 1,
+    ),
   );
 
   // The registry skips key repeats, and holding mod+Z should keep stepping back.
@@ -3000,6 +3026,7 @@ export function EditorScreen({
       React.ComponentProps<typeof MapCanvas>["onAgentAction"]
     >;
     onRename: NonNullable<React.ComponentProps<typeof MapCanvas>["onRename"]>;
+    onRefuse: NonNullable<React.ComponentProps<typeof MapCanvas>["onRefuse"]>;
     onSelectionChange: NonNullable<
       React.ComponentProps<typeof MapCanvas>["onSelectionChange"]
     >;
@@ -3018,6 +3045,7 @@ export function EditorScreen({
     onMapChange: () => {},
     onAgentAction: () => {},
     onRename: () => {},
+    onRefuse: () => {},
     onSelectionChange: () => {},
     onMapSelect: () => {},
     onDraftMapChange: () => {},
@@ -3074,6 +3102,7 @@ export function EditorScreen({
         showPatch({ fields: { name } });
         onRename?.(name);
       },
+      onRefuse: refuseGraphEdit,
       onSelectionChange: (next) => {
         pickedOnMap.current = true;
         setSelection(next);
@@ -3106,6 +3135,9 @@ export function EditorScreen({
   const handleCanvasRename = React.useCallback<
     NonNullable<React.ComponentProps<typeof MapCanvas>["onRename"]>
   >((name) => canvasActions.current.onRename(name), []);
+  const handleCanvasRefuse = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onRefuse"]>
+  >((problem) => canvasActions.current.onRefuse(problem), []);
   const handleCanvasSelectionChange = React.useCallback<
     NonNullable<React.ComponentProps<typeof MapCanvas>["onSelectionChange"]>
   >(
@@ -3645,6 +3677,7 @@ export function EditorScreen({
                       onMapChange={handleCanvasMapChange}
                       onAgentAction={handleCanvasAgentAction}
                       onRename={onRename ? handleCanvasRename : undefined}
+                      onRefuse={handleCanvasRefuse}
                       checkContext={context}
                       onToolChange={setTool}
                       onActiveSectorChange={handleCanvasActiveSectorChange}

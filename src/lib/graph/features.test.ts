@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GameMap } from "@/lib/map/types";
+import type { GameMap, Sector } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { runAgentAction } from "@/lib/editor/agent-actions";
@@ -8,6 +8,7 @@ import { checkMap, getHasExit } from "@/lib/map/checks";
 import {
   addSwitchInRoom,
   addThing,
+  defaultDoor,
   freeTag,
   setLineTarget,
   setRoomDoor,
@@ -17,6 +18,7 @@ import {
   updateSwitch,
 } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
+import { wallKey } from "@/lib/map/geometry";
 import { starterMap } from "@/lib/map/starter-map";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { testMap } from "@/lib/map/test-map";
@@ -24,7 +26,9 @@ import { validateMap } from "@/lib/map/validate";
 import { addWallDoor } from "@/lib/map/wall-door";
 import { compileLumps } from "@/lib/wad/compile";
 
+import { graphFromRooms } from "./convert";
 import { withoutFeatures } from "./features";
+import { drawOnMap, joinOnMap } from "./graph-edits";
 import { convertToGraph } from "./model";
 import { landRoomEdit } from "./room-edits";
 import { graphMap } from "./rooms-view";
@@ -147,6 +151,90 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     }
     expect(graph.vertices).toEqual(was.vertices);
     expect(graph.things).toEqual(was.things);
+  });
+
+  it.each([
+    ["door", { door: defaultDoor }],
+    ["lift", { lift: { trigger: "walk", repeat: true, low: -64 } as const }],
+  ])("makes every room of a joined sector a %s", (_kind, feature) => {
+    const strips = [96, 120, 240, 264].reduce(
+      (map, x) =>
+        defined(
+          drawOnMap(map, [
+            { x, y: 0 },
+            { x, y: 320 },
+          ]),
+        ).map,
+      graphMap(graphFromRooms(twoRooms), twoRooms),
+    );
+    const isStrip = (room: Sector) => {
+      const xs = room.vertices.map((id) => strips.vertices[id].x);
+      return Math.max(...xs) - Math.min(...xs) === 24;
+    };
+    const ids = strips.sectors.filter(isStrip).map((room) => room.id);
+    const joined = joinOnMap(strips, ids);
+    if ("problem" in joined) throw new Error(joined.problem);
+    const [first] = joined.rooms;
+    const landed = landRoomEdit(joined.map, {
+      ...joined.map,
+      sectors: joined.map.sectors.map((room) =>
+        room.id === first ? { ...room, ...feature } : room,
+      ),
+    });
+    if ("problem" in landed) throw new Error(landed.problem);
+    const now = landed.map.sectors.filter((room) =>
+      [first, `${first}_2`].includes(room.id),
+    );
+    expect(now).toHaveLength(2);
+    expect(now[0].ceiling).toBe(now[1].ceiling);
+    expect(now[0].tag).toBe(now[1].tag);
+    expect(now.map((room) => room.vertices.length)).toEqual([4, 4]);
+    const { lines } = defined(landed.map.graph);
+    const specials = Object.values(lines).filter(({ special }) => special > 0);
+    expect(specials.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("makes touching rooms of a joined sector one door", () => {
+    const { map, first, second } = joinedStrips([96, 108, 120]);
+    const landed = landRoomEdit(map, setRoomDoor(map, first, defaultDoor));
+    if ("problem" in landed) throw new Error(landed.problem);
+    const heights = landed.map.sectors
+      .filter(({ id }) => id === first || id === second)
+      .map(({ floor, ceiling }) => ceiling - floor);
+    expect(heights).toEqual([0, 0]);
+    const { lines, sides } = defined(landed.map.graph);
+    const worked = Object.values(lines).filter(({ special }) => special > 0);
+    expect(worked).toHaveLength(2);
+    for (const { front, back } of worked) {
+      expect(sides[front].sector).not.toBe(sides[defined(back)].sector);
+    }
+    expect(landed.map.lines?.[wallAt(landed.map, 108)]?.action).toBeUndefined();
+  });
+
+  it("scrolls the line between rooms of a joined sector", () => {
+    const { map } = joinedStrips([96, 108, 120]);
+    const wall = wallAt(map, 108);
+    const after = landed(map, updateLine(map, wall, { scrolls: true }));
+    const { lines } = defined(after.graph);
+    const scrolling = Object.keys(lines).filter(
+      (id) => lines[id].special === 48,
+    );
+    expect(scrolling).toHaveLength(1);
+    const { from, to } = lines[scrolling[0]];
+    expect(wallKey(from, to)).toBe(wall);
+  });
+
+  it("lands a lift when one room of its sector has a lower floor beside it", () => {
+    const { map, first, second } = joinedStrips([96, 108, 120], (x) =>
+      x < 96 ? 0 : 64,
+    );
+    for (const id of [first, second]) {
+      const lifted = setRoomLift(map, id, { trigger: "walk", repeat: true });
+      expect(landRoomEdit(map, lifted)).toHaveProperty("map");
+    }
+    const { map: level } = joinedStrips([96, 108, 120]);
+    const lifted = setRoomLift(level, first, { trigger: "walk", repeat: true });
+    expect(landRoomEdit(level, lifted)).toHaveProperty("problem");
   });
 
   it("gives a lift a tag the graph doesn't use, shown or hidden", () => {
@@ -464,4 +552,47 @@ function landed(before: GameMap, after: GameMap) {
   const result = landRoomEdit(before, after);
   if ("problem" in result) throw new Error(result.problem);
   return result.map;
+}
+
+// Two strips of a room, between the cuts given, joined into one sector.
+function joinedStrips(
+  cuts: [number, number, number],
+  floorAt: (x: number) => number = () => 0,
+) {
+  const cut = cuts.reduce(
+    (map, x) =>
+      defined(
+        drawOnMap(map, [
+          { x, y: 0 },
+          { x, y: 320 },
+        ]),
+      ).map,
+    graphMap(graphFromRooms(twoRooms), twoRooms),
+  );
+  const leftOf = (room: Sector) =>
+    Math.min(...room.vertices.map((id) => cut.vertices[id].x));
+  const floors = Object.fromEntries(
+    cut.sectors.map((room) => [
+      room.id,
+      { ...defined(cut.graph).sectors[room.id], floor: floorAt(leftOf(room)) },
+    ]),
+  );
+  const raised = graphMap({ ...defined(cut.graph), sectors: floors }, cut);
+  const strips = raised.sectors.filter((room) =>
+    cuts.slice(0, 2).includes(leftOf(room)),
+  );
+  const joined = joinOnMap(
+    raised,
+    strips.map((room) => room.id),
+  );
+  if ("problem" in joined) throw new Error(joined.problem);
+  const [first] = joined.rooms;
+  return { map: joined.map, first, second: `${first}_2` };
+}
+
+function wallAt(map: GameMap, x: number) {
+  const ends = Object.keys(map.vertices).filter(
+    (id) => map.vertices[id].x === x,
+  );
+  return wallKey(ends[0], ends[1]);
 }

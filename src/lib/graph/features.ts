@@ -22,6 +22,7 @@ import {
   lineTwoSidedFlag,
   type RoomsView,
   roomsView,
+  sectorOfRoom,
 } from "./rooms-view";
 
 const unbuilt =
@@ -72,19 +73,31 @@ export function reconcileFeatures(
   view: RoomsView,
   edited: GameMap,
 ): Reconciled {
-  const tagged = withFreeTags(graph, edited);
+  const tagged = withFreeTags(graph, withWholeFeatures(graph, edited));
   const plain = withoutFeatures(tagged);
-  const before = build(plain);
-  const after = build(withFeatureDefaults(tagged, view.map));
+  const isOneSector = (a: Sector, b: Sector) =>
+    partOf(graph, a) === partOf(graph, b);
+  const before = build(plain, isOneSector);
+  const after = build(withFeatureDefaults(tagged, view.map), isOneSector);
   if (!before || !after) return { problem: unbuilt };
   const count = tagged.sectors.length;
   if (before.sectors.length !== count || after.sectors.length < count) {
     return { problem: unkept };
   }
-  const flat = inspectMap(plainRooms(tagged)).warnings.find((issue) =>
-    issue.id.startsWith("lift-flat:"),
+  // The game lowers a sector to the lowest floor beside any part of it.
+  const flat = new Map(
+    inspectMap(plainRooms(tagged)).warnings.flatMap(({ id, message }) =>
+      id.startsWith("lift-flat:")
+        ? [[id.slice("lift-flat:".length), message]]
+        : [],
+    ),
   );
-  if (flat) return { problem: `${flat.message} Nothing changed.` };
+  const stuck = tagged.sectors.find((room) =>
+    tagged.sectors.every(
+      (other) => !isOneSector(room, other) || flat.has(other.id),
+    ),
+  );
+  if (stuck) return { problem: `${flat.get(stuck.id)} Nothing changed.` };
 
   const target: GameMap = {
     ...plain,
@@ -100,7 +113,7 @@ export function reconcileFeatures(
       return next;
     }),
   };
-  const landed = reconcileRooms(graph, view, target);
+  const landed = reconcileRooms(graph, view, target, { isSectorWide: true });
   if ("problem" in landed) return landed;
   const sectorOf = (index: number) =>
     index < count ? landed.rooms.get(tagged.sectors[index].id) : undefined;
@@ -146,6 +159,14 @@ export function reconcileFeatures(
     const isTurned = spotOf(before, old.start) !== spotOf(after, built.start);
     const sides = sidePairs(before, old, after, built, isTurned);
     if (!sides) return { problem: unkept };
+    const [facing, behind] = sides.map(([, side]) => side.sector);
+    const { door, lift } = tagged.sectors[facing];
+    const isMovedWhole =
+      behind !== undefined &&
+      facing !== behind &&
+      Boolean(door ?? lift) &&
+      isOneSector(tagged.sectors[facing], tagged.sectors[behind]);
+    if (isMovedWhole) continue;
     const isSame =
       (!isTurned || old.special !== 0) &&
       old.flags === built.flags &&
@@ -221,11 +242,13 @@ export function reconcileFeatures(
   // A door or lift that opens to a press or a step needs a wall to take its
   // special. A wall with an action of its own, or a shut one, can't.
   const idle = tagged.sectors.find(
-    (room, index) =>
+    (room) =>
       (room.door?.opensBy === "use" ||
         room.lift?.trigger === "use" ||
         room.lift?.trigger === "walk") &&
-      !worked.has(index),
+      !tagged.sectors.some(
+        (other, index) => worked.has(index) && isOneSector(other, room),
+      ),
   );
   if (idle) {
     return {
@@ -433,6 +456,35 @@ function withFeatureDefaults(map: GameMap, was: GameMap): GameMap {
   };
 }
 
+// A door or lift is a whole sector, so each of its other rooms becomes one too.
+function withWholeFeatures(graph: MapGraph, map: GameMap): GameMap {
+  const featured = new Map(
+    map.sectors
+      .filter((room) => room.door || room.lift)
+      .map((room) => [partOf(graph, room), room]),
+  );
+  return {
+    ...map,
+    sectors: map.sectors.map((room) => {
+      const like = featured.get(partOf(graph, room));
+      if (!like || room.door || room.lift) return room;
+      const { door, lift, floor, ceiling } = like;
+      return {
+        ...room,
+        floor,
+        ceiling,
+        ...(door && { door }),
+        ...(lift && { lift }),
+      };
+    }),
+  };
+}
+
+// The sector a room is part of, or the room itself when it's new.
+function partOf(graph: MapGraph, { id }: Sector) {
+  return sectorOfRoom(graph, id) ?? `new ${id}`;
+}
+
 // The room compiler numbers a lift's or a switched room's tag after the tags
 // the rooms show. The graph can hold tags they don't show, so each such room
 // gets a tag nothing in the graph uses.
@@ -446,11 +498,18 @@ function withFreeTags(graph: MapGraph, map: GameMap): GameMap {
     used.add(line.action?.tag ?? line.raw?.tag ?? 0);
   }
   let free = 1;
+  const given = new Map<string, number>();
   const sectors = map.sectors.map((room) => {
     if (room.tag || !compiled.get(room.id)) return room;
-    while (used.has(free)) free += 1;
-    used.add(free);
-    return { ...room, tag: free };
+    const part = partOf(graph, room);
+    let tag = given.get(part);
+    if (!tag) {
+      while (used.has(free)) free += 1;
+      used.add(free);
+      tag = free;
+      given.set(part, tag);
+    }
+    return { ...room, tag };
   });
   return { ...map, sectors };
 }
@@ -462,13 +521,18 @@ function plainRooms(map: GameMap): GameMap {
 }
 
 // The records the room compiler builds for a room map, read back.
-function build(map: GameMap): DoomMap | null {
+function build(
+  map: GameMap,
+  isOneSector: (a: Sector, b: Sector) => boolean,
+): DoomMap | null {
   try {
     const rooms = plainRooms(map);
     const [doom] = readMaps([
       {
         name: "rooms.wad",
-        data: packWad(compileLumps(rooms, "MAP01", { hasNodes: false })),
+        data: packWad(
+          compileLumps(rooms, "MAP01", { hasNodes: false, isOneSector }),
+        ),
       },
     ]);
     return doom ?? null;

@@ -158,12 +158,12 @@ export function GeometryEditor() {
     const result = drawStroke(history.present, stroke);
     setStroke([]);
     if (result.effect === "none") {
-      setNotice("The stroke crosses no sector.");
+      setNotice("The stroke closes nothing.");
       return;
     }
     apply(result.graph);
     setSelection(
-      result.effect === "cut"
+      result.effect === "cut" || result.effect === "room"
         ? { sectors: result.sectors, line: null }
         : { sectors: [], line: result.added.at(-1) ?? null },
     );
@@ -605,9 +605,9 @@ export function GeometryEditor() {
                   .join(" ")}
                 fill="none"
                 stroke={
-                  preview?.effect === "cut"
+                  preview?.effect === "cut" || preview?.effect === "room"
                     ? "var(--color-primary)"
-                    : preview?.effect === "line"
+                    : preview?.effect === "line" || preview?.effect === "join"
                       ? "var(--color-brand)"
                       : "var(--color-muted-foreground)"
                 }
@@ -908,6 +908,8 @@ function strokeText(
     ].filter(Boolean);
     return `Cuts ${cut.join(", ") || names(preview.sectors)} in two.`;
   }
+  if (preview.effect === "room") return "Closes a new sector.";
+  if (preview.effect === "join") return "Joins the lines it touches.";
   if (preview.effect === "line") {
     const sides = new Set(
       preview.added.map(
@@ -916,7 +918,7 @@ function strokeText(
     );
     return `Draws a line inside ${names([...sides])}, for a walk-over action.`;
   }
-  return "Crosses no sector yet.";
+  return "Closes nothing yet.";
 }
 
 function fitView(graph: MapGraph): View {

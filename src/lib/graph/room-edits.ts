@@ -1,8 +1,11 @@
 import type { GameMap } from "@/lib/map/types";
 
+import type { MapGraph } from "./types";
+
 import { getHasFeatures, reconcileFeatures } from "./features";
+import { opensFloor } from "./floors";
 import { reconcileRooms } from "./reconcile";
-import { roomsView } from "./rooms-view";
+import { graphMap, roomsView } from "./rooms-view";
 import { checkGraphChange } from "./storage";
 
 export type RoomEdit = { map: GameMap } | { problem: string };
@@ -27,19 +30,21 @@ export function landRoomEdit(
   }
   if (!before.graph) return { map: after };
   const { graph } = before;
+  // An edit made on the graph itself already holds what it changes.
+  if (after.graph && after.graph !== graph) {
+    if (!getFits(graph, after.graph)) return { problem: tooBig };
+    return opensFloor(graph, after.graph)
+      ? {
+          problem: "That edit would have left a room open, so nothing changed.",
+        }
+      : { map: graphMap(after.graph, after) };
+  }
   const landed = getHasFeatures(after)
     ? reconcileFeatures(graph, roomsView(graph), after)
-    : reconcileRooms(graph, roomsView(graph), after);
+    : reconcileRooms(graph, roomsView(graph), after, { isSectorWide: true });
   if ("problem" in landed) return landed;
   const { graph: records, view } = landed;
-  try {
-    checkGraphChange(graph, records);
-  } catch {
-    return {
-      problem:
-        "That edit goes past what Doom's map format can hold, so nothing changed.",
-    };
-  }
+  if (!getFits(graph, records)) return { problem: tooBig };
   return {
     map: {
       ...(after.complevel ? { complevel: after.complevel } : {}),
@@ -49,4 +54,16 @@ export function landRoomEdit(
       graph: records,
     },
   };
+}
+
+const tooBig =
+  "That edit goes past what Doom's map format can hold, so nothing changed.";
+
+function getFits(before: MapGraph, after: MapGraph) {
+  try {
+    checkGraphChange(before, after);
+    return true;
+  } catch {
+    return false;
+  }
 }
