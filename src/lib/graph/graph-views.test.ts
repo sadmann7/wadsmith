@@ -233,4 +233,118 @@ describe("the views of a map that keeps its linedefs and sectors", () => {
     expect(shown.some(({ action, raw }) => action || raw?.special)).toBe(false);
     expect(floorOf(withMovers(hidden, ["s2"]), "s2")).toBe(-96);
   });
+
+  it("builds a stair from whichever floor of a sector is beside the next step", () => {
+    const rooms = row(4);
+    const apart = kept({
+      ...rooms,
+      sectors: rooms.sectors.map((room, index) =>
+        index === 1 ? { ...room, floorTexture: "FLAT20" } : room,
+      ),
+    });
+    const one = joinOnMap(apart, ["s1", "s3"]);
+    if ("problem" in one) throw new Error(one.problem);
+    const map = withLine(one.map, "s1", { special: 7 });
+    const step = defined(moverAt(map, "floor:s4"));
+    const shown = withMovers(map, [step]);
+    expect(shown.sectors.map(({ id, floor }) => [id, floor])).toEqual([
+      ["s1", 8],
+      ["s1_2", 8],
+      ["s2", 0],
+      ["s4", 16],
+    ]);
+  });
+
+  it("takes the flat in front of a line no room shows", () => {
+    const rooms = row(3);
+    const map = kept({
+      ...rooms,
+      sectors: rooms.sectors.map((room, index) =>
+        index === 0 ? { ...room, floorTexture: "FLAT20" } : room,
+      ),
+    });
+    const raised = withLine(map, "s3", { special: 59, hidden: true });
+    const { floor, floorTexture } = withMovers(raised, ["s3"]).sectors[2];
+    expect([floor, floorTexture]).toEqual([24, "FLAT20"]);
+  });
+
+  it("reaches a room through a teleporter on a line no room shows", () => {
+    const rooms = row(4);
+    const map = kept({ ...rooms, sectors: rooms.sectors.toSpliced(2, 1) });
+    expect(findUnreachable(map)?.things).toHaveLength(1);
+    const linked = withLine(map, "s3", { special: 97, hidden: true });
+    expect(findUnreachable(linked)?.things).toEqual([]);
+  });
 });
+
+// Rooms side by side, with the player in the first and armor in the last.
+function row(count: number): GameMap {
+  const [plain] = twoRooms.sectors;
+  const corners = Array.from({ length: count + 1 }, (_, index) => index);
+  return {
+    vertices: Object.fromEntries(
+      corners.flatMap((index) => [
+        [`t${index}`, { x: index * 128, y: 0 }],
+        [`b${index}`, { x: index * 128, y: 128 }],
+      ]),
+    ),
+    sectors: corners.slice(1).map((right) => ({
+      ...plain,
+      id: `r${right}`,
+      name: `r${right}`,
+      vertices: [`t${right - 1}`, `t${right}`, `b${right}`, `b${right - 1}`],
+    })),
+    things: [
+      { id: "start", kind: "player", x: 64, y: 64, angle: 0 },
+      {
+        id: "far",
+        kind: "blue-armor",
+        x: count * 128 - 64,
+        y: 64,
+        angle: 0,
+      },
+    ],
+    switches: [],
+  };
+}
+
+// Tags a sector and gives the wall between the first two rooms a special for
+// it, or a line over that wall which no room shows.
+function withLine(
+  map: GameMap,
+  sector: string,
+  { special, hidden = false }: { special: number; hidden?: boolean },
+) {
+  const graph = defined(map.graph);
+  const [id, line] = defined(
+    Object.entries(graph.lines).find(([, { front, back }]) => {
+      const sides = [front, defined(back ?? front)];
+      const ids = sides.map((side) => graph.sides[side].sector);
+      return ids.includes("s1") && ids.includes("s2");
+    }),
+  );
+  const worked = { ...line, special, tag: 9 };
+  return graphMap(
+    {
+      ...graph,
+      sectors: {
+        ...graph.sectors,
+        [sector]: { ...graph.sectors[sector], tag: 9 },
+      },
+      lines: {
+        ...graph.lines,
+        ...(hidden
+          ? { l999: { ...worked, front: "d998", back: "d999" } }
+          : { [id]: worked }),
+      },
+      sides: {
+        ...graph.sides,
+        ...(hidden && {
+          d998: graph.sides[line.front],
+          d999: graph.sides[defined(line.back)],
+        }),
+      },
+    },
+    map,
+  );
+}

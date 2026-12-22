@@ -161,15 +161,22 @@ function reachableRooms(
     map.graph && moving.has(room) && room.ceiling <= room.floor
       ? { ...room, ceiling: Infinity }
       : room;
-  const link = (from: Sector, to: Sector) =>
-    exits.set(from, (exits.get(from) ?? new Set()).add(to));
-  for (const [wall, [a, b]] of wallOwners(map)) {
-    const line = map.lines?.[wall];
+  const lead = (line: LineSettings | undefined, rooms: Sector[]) => {
     for (const tag of teleportTags(line)) {
-      for (const room of [a, b]) {
-        if (room) leads.set(room, [...(leads.get(room) ?? []), tag]);
+      for (const room of rooms) {
+        leads.set(room, [...(leads.get(room) ?? []), tag]);
       }
     }
+  };
+  const link = (from: Sector, to: Sector) =>
+    exits.set(from, (exits.get(from) ?? new Set()).add(to));
+  for (const { settings, front, back } of hiddenLines(map)) {
+    lead(settings, [...front, ...back]);
+  }
+  for (const [wall, owners] of wallOwners(map)) {
+    const [a, b] = owners;
+    const line = map.lines?.[wall];
+    lead(line, owners);
     if (!a || !b || a === b || getBlocksPlayer(map, line)) continue;
     for (const [from, to] of [
       [a, b],
@@ -455,6 +462,9 @@ export function getIsApart(map: GameMap) {
     if (line?.action || (line?.raw && line.raw.special > 0)) {
       for (const owner of owners) acted.add(owner);
     }
+  }
+  for (const { front, back } of hiddenLines(map)) {
+    for (const room of [...front, ...back]) acted.add(room);
   }
   for (const thing of map.things) {
     if (!islandMarkers.has(thing.kind)) continue;

@@ -59,6 +59,8 @@ interface LevelLine {
   wall: string;
 }
 
+// On a map that keeps its linedefs and sectors, a sector goes by its first
+// room.
 interface Level {
   bySector: LevelLine[][];
   fronts: Map<string, number>;
@@ -138,8 +140,7 @@ export function moverAt(
   const of = (id: string) => {
     const mover = getIsMover(map, id) ? id : movedByOf(map, textures).get(id);
     const room = map.sectors.find((sector) => sector.id === mover);
-    // Every floor of a sector stands for one mover.
-    return room ? roomsLike(map, room)[0].id : null;
+    return room ? leadRoom(map, room).id : null;
   };
   const behind =
     surface.kind === "wall"
@@ -260,9 +261,9 @@ function planOf(map: GameMap, id: string, textures?: GameTextures) {
   const room = shut.get(id);
   let best: { moves: Moves; gap: number } | null = null;
   for (const mover of room ? (candidates.get(id) ?? []) : []) {
-    const start = defined(room);
+    const start = defined(shut.get(leadRoom(map, defined(room)).id));
     const moves = mover.work(start, textures ?? null);
-    const move = moves.get(id);
+    const move = moves.get(start.id);
     const settled: Heights = move ? settle(start, move, boom) : {};
     const floor = settled.floor ?? start.floor;
     const ceiling = settled.ceiling ?? start.ceiling;
@@ -273,6 +274,11 @@ function planOf(map: GameMap, id: string, textures?: GameTextures) {
   const plan = best && withLikeRooms(map, best.moves);
   plans.set(id, plan);
   return plan;
+}
+
+// The room that stands for a sector drawn as several.
+function leadRoom(map: GameMap, room: Sector) {
+  return roomsLike(map, room)[0];
 }
 
 function withLikeRooms(map: GameMap, moves: Moves): Moves {
@@ -482,18 +488,29 @@ function levelOf(map: GameMap): Level | null {
     const { lines } = buildLevel(map);
     const bySector: LevelLine[][] = map.sectors.map(() => []);
     const fronts = new Map<string, number>();
+    const leads = leadIndices(map);
     for (const { frontSector, backSector, wall } of lines) {
-      const line = { front: frontSector, back: backSector, wall };
-      fronts.set(wall, frontSector);
-      bySector[frontSector].push(line);
-      if (backSector !== null && backSector !== frontSector) {
-        bySector[backSector].push(line);
-      }
+      const front = leads[frontSector];
+      const back = backSector === null ? null : leads[backSector];
+      const line = { front, back, wall };
+      fronts.set(wall, front);
+      bySector[front].push(line);
+      if (back !== null && back !== front) bySector[back].push(line);
+    }
+    for (const { id, front } of hiddenLines(map)) {
+      if (front[0]) fronts.set(id, map.sectors.indexOf(front[0]));
     }
     return { bySector, fronts };
   } catch {
     return null;
   }
+}
+
+function leadIndices(map: GameMap) {
+  const indices = new Map(map.sectors.map(({ id }, index) => [id, index]));
+  return map.sectors.map((room) =>
+    defined(indices.get(leadRoom(map, room).id)),
+  );
 }
 
 const still: Moves = new Map();
@@ -865,9 +882,10 @@ function stairsWork(
 
 function lineStairs(movers: Movers, starts: Sector[], options: StairOptions) {
   const { map, shut } = movers;
-  const indices = starts
-    .map((start) => map.sectors.findIndex((sector) => sector.id === start.id))
-    .toSorted((a, b) => a - b);
+  const leads = new Set(starts.map((start) => leadRoom(map, start).id));
+  const indices = map.sectors.flatMap(({ id }, index) =>
+    leads.has(id) ? [index] : [],
+  );
   const moving = new Set<string>();
   const built = new Map<string, Moves>();
   let at = -1;
@@ -989,9 +1007,11 @@ function shortestTexture(
     }
     return vanilla ? (textures.height(first) ?? Infinity) : Infinity;
   };
+  const own = defined(map.sectors.find(({ id }) => id === room.id));
+  const like = new Set(roomsLike(map, own));
   let least = Infinity;
   for (const [wall, [one, other]] of wallOwners(map)) {
-    if (!other || (one.id !== room.id && other.id !== room.id)) continue;
+    if (!other || (!like.has(one) && !like.has(other))) continue;
     if (one === other) {
       least = Math.min(least, heightOf("-"));
       continue;
