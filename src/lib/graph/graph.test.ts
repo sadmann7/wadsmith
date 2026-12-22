@@ -27,6 +27,7 @@ import {
   moveProblem,
   moveSector,
   moveVertices,
+  updateLine,
   updateSector,
   vertexNear,
 } from "./commands";
@@ -444,6 +445,41 @@ function segmentsCross(a: Point, b: Point, c: Point, d: Point) {
   const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / denominator;
   return t > 0 && t < 1 && u > 0 && u < 1;
 }
+
+describe("stitching lines on top of each other", () => {
+  it("keeps the line the map lists first, with its special", () => {
+    const box = (id: string, left: number): GameMap["sectors"][number] => ({
+      ...blankMap.sectors[0],
+      id,
+      name: id,
+      vertices: ["a", "b", "c", "d"].map((corner) => `${corner}${left}`),
+    });
+    const corners = (left: number) => ({
+      [`a${left}`]: { x: left, y: 0 },
+      [`b${left}`]: { x: left + 64, y: 0 },
+      [`c${left}`]: { x: left + 64, y: 64 },
+      [`d${left}`]: { x: left, y: 64 },
+    });
+    const graph = graphFromRooms({
+      vertices: { ...corners(0), ...corners(80) },
+      sectors: [box("s1", 0), box("s2", 80)],
+      things: [],
+      switches: [],
+    });
+    const at = (x: number, y: number) => defined(vertexNear(graph, { x, y }));
+    const [wall] = defined(
+      Object.entries(graph.lines).find(([, { from, to }]) =>
+        [from, to].every((end) => graph.vertices[end].x === 64),
+      ),
+    );
+    const stitched = moveVertices(updateLine(graph, wall, { special: 11 }), {
+      [at(64, 0)]: { x: 80, y: 0 },
+      [at(64, 64)]: { x: 80, y: 64 },
+    });
+    expect(stitched.lines[wall]).toMatchObject({ special: 11 });
+    expect(stitched.lines[wall].back).not.toBeNull();
+  });
+});
 
 describe("strokes beside a corner off the wall", () => {
   it("splits the crossed wall and folds it into the corner", () => {

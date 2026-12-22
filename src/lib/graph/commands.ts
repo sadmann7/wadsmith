@@ -5,6 +5,7 @@ import {
   draftOf,
   drop,
   finishDraft,
+  inMapOrder,
   type GraphDraft,
   known,
   linesAt,
@@ -410,7 +411,7 @@ function stitch(draft: GraphDraft, dropped: string, keep: string) {
     else write(draft, "lines", id, moved);
   }
   const byEnds = new Map<string, string>();
-  for (const id of linesAt(draft, keep)) {
+  for (const id of inMapOrder(draft, new Set(linesAt(draft, keep)))) {
     const line = known(draft, "lines", id);
     const other = line.from === keep ? line.to : line.from;
     const first = byEnds.get(other);

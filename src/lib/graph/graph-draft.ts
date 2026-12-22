@@ -131,7 +131,7 @@ export function partAround(draft: GraphDraft, sectors: Iterable<string>) {
     if (line !== undefined) lines.add(line);
   }
   const around = [...sectors].flatMap((id) => index.sectorLines.get(id) ?? []);
-  for (const id of new Set([...around, ...lines])) {
+  for (const id of inMapOrder(draft, new Set([...around, ...lines]))) {
     const line = recordOf(draft, "lines", id);
     if (!line) continue;
     part.lines[id] = line;
@@ -143,6 +143,20 @@ export function partAround(draft: GraphDraft, sectors: Iterable<string>) {
     }
   }
   return part;
+}
+
+const orders = new WeakMap<MapGraph, Map<string, number>>();
+
+// Lines as the map lists them, with the ones an edit adds at the end.
+export function inMapOrder({ index: { graph } }: GraphDraft, ids: Set<string>) {
+  let order = orders.get(graph);
+  if (!order) {
+    order = new Map(Object.keys(graph.lines).map((id, at) => [id, at]));
+    orders.set(graph, order);
+  }
+  const last = order.size;
+  const placeOf = (id: string) => order.get(id) ?? last;
+  return [...ids].sort((a, b) => placeOf(a) - placeOf(b));
 }
 
 export function linesAt(draft: GraphDraft, vertex: string) {

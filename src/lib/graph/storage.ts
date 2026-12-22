@@ -173,9 +173,19 @@ export function checkGraphChange(before: MapGraph, after: MapGraph) {
     ]),
     things: pick(after.things, changedKeys(before.things, after.things)),
   });
+  const owners = graphIndex(before).sideLines;
+  const getHasSide = (id: string | undefined, side: string) => {
+    const line = id === undefined ? undefined : after.lines[id];
+    return line?.front === side || line?.back === side;
+  };
   for (const [id, line] of Object.entries(lines)) {
     for (const side of [line.front, line.back]) {
-      if (side !== null && index.sideLines.get(side) !== id) {
+      if (side === null) continue;
+      const owner = owners.get(side);
+      if (
+        index.sideLines.get(side) !== id ||
+        (owner !== id && getHasSide(owner, side))
+      ) {
         fail("Two lines share one side.");
       }
     }
