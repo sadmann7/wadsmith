@@ -82,6 +82,29 @@ describe("what a stroke does", () => {
     expect(looks(whole)).toEqual([wall, wall, wall, wall]);
   });
 
+  it("textures a trigger line once it divides the room", () => {
+    const { map: part } = defined(drawOnMap(one, [at(192, 0), at(192, 160)]));
+    const { lines } = defined(part.graph);
+    const [id] = Object.keys(lines).filter(
+      (line) => !(line in defined(one.graph).lines) && lines[line].back,
+    );
+    const special = 88;
+    const trigger = { ...lines[id], special };
+    const triggered = graphMap(
+      { ...defined(part.graph), lines: { ...lines, [id]: trigger } },
+      part,
+    );
+    const { map } = defined(drawOnMap(triggered, [at(192, 160), at(192, 320)]));
+    const after = defined(map.graph);
+    expect(after.lines[id].special).toBe(special);
+    for (const side of [after.lines[id].front, defined(after.lines[id].back)]) {
+      expect(after.sides[side]).toMatchObject({
+        upper: "STARTAN3",
+        lower: "STARTAN3",
+      });
+    }
+  });
+
   it("shows the line that leads to a loop", () => {
     const { map } = defined(
       drawOnMap(one, [

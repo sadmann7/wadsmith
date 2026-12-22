@@ -540,7 +540,7 @@ function bareLinesInside(draft: GraphDraft, sectors: Set<string>) {
   const inside = new Map<string, string>();
   for (const id of lines) {
     const line = recordOf(draft, "lines", id);
-    if (!line || line.back === null || line.special !== 0) continue;
+    if (!line || line.back === null) continue;
     const front = known(draft, "sides", line.front);
     const back = known(draft, "sides", line.back);
     if (front.sector === back.sector && getIsBare(front) && getIsBare(back)) {
