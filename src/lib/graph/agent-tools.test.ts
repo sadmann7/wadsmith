@@ -122,6 +122,105 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
     }
   });
 
+  it("opens a door by a switch, saying how until it has one", () => {
+    const door = run(rooms, "addDoor", { wall: "v2|v3", opensBy: "switch" });
+    expect(door.todo.join(" ")).toMatch(/nothing moves it yet.*door-open/);
+    expect(() =>
+      run(door.map, "addDoorSwitch", { room: "s1", door: door.result }),
+    ).toThrow(/setLineAction/);
+    expect(() => run(door.map, "removeDoor", { room: door.result })).toThrow(
+      /clearLineAction/,
+    );
+    const added = run(door.map, "addSwitch", {
+      wall: `${twoRooms.sectors[0].vertices[0]}|${twoRooms.sectors[0].vertices.at(-1)}`,
+    });
+    const { wall } = added.result as { wall: string };
+    expect(added.result).toEqual({ wall });
+    const wired = run(added.map, "setLineAction", {
+      wall,
+      kind: "door-open",
+      trigger: "switch",
+      room: door.result,
+    });
+    const special = Object.values(defined(wired.map.graph).lines).find(
+      (line) => line.special > 0,
+    );
+    expect(special?.tag).toBeGreaterThan(0);
+    expect(defined(wired.map.graph).sectors[door.result as string].tag).toBe(
+      special?.tag,
+    );
+  });
+
+  it("refuses a linedef's special that its wall can't use", () => {
+    const tagged = run(rooms, "updateRoom", { room: "s2", tag: 1 }).map;
+    const exit = run(tagged, "setLinedef", { line: "v1|v2", special: 11 }).map;
+    expect(() =>
+      run(exit, "setLinedef", { line: "v1|v2", special: 39, tag: 1 }),
+    ).toThrow(/nothing can walk over a solid wall/);
+    expect(() =>
+      run(exit, "setLinedef", { line: "v1|v2", special: 9999 }),
+    ).toThrow(/compatibility/);
+  });
+
+  it.each([
+    ["v2|v3", 1, undefined],
+    ["v1|v2", 11, undefined],
+    ["v2|v3", 38, "s2"],
+    ["v2|v3", 97, "s2"],
+    ["v1|v2", 48, undefined],
+  ])("gives wall %s the special %i", (wall, special, room) => {
+    const { map } = run(rooms, "setLineSpecial", { wall, special, room });
+    const [from, to] = wall.split("|");
+    expect(
+      Object.values(defined(map.graph).lines).find(
+        (line) =>
+          [from, to].includes(line.from) && [from, to].includes(line.to),
+      ),
+    ).toMatchObject({ special, tag: room ? expect.any(Number) : 0 });
+  });
+
+  it("shuts one side of a door, and takes a texture off", () => {
+    const { map } = run(rooms, "addDoor", { wall: "v2|v3" });
+    const [wall] = defined(
+      Object.entries(defined(map.lines)).find(([, line]) => line.action),
+    );
+    const { map: shut } = run(map, "setLineFlags", { wall, shut: true });
+    expect(shut.lines?.[wall]?.action).toBeUndefined();
+    expect(() => run(shut, "setLineFlags", { wall, shut: false })).toThrow(
+      /door-raise/,
+    );
+    const lowerOf = (lower: string, on = rooms) => {
+      const next = run(on, "setLineSide", { wall: "v2|v3", room: "s1", lower });
+      const { lines, sides } = defined(next.map.graph);
+      return { map: next.map, lower: sides[lines.l2.front].lower };
+    };
+    const painted = lowerOf("BIGDOOR2");
+    expect(painted.lower).toBe("BIGDOOR2");
+    expect(lowerOf("-", painted.map).lower).toBe("-");
+  });
+
+  it("closes a room with textures the game has", () => {
+    const names = {
+      flats: ["GRASS1"],
+      walls: ["BRICK1"],
+      textures: ["BRICK1"],
+      middles: [],
+      custom: [],
+    };
+    const empty = graphMap(
+      { vertices: {}, lines: {}, sides: {}, sectors: {}, things: {} },
+      twoRooms,
+    );
+    const points = [...square, square[0]];
+    const { map } = runAgentAction(empty, "drawStroke", [{ points }], {
+      names,
+    });
+    expect(map.sectors[0]).toMatchObject({
+      floorTexture: "GRASS1",
+      wallTexture: "BRICK1",
+    });
+  });
+
   // An id a tool answers with has to work in the next call.
   it.each([
     ["addRoom", { corners: square }],

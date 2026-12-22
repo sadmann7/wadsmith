@@ -14,6 +14,7 @@ import {
   placeVertices,
   type StrokeEffect,
   strokeEffect,
+  type StrokeLooks,
   updateSector,
 } from "./commands";
 import { opensFloor } from "./floors";
@@ -31,9 +32,14 @@ export interface GraphEdit {
 export function drawOnMap(
   map: GameMap,
   points: Point[],
+  looks?: Partial<StrokeLooks>,
 ): (GraphEdit & { effect: StrokeEffect; lines: string[] }) | null {
   if (!map.graph || points.length < 2) return null;
-  const { graph, effect, added, sectors } = drawStroke(map.graph, points);
+  const { graph, effect, added, sectors } = drawStroke(
+    map.graph,
+    points,
+    looks,
+  );
   if (effect === "none" || effect === "blocked") return null;
   return { ...landed(map, graph, sectors), effect, lines: added };
 }

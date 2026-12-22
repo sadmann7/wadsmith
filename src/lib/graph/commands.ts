@@ -155,9 +155,25 @@ export interface StrokeResult {
   sectors: string[];
 }
 
-export function drawStroke(graph: MapGraph, points: Point[]): StrokeResult {
+export interface StrokeLooks {
+  floorTexture: string;
+  ceilingTexture: string;
+  wallTexture: string;
+}
+
+export const newRoomTextures: StrokeLooks = {
+  floorTexture: "FLOOR4_8",
+  ceilingTexture: "CEIL3_5",
+  wallTexture: "STARTAN3",
+};
+
+export function drawStroke(
+  graph: MapGraph,
+  points: Point[],
+  looks?: Partial<StrokeLooks>,
+): StrokeResult {
   const draft = draftOf(graph);
-  const stroke = drawOn(draft, points);
+  const stroke = drawOn(draft, points, looks);
   return {
     ...stroke,
     graph: stroke.added.length > 0 ? finishDraft(draft) : graph,
@@ -466,6 +482,7 @@ function joinInto(draft: GraphDraft, keep: string, others: Set<string>) {
 function drawOn(
   draft: GraphDraft,
   points: Point[],
+  looks: Partial<StrokeLooks> = {},
 ): Omit<StrokeResult, "graph"> {
   const { regions } = draft.index;
   const chain = placeStroke(draft, crossedAtPoints(points));
@@ -507,7 +524,7 @@ function drawOn(
   const isJoining = [chain[0], chain.at(-1) ?? ""].every((end) =>
     linesAt(draft, end).some((id) => !inner.has(id)),
   );
-  const closed = closeRooms(draft, outside);
+  const closed = closeRooms(draft, outside, looks);
   added.push(...closed.lines);
   if (added.length === 0) return { effect: "none", added, sectors: [] };
   const inside = bareLinesInside(draft, touched);
@@ -518,7 +535,7 @@ function drawOn(
   if (draft.isClashing || draftOpensFloor(draft)) {
     return { effect: "blocked", added: [], sectors: [] };
   }
-  if (cut.length > 0) paintDividers(draft, inside);
+  if (cut.length > 0) paintDividers(draft, inside, looks);
   return {
     effect:
       closed.sectors.length > 0
@@ -563,14 +580,18 @@ function bareLinesInside(draft: GraphDraft, sectors: Set<string>) {
 
 // Gives lines that now divide two sectors the walls of the one they cut, so a
 // step made there later has a face.
-function paintDividers(draft: GraphDraft, inside: Map<string, string>) {
+function paintDividers(
+  draft: GraphDraft,
+  inside: Map<string, string>,
+  { wallTexture = newRoomTextures.wallTexture }: Partial<StrokeLooks>,
+) {
   const walls = new Map<string, string>();
   for (const [id, sector] of inside) {
     const line = known(draft, "lines", id);
     const sides = [line.front, defined(line.back)];
     const [front, back] = sides.map((side) => known(draft, "sides", side));
     if (front.sector === back.sector) continue;
-    const wall = walls.get(sector) ?? wallOf(draft, sector);
+    const wall = walls.get(sector) ?? wallOf(draft, sector) ?? wallTexture;
     walls.set(sector, wall);
     for (const side of sides) {
       const looks = known(draft, "sides", side);
@@ -600,7 +621,7 @@ function wallOf(draft: GraphDraft, sector: string) {
   const [most] = [...(walls.size > 0 ? walls : steps)].toSorted(
     (a, b) => b[1] - a[1],
   );
-  return most?.[0] ?? newWall;
+  return most?.[0];
 }
 
 function countTexture(names: Map<string, number>, name: string) {
@@ -682,24 +703,30 @@ function placeStroke(draft: GraphDraft, points: Point[]) {
   return chain;
 }
 
-const newWall = "STARTAN3";
 const outer = "outer";
-
-const newRoom: GraphSector = {
-  floor: 0,
-  ceiling: 128,
-  light: 160,
-  floorTexture: "FLOOR4_8",
-  ceilingTexture: "CEIL3_5",
-  special: 0,
-  tag: 0,
-};
 const skyFlat = "F_SKY1";
 
 // Makes a sector of each part of empty space that lines drawn there close
 // off, on their own or with walls already around it. A new room looks like
 // the one it shares a wall with. Lines that close nothing are left out.
-function closeRooms(draft: GraphDraft, ends: [string, string][]) {
+function closeRooms(
+  draft: GraphDraft,
+  ends: [string, string][],
+  looks: Partial<StrokeLooks>,
+) {
+  const { floorTexture, ceilingTexture, wallTexture } = {
+    ...newRoomTextures,
+    ...looks,
+  };
+  const newRoom: GraphSector = {
+    floor: 0,
+    ceiling: 128,
+    light: 160,
+    floorTexture,
+    ceilingTexture,
+    special: 0,
+    tag: 0,
+  };
   const sectors: string[] = [];
   const lines: string[] = [];
   if (ends.length === 0) return { sectors, lines };
@@ -760,12 +787,12 @@ function closeRooms(draft: GraphDraft, ends: [string, string][]) {
     delete record.name;
     // A door under a sky ceiling between two sky rooms shows sky.
     if (record.ceilingTexture === skyFlat) {
-      record.ceilingTexture = newRoom.ceilingTexture;
+      record.ceilingTexture = ceilingTexture;
     }
     const sector = add(draft, "sectors", record);
     wallTextures.set(
       sector,
-      side && side.middle !== "-" ? side.middle : newWall,
+      side && side.middle !== "-" ? side.middle : wallTexture,
     );
     for (const id of sides) sectorOf.set(id, sector);
     sectors.push(sector);
@@ -789,7 +816,7 @@ function closeRooms(draft: GraphDraft, ends: [string, string][]) {
     if (facing === undefined) continue;
     const isTwoSided = front !== undefined && back !== undefined;
     const faced = (sector: string): GraphSide => {
-      const wall = wallTextures.get(sector) ?? newWall;
+      const wall = wallTextures.get(sector) ?? wallTexture;
       return {
         ...bareSide(sector),
         ...(isTwoSided ? { upper: wall, lower: wall } : { middle: wall }),
@@ -959,7 +986,7 @@ function closed(side: GraphSide): GraphSide {
     ...side,
     upper: "-",
     lower: "-",
-    middle: middle ?? newWall,
+    middle: middle ?? newRoomTextures.wallTexture,
   };
 }
 
