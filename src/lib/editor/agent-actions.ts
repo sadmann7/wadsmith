@@ -1269,12 +1269,6 @@ export const agentActions: AgentAction[] = [
       ) {
         throw new Error(refusedTrigger(kind, wanted.trigger, line));
       }
-      if (line.isTurned && map.graph && action.trigger === "door") {
-        const { graph } = map;
-        const facing = graphMap(turnLine(graph, findLinedef(graph, key)), map);
-        const acted = updateLine(facing, key, { ...soleSpecial, action });
-        return { map: landed(facing, acted) };
-      }
       const acted = updateLine(map, key, { ...soleSpecial, action });
       const { label } = lineActions[kind];
       const roomTriggers = triggersOf(kind).filter((trigger) =>
@@ -1287,6 +1281,12 @@ export const agentActions: AgentAction[] = [
               ? `${label} set off by ${action.trigger} takes no target room, since it moves the door the wall belongs to. Only ${roomTriggers.join(" or ")} takes one.`
               : `${label} takes no target room.`,
           );
+        }
+        if (line.isTurned && map.graph && action.trigger === "door") {
+          const turned = turnLine(map.graph, findLinedef(map.graph, key));
+          const facing = graphMap(turned, map);
+          const pressed = updateLine(facing, key, { ...soleSpecial, action });
+          return { map: landed(facing, pressed) };
         }
         const exit = addExitSwitch(
           acted,
@@ -2704,14 +2704,12 @@ function lineToPress(map: GameMap, wall: string, args: Args) {
   const line = { ...describeLine(map, wall, ""), isTurned: false };
   const { front, back } = line;
   if (!map.graph || !back || back === front) return line;
-  const isBeside = getIsShut(front) || getIsShut(back);
   const isPressed =
     args.trigger === undefined
-      ? args.room === undefined && isBeside
+      ? args.room === undefined
       : args.trigger === "door";
-  if (!isPressed) return line;
-  const isTurned = getIsShut(front) && !getIsShut(back);
-  return { ...line, doorBehind: true, isTurned };
+  if (!isPressed || (!getIsShut(front) && !getIsShut(back))) return line;
+  return { ...line, doorBehind: true, isTurned: !getIsShut(back) };
 }
 
 function getIsShut({ floor, ceiling }: Sector) {

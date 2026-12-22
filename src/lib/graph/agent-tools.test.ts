@@ -242,9 +242,27 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
           const line = lines[id];
           expect(line).toMatchObject({ special, tag: 0 });
           expect(sides[defined(line.back)].sector).toBe(door.result);
+          expect(() =>
+            run(map, "setLineAction", {
+              wall,
+              kind: "door-raise",
+              trigger: "door",
+              room: "s1",
+            }),
+          ).toThrow("takes no target room");
         }
       }
     }
+  });
+
+  it("refuses to press a wall between open rooms as a door", () => {
+    expect(() =>
+      run(rooms, "setLineAction", {
+        wall: "v2|v3",
+        kind: "door-raise",
+        trigger: "door",
+      }),
+    ).toThrow("only works when a door room is right behind it");
   });
 
   it("keeps a linedef's stored numbers past the format's limit", () => {
