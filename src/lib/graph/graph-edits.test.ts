@@ -4,6 +4,7 @@ import type { GameMap, Point } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { applyPositions, positionsOf } from "@/lib/map/edit";
+import { copyParts, pasteParts } from "@/lib/map/fragment";
 import { blankMap } from "@/lib/map/starter-map";
 import { validateMap } from "@/lib/map/validate";
 
@@ -199,5 +200,21 @@ describe("landing an edit made on the graph", () => {
     const drawn = defined(drawOnMap(one, [at(192, 0), at(192, 320)]));
     const landed = landRoomEdit(one, { ...one, graph: drawn.map.graph });
     expect("map" in landed && landed.map).toEqual(drawn.map);
+  });
+});
+
+describe("placing a prefab", () => {
+  it("lands a copied room as a sector of its own", () => {
+    const map = kept(twoRooms);
+    const piece = defined(copyParts(map, { sectors: ["s1"], things: [] }));
+    const pasted = defined(pasteParts(map, piece, at(1000, 160), 8));
+    const landed = landRoomEdit(map, pasted.map);
+    if ("problem" in landed) throw new Error(landed.problem);
+    const graph = defined(landed.map.graph);
+    expect(Object.keys(graph.sectors)).toHaveLength(3);
+    expect(validateMap(landed.map)).toEqual([]);
+    for (const [id, line] of Object.entries(defined(map.graph).lines)) {
+      expect(graph.lines[id]).toEqual(line);
+    }
   });
 });

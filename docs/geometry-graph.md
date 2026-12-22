@@ -40,14 +40,14 @@ For beginners, a **room** is one region: an outline with its holes. The editor c
 
 | Command | What it does |
 |---|---|
-| **Draw stroke** | Meets every line it crosses at a new vertex on the whole-unit grid, or at a corner within half a unit, splitting that line and keeping both halves' sides, textures and offsets. Each new segment gets the sector under its midpoint on both sides. A part of a sector it closes off becomes a new sector with the same properties, and the largest part keeps the old id. A stroke that closes nothing stays a line inside the sector, ready for a walk-over action. The result says which happened, so the editor can preview "Cuts Yard in two" or "Draws a line inside Yard" before the click. |
+| **Draw stroke** | Meets every line it crosses at a new vertex on the whole-unit grid, or at a corner within half a unit, splitting that line and keeping both halves' sides, textures and offsets. Each new segment gets the sector under its midpoint on both sides. A part of a sector it closes off becomes a new sector with the same properties, and the largest part keeps the old id. Empty space it closes off becomes a new sector that looks like a neighbor and opens onto the walls it shares. A stroke that closes nothing stays a line inside the sector, ready for a walk-over action, and one that only runs through empty space isn't kept. The editor shows which will happen while the line is drawn. |
 | **Join** | Gives the other sectors' sidedefs to the first sector and deletes the others. Lines between them stay. This is how separate floors become one sector. |
-| **Merge** | Join, then remove the lines between the merged sectors and any vertex left unused. |
-| **Stitch** | Folds a vertex dropped onto another into it. Lines that end up on top of each other fuse into one two-sided line with a side for each sector. Moving vertices stitches automatically. |
+| **Merge** | Join, then remove the lines between the merged sectors and the vertices they leave unused. |
+| **Stitch** | Folds a vertex dropped onto another into it. Lines that end up on top of each other fuse into one two-sided line with a side for each sector. In the editor a drop stitches and arrow keys only move. |
 | **Move** | Moves vertices, or every vertex of a sector, so all regions of a joined sector move together. |
 | **Update** | Changes a sector's or linedef's fields. |
 
-Split, join and merge are the same three operations [Ultimate Doom Builder offers](https://biwa.github.io/udbscript-docs/Map/). Join and merge stay separate because a mapper often wants two floors to act as one and still needs the line between them.
+Split, join and merge are the same three operations [Ultimate Doom Builder offers](https://biwa.github.io/udbscript-docs/Map/). Join and merge stay separate because a mapper often wants two floors to act as one and still needs the line between them. In the editor, J merges the selected rooms and Shift+J joins them.
 
 ## Fit with the rest of the app
 
@@ -57,7 +57,7 @@ Split, join and merge are the same three operations [Ultimate Doom Builder offer
 
 **Sync.** The rooms server merges patches over keyed collections, field by field (`rooms/src/map-patch.ts`). Every graph collection is keyed, and every record is small, so two people moving different vertices or retexturing different sides already merge. Today a room's whole outline is one field, so two edits to one room's corners conflict. With the graph, they don't. A cut touches only the lines it splits and the sides it reassigns. New ids keep the per-client suffix from `nextId`, so two clients drawing at once never pick the same id, and the per-map counter keeps a deleted id from coming back while another client still holds it.
 
-**Live drag.** The prototype previews a drag by rebuilding the graph on each pointer move. The real editor keeps its `live` slots and commits one command on drop.
+**Live drag.** The prototype previews a drag by rebuilding the graph on each pointer move. The real editor keeps its `live` slots and commits one command on drop, through `src/lib/graph/graph-edits.ts`.
 
 **Agent tools.** Tools that talk about rooms keep working on derived rooms: `listRooms` lists regions with their sector id, and `updateRoom` edits the sector. New tools name sectors, linedefs and sidedefs directly: `joinSectors`, `mergeSectors`, `drawStroke`, `setLinedef`. Every one goes through `createChange`, so a person can undo or cancel it like their own edit.
 
