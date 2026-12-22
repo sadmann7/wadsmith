@@ -1109,6 +1109,16 @@ export const agentActions: AgentAction[] = [
           `That special or flag needs ${complevelLabels[needed]} compatibility, but the map is set to ${complevelLabels[level]}.`,
         );
       }
+      const trigger = triggerOf(wanted.special);
+      if (
+        back === null &&
+        wanted.special !== special &&
+        (trigger === "door" || trigger === "walk")
+      ) {
+        throw new Error(
+          `That special can't work on this line: ${wallRefusal(trigger, { twoSided: false })}.`,
+        );
+      }
       return {
         map: graphMap(updateLinedef(graph, id, wanted), map),
         result: { line: id, ...wanted },
@@ -2170,7 +2180,10 @@ function refusedTrigger(
     .join("; ")}.`;
 }
 
-function wallRefusal(trigger: LineTrigger, { twoSided }: LineSides) {
+function wallRefusal(
+  trigger: LineTrigger,
+  { twoSided }: Pick<LineSides, "twoSided">,
+) {
   if (trigger === "walk") return "nothing can walk over a solid wall";
   return twoSided
     ? "pressing the wall only works when a door room is right behind it"
@@ -2737,13 +2750,16 @@ function placedSwitch(map: GameMap, id: string) {
 }
 
 function getIsPressedDoor(line: LineSettings | undefined) {
-  const special = line?.raw?.special ?? 0;
   return (
     line?.action?.trigger === "door" ||
-    actionForSpecial(special)?.trigger === "door" ||
-    (generalizedKind(special) !== null &&
-      generalizedTrigger(special).trigger === "door")
+    triggerOf(line?.raw?.special ?? 0) === "door"
   );
+}
+
+function triggerOf(special: number) {
+  return generalizedKind(special) === null
+    ? actionForSpecial(special)?.trigger
+    : generalizedTrigger(special).trigger;
 }
 
 // Kept as linedefs and sectors, a map shows a special it can name as an

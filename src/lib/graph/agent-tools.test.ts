@@ -168,6 +168,18 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
     expect(() =>
       run(exit, "setLinedef", { line: "v1|v2", special: 9999 }),
     ).toThrow(/compatibility/);
+    for (const special of [1, 26, 0x3c07]) {
+      const boom = run(exit, "setMapDetails", { complevel: "boom" }).map;
+      const args = { line: "v1|v2", special, tag: 1 };
+      expect(() => run(boom, "setLinedef", args)).toThrow(
+        /press-to-open door needs a sector behind/,
+      );
+      const between = { ...args, line: "v2|v3" };
+      expect(run(boom, "setLinedef", between).result).toMatchObject({
+        special,
+        tag: 1,
+      });
+    }
   });
 
   it.each([
