@@ -8,6 +8,7 @@ import type {
 import { defined } from "@/lib/defined";
 import {
   hiddenLines,
+  hiddenRoom,
   roomsBeside,
   roomsLike,
   sectorIdOf,
@@ -20,7 +21,7 @@ import {
   getIsDoorClass,
 } from "@/lib/map/boom";
 import { atLeast } from "@/lib/map/complevel";
-import { wallOwners, wallPartTexture } from "@/lib/map/geometry";
+import { wallKey, wallOwners, wallPartTexture } from "@/lib/map/geometry";
 import { actionForSpecial, lineUsesTag } from "@/lib/map/lines";
 import { parseSurface } from "@/lib/map/surfaces";
 import { buildLevel } from "@/lib/wad/compile";
@@ -489,7 +490,7 @@ function levelOf(map: GameMap): Level | null {
     const bySector: LevelLine[][] = map.sectors.map(() => []);
     const fronts = new Map<string, number>();
     const leads = leadIndices(map);
-    for (const { frontSector, backSector, wall } of lines) {
+    for (const { frontSector, backSector, wall } of inFileOrder(map, lines)) {
       const front = leads[frontSector];
       const back = backSector === null ? null : leads[backSector];
       const line = { front, back, wall };
@@ -497,13 +498,29 @@ function levelOf(map: GameMap): Level | null {
       bySector[front].push(line);
       if (back !== null && back !== front) bySector[back].push(line);
     }
-    for (const { id, front } of hiddenLines(map)) {
-      if (front[0]) fronts.set(id, map.sectors.indexOf(front[0]));
-    }
     return { bySector, fronts };
   } catch {
     return null;
   }
+}
+
+// Actions that look for a sector's first line go by the order linedefs are
+// saved in.
+function inFileOrder<T extends { wall: string }>(
+  { graph }: GameMap,
+  lines: T[],
+) {
+  if (!graph) return lines;
+  const order = new Map(
+    Object.values(graph.lines).map(({ from, to }, index) => [
+      wallKey(from, to),
+      index,
+    ]),
+  );
+  const last = order.size;
+  return lines.toSorted(
+    (a, b) => (order.get(a.wall) ?? last) - (order.get(b.wall) ?? last),
+  );
 }
 
 function leadIndices(map: GameMap) {
@@ -565,6 +582,14 @@ function vanillaWork(
 }
 
 function frontOf(movers: Movers, wall: string) {
+  const { graph } = movers.map;
+  const hidden = hiddenLines(movers.map).find(({ id }) => id === wall);
+  if (graph && hidden) {
+    const [room] = hidden.front;
+    return room
+      ? defined(movers.shut.get(room.id))
+      : hiddenRoom(graph, hidden.frontSector);
+  }
   const index = movers.level()?.fronts.get(wall);
   return index === undefined
     ? null

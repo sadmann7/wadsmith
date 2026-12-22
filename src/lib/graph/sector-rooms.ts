@@ -34,6 +34,7 @@ export function sectorIdOf({ graph }: GameMap, room: string) {
 export interface HiddenLine {
   id: string;
   settings: LineSettings;
+  frontSector: string;
   // The rooms of the sector on each side.
   front: Sector[];
   back: Sector[];
@@ -57,6 +58,7 @@ export function hiddenLines(map: GameMap): HiddenLine[] {
           {
             id,
             settings: lineView(line),
+            frontSector: graph.sides[line.front].sector,
             front: roomsOf(line.front),
             back: roomsOf(line.back),
           },

@@ -17,6 +17,8 @@ import {
 import { readWadAssets } from "@/lib/wad/assets";
 import { fakeIwad } from "@/lib/wad/test-wad";
 
+import type { GraphLine } from "./types";
+
 import { graphFromRooms } from "./convert";
 import { demoRooms } from "./demo";
 import { joinOnMap } from "./graph-edits";
@@ -254,6 +256,62 @@ describe("the views of a map that keeps its linedefs and sectors", () => {
       ["s4", 16],
     ]);
   });
+
+  it.each([
+    ["s1", -16],
+    ["s3", 32],
+  ])(
+    "reads a donut's first line in the order linedefs are saved, from %s",
+    (first, floor) => {
+      const rooms = row(3);
+      const pillar = { l: 176, r: 208, t: 48, b: 80 };
+      const map = kept({
+        ...rooms,
+        vertices: {
+          ...rooms.vertices,
+          p1: { x: pillar.l, y: pillar.t },
+          p2: { x: pillar.r, y: pillar.t },
+          p3: { x: pillar.r, y: pillar.b },
+          p4: { x: pillar.l, y: pillar.b },
+        },
+        sectors: [
+          ...rooms.sectors.map((room, index) => ({
+            ...room,
+            floor: [0, -16, 32][index],
+          })),
+          {
+            ...rooms.sectors[1],
+            id: "r4",
+            name: "r4",
+            floor: 16,
+            vertices: ["p1", "p2", "p3", "p4"],
+          },
+        ],
+      });
+      const worked = withLine(map, "s4", { special: 9 });
+      const graph = defined(worked.graph);
+      const joins = ([, { front, back }]: [string, GraphLine]) =>
+        [front, back].some(
+          (side) => side !== null && graph.sides[side].sector === first,
+        ) && back !== null;
+      const lines = Object.entries(graph.lines);
+      const sorted = graphMap(
+        {
+          ...graph,
+          lines: Object.fromEntries([
+            ...lines.filter(joins),
+            ...lines.filter((line) => !joins(line)),
+          ]),
+        },
+        worked,
+      );
+      const shown = withMovers(sorted, ["s4"]);
+      expect([floorOf(shown, "s2"), floorOf(shown, "s4")]).toEqual([
+        floor,
+        floor,
+      ]);
+    },
+  );
 
   it("takes the flat in front of a line no room shows", () => {
     const rooms = row(3);
