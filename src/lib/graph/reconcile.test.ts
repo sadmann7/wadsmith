@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import type { GameMap } from "@/lib/map/types";
+import type { GameMap, KeyColor } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { createEditHistory } from "@/lib/editor/edit-history";
-import { splitWall, updateSector } from "@/lib/map/edit";
+import { splitWall, updateLine, updateSector } from "@/lib/map/edit";
 import { wallKey } from "@/lib/map/geometry";
 import { drawLines, joinRooms } from "@/lib/map/reshape";
 import { starterMap } from "@/lib/map/starter-map";
@@ -20,6 +20,7 @@ import { importGraphMap } from "./import";
 import { convertToGraph } from "./model";
 import { landRoomEdit } from "./room-edits";
 import { graphMap, roomsView } from "./rooms-view";
+import { twoRooms } from "./test-maps";
 
 const freedoom = (() => {
   try {
@@ -70,6 +71,31 @@ describe("room edits on a map that keeps its linedefs and sectors", () => {
         (side) => side.middle === "BROWN1",
       ),
     ).toBe(true);
+  });
+
+  it("changes the key a line's action needs", () => {
+    const wall = "v2|v3";
+    const plain = converted({
+      ...twoRooms,
+      lines: {
+        [wall]: {
+          action: { kind: "door-raise", trigger: "door", repeat: true, tag: 0 },
+        },
+      },
+    });
+    const withKey = (before: GameMap, key?: KeyColor) => {
+      const action = defined(before.lines?.[wall].action);
+      return landed(
+        before,
+        updateLine(before, wall, { action: { ...action, key } }),
+      );
+    };
+    const specialOf = ({ graph }: GameMap) =>
+      Object.values(defined(graph).lines).find((line) => line.special)?.special;
+    const locked = withKey(plain, "blue");
+    expect(specialOf(locked)).toBe(26);
+    expect(specialOf(withKey(locked, "red"))).toBe(28);
+    expect(specialOf(withKey(locked))).toBe(1);
   });
 
   it("splits and joins rooms in the graph", () => {

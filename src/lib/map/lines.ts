@@ -469,6 +469,11 @@ export function lineUsesTag({ kind, trigger }: LineAction) {
   return !endsLevel(kind) && trigger !== "door";
 }
 
+export function doorKind({ fast, closes }: DoorSettings): LineActionKind {
+  if (fast) return closes ? "door-raise-fast" : "door-open-fast";
+  return closes ? "door-raise" : "door-open";
+}
+
 export function opensDoor(kind: LineActionKind) {
   return (
     kind === "door-raise" ||
@@ -696,9 +701,4 @@ function frontOwner(owners: Sector[], front?: string) {
     owners.find((sector) => !sector.door) ??
     owners[0]
   );
-}
-
-function doorKind({ fast, closes }: DoorSettings): LineActionKind {
-  if (fast) return closes ? "door-raise-fast" : "door-open-fast";
-  return closes ? "door-raise" : "door-open";
 }

@@ -972,7 +972,11 @@ function thingList(map: GameMap) {
 }
 
 function lineFlags(settings: LineSettings) {
-  const flags: Partial<LineSettings> = { ...settings };
+  const { action } = settings;
+  const flags: Record<string, unknown> = {
+    ...settings,
+    action: action && sorted({ ...action }),
+  };
   delete flags.sides;
   delete flags.front;
   return sorted(flags);

@@ -1,3 +1,4 @@
+import type { MapGraph } from "@/lib/graph/types";
 import type {
   Complevel,
   DoorSettings,
@@ -5,6 +6,7 @@ import type {
   LiftSettings,
   LiftTrigger,
   LineActionKind,
+  LineSettings,
   LineTrigger,
   Point,
   Sector,
@@ -15,8 +17,26 @@ import type {
 } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
+import {
+  newRoomTextures,
+  turnLine,
+  updateLine as updateLinedef,
+} from "@/lib/graph/commands";
+import {
+  drawOnMap,
+  joinOnMap,
+  mergeOnMap,
+  strokeOnMap,
+} from "@/lib/graph/graph-edits";
+import { landRoomEdit } from "@/lib/graph/room-edits";
+import { graphMap, sectorOfRoom } from "@/lib/graph/rooms-view";
+import { lineTwoSided } from "@/lib/graph/types";
 import { mapBalance } from "@/lib/map/balance";
-import { sectorSpecialPatch } from "@/lib/map/boom";
+import {
+  generalizedKind,
+  generalizedTrigger,
+  sectorSpecialPatch,
+} from "@/lib/map/boom";
 import {
   doorTextures,
   exitSwitchTexture,
@@ -33,6 +53,7 @@ import {
   mapWarnings,
   storageCheck,
 } from "@/lib/map/checks";
+import { atLeast, complevelLabels, lineLevel } from "@/lib/map/complevel";
 import {
   addDetail,
   addExitSwitch,
@@ -80,7 +101,9 @@ import {
   wallOwners,
 } from "@/lib/map/geometry";
 import {
+  actionForSpecial,
   describeLine,
+  doorKind,
   endsLevel,
   fitLineAction,
   keyColors,
@@ -142,6 +165,8 @@ export interface AgentAction {
   name: string;
   description: string;
   reads?: boolean;
+  // Refused where another action would have what it broke repaired.
+  isExact?: (map: GameMap) => boolean;
   params: AgentParam[];
   run: (
     map: GameMap,
@@ -198,6 +223,11 @@ const wall: AgentParam = {
   name: "wall",
   type: "string",
   description: 'A wall, as its two corner ids joined by "|", like "v1|v2".',
+};
+const sectorRooms: AgentParam = {
+  name: "rooms",
+  type: "strings",
+  description: "Two or more room ids or names, the first one kept.",
 };
 const optional = (param: AgentParam): AgentParam => ({
   ...param,
@@ -390,6 +420,7 @@ export const agentActions: AgentAction[] = [
       result: {
         name: map.name ?? null,
         complevel: map.complevel ?? "vanilla",
+        keptAs: map.graph ? "linedefs and sectors" : "rooms",
         // Coordinates are in map units with y running down, so north is up
         // on the map and a smaller y.
         axes: "x runs east, y runs south",
@@ -963,6 +994,7 @@ export const agentActions: AgentAction[] = [
       },
     ],
     run: (map, args) => {
+      if (map.graph) return combineSectors(map, args, mergeOnMap);
       const ids = strings(args, "rooms").map((item) => findRoom(map, item).id);
       const joined = joinRooms(map, ids);
       if (!joined) {
@@ -971,6 +1003,126 @@ export const agentActions: AgentAction[] = [
         );
       }
       return { map: joined.map, result: joined.id };
+    },
+  },
+  {
+    name: "joinSectors",
+    description:
+      "Makes rooms one sector and keeps the lines between them, so their floors move, light and trigger as one even when they don't touch. They take the first room's heights and looks. Only on a map kept as linedefs and sectors, as describeMap says.",
+    params: [sectorRooms],
+    run: (map, args) => combineSectors(map, args, joinOnMap),
+  },
+  {
+    name: "mergeSectors",
+    description:
+      "Makes rooms side by side one sector and takes out the lines between them, with the first room's heights and looks. Only on a map kept as linedefs and sectors.",
+    params: [sectorRooms],
+    run: (map, args) => combineSectors(map, args, mergeOnMap),
+  },
+  {
+    name: "drawStroke",
+    description:
+      "Draws linedefs through the points and answers with the effect: cut splits a room, room closes empty space into a new one, join connects walls, and line stays inside a room for a trigger. It splits every line it crosses. Only on a map kept as linedefs and sectors.",
+    params: [
+      {
+        name: "points",
+        type: "points",
+        description:
+          "The stroke's points in order, at least two. End where it starts to close a shape.",
+      },
+    ],
+    run: (map, args, context) => {
+      requireGraph(map);
+      const stroke = points(args, "points");
+      const drawn = drawOnMap(
+        map,
+        stroke,
+        texturesInGame(newRoomTextures, context),
+      );
+      if (!drawn) {
+        throw new Error(
+          strokeOnMap(map, stroke) === "blocked"
+            ? "That stroke would leave a room open or cut off a sliver, so nothing changed. Keep it further from the corners and walls it runs beside."
+            : "That stroke closes nothing and lies in no room, so nothing changed. Run it from wall to wall, or back to where it starts.",
+        );
+      }
+      const { effect, lines, rooms } = drawn;
+      return { map: drawn.map, result: { effect, lines, rooms } };
+    },
+  },
+  {
+    name: "setLinedef",
+    isExact: () => true,
+    description:
+      "Sets a linedef's special, tag or flags by number, as the map file stores them. A tag reaches every sector with that tag, on the map or outside it, like a control sector. Only on a map kept as linedefs and sectors.",
+    params: [
+      {
+        name: "line",
+        type: "string",
+        description:
+          'A linedef\'s id, as drawStroke answers with, or a wall like "v1|v2".',
+      },
+      optional({
+        name: "special",
+        type: "number",
+        description: "The special, which the map's complevel has to allow.",
+        ...codes,
+      }),
+      optional({
+        name: "tag",
+        type: "number",
+        description: "The sector tag the special acts on. 0 for none.",
+        ...codes,
+      }),
+      optional({
+        name: "flags",
+        type: "number",
+        description:
+          "All the flags as one number. Two-sided, 4, follows the line's sides whatever this says.",
+        ...codes,
+      }),
+    ],
+    run: (map, args) => {
+      const graph = requireGraph(map);
+      const id = findLinedef(graph, args.line);
+      const { special, tag, flags, back } = graph.lines[id];
+      const twoSided = back === null ? 0 : lineTwoSided;
+      const wanted = {
+        special: numberOr(special, args, "special"),
+        tag: numberOr(tag, args, "tag"),
+        flags: (numberOr(flags, args, "flags") & ~lineTwoSided) | twoSided,
+      };
+      if (
+        wanted.special === special &&
+        wanted.tag === tag &&
+        wanted.flags === flags
+      ) {
+        return { result: { line: id, ...wanted } };
+      }
+      const level = map.complevel ?? "vanilla";
+      const needed = lineLevel(
+        wanted.special === special ? 0 : wanted.special,
+        wanted.flags & ~flags,
+      );
+      if (!atLeast(level, needed)) {
+        throw new Error(
+          `That special or flag needs ${complevelLabels[needed]} compatibility, but the map is set to ${complevelLabels[level]}.`,
+        );
+      }
+      const trigger = triggerOf(wanted.special);
+      if (
+        back === null &&
+        wanted.special !== special &&
+        (trigger === "door" || trigger === "walk")
+      ) {
+        throw new Error(
+          `That special can't work on this line: ${wallRefusal(trigger, { twoSided: false })}.`,
+        );
+      }
+      return {
+        map: graphMap(updateLinedef(graph, id, wanted), map),
+        result: { line: id, ...wanted },
+      };
     },
   },
   {
@@ -1108,7 +1260,7 @@ export const agentActions: AgentAction[] = [
     run: (map, args, context) => {
       const key = findWall(map, args.wall);
       const kind = choice(args, "kind", lineActionKinds);
-      const line = describeLine(map, key, "");
+      const line = lineToPress(map, key, args);
       const fresh = newLineAction(line, kind);
       const wanted = {
         ...fresh,
@@ -1139,6 +1291,12 @@ export const agentActions: AgentAction[] = [
               ? `${label} set off by ${action.trigger} takes no target room, since it moves the door the wall belongs to. Only ${roomTriggers.join(" or ")} takes one.`
               : `${label} takes no target room.`,
           );
+        }
+        if (line.isTurned && map.graph && action.trigger === "door") {
+          const turned = turnLine(map.graph, findLinedef(map.graph, key));
+          const facing = graphMap(turned, map);
+          const pressed = updateLine(facing, key, { ...soleSpecial, action });
+          return { map: landed(facing, pressed) };
         }
         const exit = addExitSwitch(
           acted,
@@ -1172,6 +1330,7 @@ export const agentActions: AgentAction[] = [
   },
   {
     name: "setLineSpecial",
+    isExact: (map) => Boolean(map.graph),
     description:
       "Gives a wall a line special by its number, for what setLineAction doesn't name, like a Boom generalized line. The map's complevel has to allow it. 0 clears it.",
     params: [
@@ -1189,7 +1348,7 @@ export const agentActions: AgentAction[] = [
       const special = code(args, "special", 0);
       const acted = updateLine(map, key, {
         ...soleSpecial,
-        ...(special > 0 && { raw: { special, tag: 0 } }),
+        ...(special > 0 && specialSettings(map, special)),
       });
       return {
         map:
@@ -1223,6 +1382,24 @@ export const agentActions: AgentAction[] = [
         }),
       );
       const line = map.lines?.[key];
+      if (map.graph && "shut" in patch) {
+        delete patch.shut;
+        const beside = wallOwners(map).get(key) ?? [];
+        if (args.shut) {
+          if (getIsPressedDoor(line)) {
+            Object.assign(patch, { action: undefined, raw: undefined });
+          }
+        } else if (
+          !line?.action &&
+          !line?.raw?.special &&
+          beside.length > 1 &&
+          beside.some((item) => item.ceiling <= item.floor)
+        ) {
+          throw new Error(
+            "On a map kept as linedefs and sectors, a door's line opens it only by its action. Give it one with setLineAction, with kind door-raise and trigger door.",
+          );
+        }
+      }
       if (patch.scrolls && (line?.action || line?.raw?.special)) {
         throw new Error("A wall with an action can't scroll its texture.");
       }
@@ -1283,7 +1460,7 @@ export const agentActions: AgentAction[] = [
             [
               name,
               text(args, name).trim() === "-"
-                ? undefined
+                ? map.graph && "-"
                 : textureName(args, name, "wall", context),
             ],
           ];
@@ -1688,8 +1865,12 @@ export function runAgentAction(
   if (!next || next === map) {
     return { map, result: result ?? null, fixed: [], todo: [] };
   }
-  const settled = settle(map, next, context);
-  return { ...settled, result: result ?? null };
+  const settled = settle(map, next, context, action.isExact?.(map));
+  const isLanded = map.graph && next.graph === map.graph;
+  return {
+    ...settled,
+    result: (isLanded ? landedIds(next, settled.map, result) : result) ?? null,
+  };
 }
 
 // The answer to a bridge step whose args aren't a list, which the bridge
@@ -1757,6 +1938,7 @@ export function importMapPart(
 const askFirstNames = new Set([
   "removeRoom",
   "joinRooms",
+  "mergeSectors",
   "removeCorner",
   "removeDoor",
   "removeHole",
@@ -1790,7 +1972,7 @@ export function getIsAgentRead(name: string) {
 // clearLineAction does.
 export function getIsAgentAskFirst(name: string, input: unknown[] | Args = []) {
   if (askFirstNames.has(name)) return true;
-  if (name !== "setLineSpecial") return false;
+  if (name !== "setLineSpecial" && name !== "setLinedef") return false;
   const action = byName.get(name);
   try {
     return action ? code(named(action, input), "special", 0) === 0 : false;
@@ -1921,7 +2103,8 @@ export function agentRisk(
     }
     if (
       name === "clearLineAction" ||
-      (name === "setLineSpecial" && code(args, "special", 0) === 0)
+      ((name === "setLineSpecial" || name === "setLinedef") &&
+        getIsAgentAskFirst(name, input))
     ) {
       return {
         title: "Take this wall's action away?",
@@ -2001,7 +2184,10 @@ function refusedTrigger(
     .join("; ")}.`;
 }
 
-function wallRefusal(trigger: LineTrigger, { twoSided }: LineSides) {
+function wallRefusal(
+  trigger: LineTrigger,
+  { twoSided }: Pick<LineSides, "twoSided">,
+) {
   if (trigger === "walk") return "nothing can walk over a solid wall";
   return twoSided
     ? "pressing the wall only works when a door room is right behind it"
@@ -2066,10 +2252,19 @@ const fixPasses = 8;
 
 // Fixes what the edit broke where a fix is known, and refuses it where one
 // isn't. Problems the map already had stay for the agent to see in checkMap.
-function settle(before: GameMap, after: GameMap, context: CheckContext) {
+function settle(
+  before: GameMap,
+  after: GameMap,
+  context: CheckContext,
+  isExact = false,
+) {
   let map = after;
   const fixed: string[] = [];
-  for (let pass = 0; pass < fixPasses; pass += 1) {
+  // Edits to the rooms of a map that keeps its linedefs and sectors land in
+  // them at the end, and a fix to an edit already made there lands at once.
+  const isOnGraph = after.graph !== before.graph;
+  const passes = isExact ? 0 : fixPasses;
+  for (let pass = 0; pass < passes; pass += 1) {
     const fresh = freshErrors(before, map, context);
     if (fresh.length === 0) break;
     const repaired = fresh.reduce<{ map: GameMap; issue: MapIssue } | null>(
@@ -2082,8 +2277,11 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
     );
     if (!repaired) break;
     fixed.push(repaired.issue.message);
-    map = repaired.map;
+    map = isOnGraph ? landed(map, repaired.map) : repaired.map;
   }
+  // A door or lift that waits for a switch is one only until it lands.
+  const waiting = map.graph && !isOnGraph ? unwiredTargets(map, context) : [];
+  if (!isOnGraph) map = landed(before, map);
   const left = freshErrors(before, map, context);
   if (left.length > 0) {
     throw new Error(
@@ -2097,11 +2295,87 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
     fixed,
     todo: [
       ...new Set([
+        ...waiting,
         ...stillNeeded(map, context),
         ...newWarnings(before, map, context).map(sentences),
       ]),
     ],
   };
+}
+
+function unwiredTargets(map: GameMap, context: CheckContext) {
+  return inspectMap(map, context).errors.flatMap(({ id, target }) => {
+    const room = map.sectors.find((sector) => sector.id === target);
+    if (!room || !/^(door|lift)-unwired:/.test(id)) return [];
+    return [
+      `${room.name}: nothing moves it yet. ${switchAdvice(room.door ? doorKind(room.door) : "lift")}`,
+    ];
+  });
+}
+
+function switchAdvice(kinds: string) {
+  return `On a map kept as linedefs and sectors a switch is its wall's action: put one up with addSwitch, then give the wall it answers with setLineAction, with kind ${kinds}, trigger switch and this room.`;
+}
+
+function landed(before: GameMap, after: GameMap) {
+  const edit = landRoomEdit(before, after);
+  if ("problem" in edit) throw new Error(edit.problem);
+  return edit.map;
+}
+
+// A corner, room or thing can take another id as it lands, when something the
+// rooms don't show already has the one it was given. An answer names it as the
+// map does.
+function landedIds(given: GameMap, map: GameMap, result: unknown): unknown {
+  if (Array.isArray(result)) {
+    return result.map((item) => landedIds(given, map, item));
+  }
+  if (getIsRecord(result)) {
+    return Object.fromEntries(
+      Object.entries(result).map(([name, value]) => [
+        name,
+        landedIds(given, map, value),
+      ]),
+    );
+  }
+  if (typeof result !== "string") return result;
+  const cornerAt = (id: string) => {
+    const spot = spotIn(given, id);
+    return spot === undefined || spotIn(map, id) === spot
+      ? id
+      : (Object.keys(map.vertices).find((item) => spotIn(map, item) === spot) ??
+          id);
+  };
+  const [from, to] = result.split("|");
+  if (to !== undefined) return wallKey(cornerAt(from), cornerAt(to));
+  const thing = given.things.find((item) => item.id === result);
+  if (thing) {
+    const getIsThing = ({ kind, x, y }: Thing) =>
+      kind === thing.kind && x === thing.x && y === thing.y;
+    const same = map.things.filter(getIsThing);
+    return (
+      (same.find((item) => item.id === result) ?? same.at(-1))?.id ?? result
+    );
+  }
+  const room = given.sectors.find((sector) => sector.id === result);
+  if (!room) return cornerAt(result);
+  const outline = outlineIn(given, room);
+  const isSame = (sector: Sector) => outlineIn(map, sector) === outline;
+  const kept = map.sectors.find((sector) => sector.id === result);
+  return kept && isSame(kept)
+    ? result
+    : (map.sectors.find(isSame)?.id ?? result);
+}
+
+function outlineIn(map: GameMap, sector: Sector) {
+  return sector.vertices
+    .map((id) => spotIn(map, id))
+    .toSorted()
+    .join(" ");
+}
+
+function spotIn({ vertices }: GameMap, id: string) {
+  return vertices[id] && `${vertices[id].x},${vertices[id].y}`;
 }
 
 const standing = /^(unreachable(-[a-z]+)?|in-door):/;
@@ -2261,6 +2535,7 @@ function roomSummary(map: GameMap, sector: Sector) {
     ...(sector.lift && { lift: sector.lift.trigger }),
     ...(sector.tag && { tag: sector.tag }),
     ...(sector.effect && { effect: sector.effect }),
+    ...(map.graph && { sector: sectorOfRoom(map.graph, sector.id) }),
     box,
     center: roomCenter(map, sector),
   };
@@ -2428,13 +2703,17 @@ function findRoom(map: GameMap, value: unknown) {
 
 function findDoor(map: GameMap, value: unknown) {
   const sector = findRoom(map, value);
-  if (!sector.door) throw new Error(`${sector.name} is not a door.`);
+  if (!sector.door) {
+    throw new Error(`${sector.name} is not a door.${lineActionAdvice(map)}`);
+  }
   return sector;
 }
 
 function findLift(map: GameMap, value: unknown) {
   const sector = findRoom(map, value);
-  if (!sector.lift) throw new Error(`${sector.name} is not a lift.`);
+  if (!sector.lift) {
+    throw new Error(`${sector.name} is not a lift.${lineActionAdvice(map)}`);
+  }
   return sector;
 }
 
@@ -2478,10 +2757,35 @@ export function deepDoorNotice(map: GameMap, rooms: Sector[]) {
 
 function findSwitchTarget(map: GameMap, value: unknown) {
   const sector = findRoom(map, value);
+  if (map.graph) throw new Error(switchAdvice("door-open or lift"));
   if (!sector.door && !sector.lift) {
     throw new Error(`${sector.name} is not a door or lift.`);
   }
   return sector;
+}
+
+function lineActionAdvice(map: GameMap) {
+  return map.graph
+    ? " On a map kept as linedefs and sectors, doors, lifts and switches are their walls' actions. Change them with setLineAction and clearLineAction, and a door's or lift's heights with setRoomHeights."
+    : "";
+}
+
+// Kept as linedefs and sectors, no room is marked as a door, so a pressed line
+// opens the sector behind it. One with the shut sector in front has to turn.
+function lineToPress(map: GameMap, wall: string, args: Args) {
+  const line = { ...describeLine(map, wall, ""), isTurned: false };
+  const { front, back } = line;
+  if (!map.graph || !back || back === front) return line;
+  const isPressed =
+    args.trigger === undefined
+      ? args.room === undefined
+      : args.trigger === "door";
+  if (!isPressed || (!getIsShut(front) && !getIsShut(back))) return line;
+  return { ...line, doorBehind: true, isTurned: !getIsShut(back) };
+}
+
+function getIsShut({ floor, ceiling }: Sector) {
+  return ceiling <= floor;
 }
 
 function findThing(map: GameMap, value: unknown) {
@@ -2492,13 +2796,72 @@ function findThing(map: GameMap, value: unknown) {
 
 function findSwitch(map: GameMap, value: unknown) {
   const found = map.switches.find((item) => item.id === value);
-  if (!found) throw new Error(`No switch "${label(value)}".`);
+  if (!found) {
+    throw new Error(`No switch "${label(value)}".${lineActionAdvice(map)}`);
+  }
   return found.id;
 }
 
 function placedSwitch(map: GameMap, id: string) {
   const placed = defined(map.switches.find((item) => item.id === id));
-  return { switch: id, wall: wallKey(placed.from, placed.to) };
+  const wall = wallKey(placed.from, placed.to);
+  return map.graph ? { wall } : { switch: id, wall };
+}
+
+function getIsPressedDoor(line: LineSettings | undefined) {
+  return (
+    line?.action?.trigger === "door" ||
+    triggerOf(line?.raw?.special ?? 0) === "door"
+  );
+}
+
+function triggerOf(special: number) {
+  return generalizedKind(special) === null
+    ? actionForSpecial(special)?.trigger
+    : generalizedTrigger(special).trigger;
+}
+
+// Kept as linedefs and sectors, a map shows a special it can name as an
+// action.
+function specialSettings(map: GameMap, special: number) {
+  const action = map.graph && actionForSpecial(special);
+  return action ? { action } : { raw: { special, tag: 0 } };
+}
+
+function requireGraph(map: GameMap) {
+  if (!map.graph) {
+    throw new Error(
+      "This map is kept as rooms, so it has no linedefs or sectors of its own to edit. Use the room actions, like splitRoom, joinRooms and setLineAction.",
+    );
+  }
+  return map.graph;
+}
+
+function combineSectors(
+  map: GameMap,
+  args: Args,
+  combine: typeof joinOnMap,
+): { map: GameMap; result: string } {
+  requireGraph(map);
+  const ids = strings(args, "rooms").map((item) => findRoom(map, item).id);
+  const combined = combine(map, ids);
+  if ("problem" in combined) throw new Error(combined.problem);
+  return { map: combined.map, result: combined.rooms[0] };
+}
+
+function findLinedef(graph: MapGraph, value: unknown) {
+  const name = label(value).trim();
+  if (Object.hasOwn(graph.lines, name)) return name;
+  const found = Object.entries(graph.lines).find(
+    ([, { from, to }]) =>
+      wallKey(from, to) === name || `${from}|${to}` === name,
+  );
+  if (!found) {
+    throw new Error(
+      `No linedef "${name}". It takes an id that drawStroke answered with, or a wall as describeRoom shows it.`,
+    );
+  }
+  return found[0];
 }
 
 // A wall named by its corners in either order.
@@ -2917,6 +3280,12 @@ function number(
     throw new Error(`"${name}" must be ${range}.`);
   }
   return value;
+}
+
+// The number given, or the one stored, which an import can bring in past the
+// limit.
+function numberOr(stored: number, args: Args, name: string) {
+  return args[name] === undefined ? stored : number(args, name, 0, wordLimit);
 }
 
 // A number that names something, like a special or a tag, so a value past
