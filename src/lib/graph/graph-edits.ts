@@ -1,6 +1,8 @@
 import type { GameMap, Point } from "@/lib/map/types";
 
+import { generalizedKind, generalizedTrigger } from "@/lib/map/boom";
 import { thingKeyPrefix } from "@/lib/map/edit";
+import { actionForSpecial } from "@/lib/map/lines";
 
 import type { MapGraph } from "./types";
 
@@ -9,6 +11,7 @@ import {
   dropVertices,
   joinSectors,
   mergeSectors,
+  moveVertices,
   placeVertices,
   type StrokeEffect,
   strokeEffect,
@@ -42,14 +45,14 @@ export function strokeOnMap(map: GameMap, points: Point[]) {
     : null;
 }
 
-// Moves corners to where they were dropped, joining them to the corners and
-// walls they land on unless told not to. Null when the rooms have to land the
-// move instead: when it carries a whole room or a thing, or when it would
-// leave a sector with no floor.
+// Moves corners to where they were dropped, joining them to the corners they
+// land on, and to the walls too, unless told not to. Null when the rooms have to
+// land the move instead: when it carries a whole room or a thing, or when it
+// would leave a floor open or gone.
 export function dropOnMap(
   map: GameMap,
   positions: Record<string, Point>,
-  { join = true } = {},
+  { join = "walls" }: { join?: "walls" | "corners" | "nothing" } = {},
 ): GameMap | null {
   const { graph } = map;
   if (!graph) return null;
@@ -71,12 +74,46 @@ export function dropOnMap(
   ) {
     return null;
   }
-  const next = (join ? dropVertices : placeVertices)(graph, moves);
-  const { regions } = graphIndex(next);
-  const isLost = [...graphIndex(graph).regions].some(
-    ([sector, floors]) => floors.length > 0 && !regions.get(sector)?.length,
+  const next = moversOf[join](graph, moves);
+  const { regions: before } = graphIndex(graph);
+  const { regions: after } = graphIndex(next);
+  const isBroken = [...before.keys()].some(
+    (sector) =>
+      after.get(sector) !== before.get(sector) &&
+      getIsWhole(graph, sector) &&
+      !getIsWhole(next, sector),
   );
-  return isLost ? null : graphMap(next, map);
+  return isBroken ? null : graphMap(next, map);
+}
+
+const moversOf = {
+  walls: dropVertices,
+  corners: moveVertices,
+  nothing: placeVertices,
+};
+
+// Whether every wall of the sector is part of a floor that closes. A line
+// that sticks out into empty space is part of none.
+function getIsWhole(graph: MapGraph, sector: string) {
+  const { regions, sectorLines } = graphIndex(graph);
+  const floors = regions.get(sector) ?? [];
+  const loops = floors.flatMap(({ outline, holes, loose }) => [
+    outline,
+    ...holes,
+    ...loose,
+  ]);
+  const walls = new Set(loops.flatMap((loop) => loop.sides));
+  return (
+    floors.length > 0 &&
+    loops.every((loop) => loop.closed) &&
+    (sectorLines.get(sector) ?? []).every((id) => {
+      const { front, back } = graph.lines[id];
+      return [front, back].every(
+        (side) =>
+          !side || graph.sides[side].sector !== sector || walls.has(side),
+      );
+    })
+  );
 }
 
 type Combined = GraphEdit | { problem: string };
@@ -109,6 +146,12 @@ function combined(
   if (tags.size > 1) {
     return { problem: "Those rooms have different tags, so they can't join." };
   }
+  // A door works the whole sector behind its line, so a room joined to one
+  // would shut with it.
+  const doors = doorSectors(graph);
+  if (new Set(sectors.map((id) => doors.has(id))).size > 1) {
+    return { problem: "One of those rooms is a door, so they can't join." };
+  }
   const joined = combine(graph, sectors);
   if (!joined) return { problem: "Only rooms side by side can join." };
   const [tag = 0] = tags;
@@ -117,6 +160,36 @@ function combined(
     updateSector(joined, sectors[0], { tag }),
     sectors.slice(0, 1),
   );
+}
+
+// The sectors that open as doors, for a line that's pressed or by their tag.
+function doorSectors(graph: MapGraph) {
+  const doors = new Set<string>();
+  const tags = new Set<number>();
+  for (const { special, tag, back } of Object.values(graph.lines)) {
+    if (!special) continue;
+    const isPressed = doorTrigger(special);
+    if (isPressed === null) continue;
+    if (!isPressed) tags.add(tag);
+    else if (back) doors.add(graph.sides[back].sector);
+  }
+  for (const [id, { tag }] of Object.entries(graph.sectors)) {
+    if (tag > 0 && tags.has(tag)) doors.add(id);
+  }
+  return doors;
+}
+
+// Whether a door special opens the sector behind its line, or null when it's
+// no door.
+function doorTrigger(special: number) {
+  const action = actionForSpecial(special);
+  if (action) {
+    return action.kind.startsWith("door-") ? action.trigger === "door" : null;
+  }
+  const kind = generalizedKind(special)?.class;
+  return kind === "door" || kind === "locked"
+    ? generalizedTrigger(special).trigger === "door"
+    : null;
 }
 
 function landed(map: GameMap, graph: MapGraph, sectors: string[]): GraphEdit {

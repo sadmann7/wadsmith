@@ -196,20 +196,28 @@ export function joinSectors(graph: MapGraph, ids: string[]): MapGraph | null {
   return finishDraft(draft);
 }
 
-// Joins the sectors and takes out the lines between them.
+// Joins sectors that share lines and takes those lines out, or gives null when
+// one of them is apart from the rest.
 export function mergeSectors(graph: MapGraph, ids: string[]): MapGraph | null {
   const members = new Set(ids);
-  const between = Object.entries(graph.lines)
-    .filter(([, line]) => {
-      if (line.back === null) return false;
-      const front = graph.sides[line.front]?.sector;
-      const back = graph.sides[line.back]?.sector;
-      return front !== back && members.has(front) && members.has(back);
-    })
-    .map(([id]) => id);
-  if (between.length === 0) return null;
-  const [keep, ...rest] = members;
   if ([...members].some((id) => !graph.sectors[id])) return null;
+  const between: string[] = [];
+  const beside = new Map<string, string[]>();
+  for (const [id, line] of Object.entries(graph.lines)) {
+    if (line.back === null) continue;
+    const front = graph.sides[line.front].sector;
+    const back = graph.sides[line.back].sector;
+    if (front === back || !members.has(front) || !members.has(back)) continue;
+    between.push(id);
+    beside.set(front, [...(beside.get(front) ?? []), back]);
+    beside.set(back, [...(beside.get(back) ?? []), front]);
+  }
+  const [keep, ...rest] = members;
+  const joined = new Set([keep]);
+  for (const id of joined) {
+    for (const other of beside.get(id) ?? []) joined.add(other);
+  }
+  if (rest.length === 0 || joined.size < members.size) return null;
   const draft = draftOf(graph);
   joinInto(draft, keep, new Set(rest));
   for (const id of between) removeLine(draft, id);
@@ -437,7 +445,7 @@ function drawOn(
   points: Point[],
 ): Omit<StrokeResult, "graph"> {
   const { regions } = draft.index;
-  const chain = placeStroke(draft, points);
+  const chain = placeStroke(draft, crossedAtPoints(points));
   const all = [...regions.values()].flat();
   const added: string[] = [];
   const outside: [string, string][] = [];
@@ -495,6 +503,28 @@ function drawOn(
     added,
     sectors: [...closed.sectors, ...cut],
   };
+}
+
+// The stroke with a point wherever it crosses or touches itself.
+function crossedAtPoints(points: Point[]) {
+  return points.flatMap((from, index) => {
+    const to = points[index + 1];
+    if (!to) return [from];
+    const stops: { t: number; point: Point }[] = [];
+    for (let other = 0; other < points.length - 1; other += 1) {
+      if (other === index) continue;
+      const hit = crossing(from, to, points[other], points[other + 1]);
+      if (hit) stops.push({ t: hit.t, point: wholePoint(hit.point) });
+    }
+    for (const point of points) {
+      const { distance, t } = distanceToSegment(point, from, to);
+      if (distance <= reach && t > 0 && t < 1) stops.push({ t, point });
+    }
+    return [
+      from,
+      ...stops.toSorted((a, b) => a.t - b.t).map((stop) => stop.point),
+    ];
+  });
 }
 
 // The vertices a stroke passes, with every line it crosses split.
@@ -650,15 +680,7 @@ function closeRooms(draft: GraphDraft, ends: [string, string][]) {
     const front = sectorOf.get(`${id} front`);
     const back = sectorOf.get(`${id} back`);
     const facing = front ?? back;
-    if (facing === undefined) {
-      for (const vertex of [from, to]) {
-        const isNew = !Object.hasOwn(draft.index.graph.vertices, vertex);
-        if (isNew && linesAt(draft, vertex).length === 0) {
-          drop(draft, "vertices", vertex);
-        }
-      }
-      continue;
-    }
+    if (facing === undefined) continue;
     const isTwoSided = front !== undefined && back !== undefined;
     const wall = {
       ...bareSide(facing),
@@ -673,6 +695,12 @@ function closeRooms(draft: GraphDraft, ends: [string, string][]) {
         flags: isTwoSided ? lineTwoSided : lineBlocks,
       }),
     );
+  }
+  for (const vertex of new Set(ends.flat())) {
+    const isNew = !Object.hasOwn(draft.index.graph.vertices, vertex);
+    if (isNew && linesAt(draft, vertex).length === 0) {
+      drop(draft, "vertices", vertex);
+    }
   }
   return { sectors, lines };
 }

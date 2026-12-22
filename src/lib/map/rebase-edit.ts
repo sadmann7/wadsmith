@@ -17,9 +17,14 @@ export function rebaseEdit(
   const lines = carrySettings(base.lines, edited.lines, latest.lines);
   if (lines) next.lines = lines as GameMap["lines"];
   else delete next.lines;
+  // The rooms of an edit made on the graph are read from it again.
+  if (edited.graph !== base.graph) return next;
   // An outline goes whole, so it can name a corner the other edit removed.
   // The edit alone is kept then, as it was before edits were joined.
-  return missingCorners(next).size > 0 ? edited : next;
+  if (missingCorners(next).size === 0) return next;
+  return latest.graph && edited.graph
+    ? { ...edited, graph: latest.graph }
+    : edited;
 }
 
 type Fields = Record<string, unknown>;

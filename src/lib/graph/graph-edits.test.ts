@@ -3,9 +3,17 @@ import { describe, expect, it } from "vitest";
 import type { GameMap, Point } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
-import { applyPositions, positionsOf, updateSector } from "@/lib/map/edit";
+import {
+  addRoom,
+  applyPositions,
+  positionsOf,
+  removeSector,
+  updateSector,
+} from "@/lib/map/edit";
 import { copyParts, pasteParts } from "@/lib/map/fragment";
+import { rebaseEdit } from "@/lib/map/rebase-edit";
 import { blankMap } from "@/lib/map/starter-map";
+import { testMap } from "@/lib/map/test-map";
 import { validateMap } from "@/lib/map/validate";
 
 import { compileGraphLumps } from "./compile";
@@ -18,6 +26,7 @@ import {
   mergeOnMap,
   strokeOnMap,
 } from "./graph-edits";
+import { sectorRegions } from "./regions";
 import { landRoomEdit } from "./room-edits";
 import { graphMap } from "./rooms-view";
 import { twoRooms } from "./test-maps";
@@ -109,7 +118,7 @@ describe("closing a room in empty space", () => {
 
 describe("dropping corners", () => {
   const map = kept(twoRooms);
-  const drop = (moves: Record<string, Point>, join = true) =>
+  const drop = (moves: Record<string, Point>, join?: "corners" | "nothing") =>
     dropOnMap(map, { ...positionsOf(map), ...moves }, { join });
 
   it("moves a corner as the rooms would", () => {
@@ -136,7 +145,7 @@ describe("dropping corners", () => {
   });
 
   it("only moves a corner onto another when told not to join", () => {
-    const apart = defined(drop({ v1: at(0, 320) }, false));
+    const apart = defined(drop({ v1: at(0, 320) }, "nothing"));
     expect(Object.keys(defined(apart.graph).vertices)).toHaveLength(6);
     const joined = defined(drop({ v1: at(0, 320) }));
     expect(Object.keys(defined(joined.graph).vertices)).toHaveLength(5);
@@ -250,5 +259,120 @@ describe("editing one floor of a joined sector", () => {
     expect(Object.keys(defined(next.graph).sectors)).toHaveLength(
       Object.keys(defined(map.graph).sectors).length + 1,
     );
+  });
+});
+
+describe("edits the graph has to refuse or repair", () => {
+  it.each([
+    ["a corner across its room", twoRooms, "v6", at(384, 0)],
+    ["a corner over the main room", demoRooms, "v6", at(256, 0)],
+    ["a corner that leaves a wall sticking out", twoRooms, "v3", at(576, 128)],
+  ])("leaves %s to the rooms", (_name, rooms, id, to) => {
+    const map = kept(rooms);
+    const spot = rooms.vertices[id];
+    const key = defined(
+      Object.keys(map.vertices).find(
+        (item) =>
+          map.vertices[item].x === spot.x && map.vertices[item].y === spot.y,
+      ),
+    );
+    expect(dropOnMap(map, { ...positionsOf(map), [key]: to })).toBeNull();
+  });
+
+  it("splits a stroke where it crosses itself", () => {
+    const map = kept(twoRooms);
+    const drawn = defined(
+      drawOnMap(map, [at(0, 64), at(256, 256), at(256, 64), at(0, 256)]),
+    );
+    expect(drawn.effect).toBe("cut");
+    expect(drawn.map.sectors).toHaveLength(4);
+    expect(validateMap(drawn.map)).toEqual([]);
+  });
+
+  it("merges only rooms that are all side by side", () => {
+    const map = kept({
+      ...twoRooms,
+      vertices: {
+        ...twoRooms.vertices,
+        v7: at(1000, 0),
+        v8: at(1128, 0),
+        v9: at(1128, 128),
+        v10: at(1000, 128),
+      },
+      sectors: [
+        ...twoRooms.sectors,
+        {
+          ...twoRooms.sectors[1],
+          id: "s3",
+          vertices: ["v7", "v8", "v9", "v10"],
+        },
+      ],
+    });
+    expect(mergeOnMap(map, ["s1", "s2", "s3"])).toHaveProperty("problem");
+    expect(joinOnMap(map, ["s1", "s2", "s3"])).toHaveProperty("map");
+  });
+
+  it("keeps doors apart from rooms", () => {
+    const map = kept(testMap);
+    const door = testMap.sectors.findIndex((room) => room.door);
+    const rooms = [door, door - 1].map((index) => map.sectors[index].id);
+    for (const combine of [joinOnMap, mergeOnMap]) {
+      expect(combine(map, rooms)).toEqual({
+        problem: "One of those rooms is a door, so they can't join.",
+      });
+    }
+  });
+
+  it("doesn't bring back a room someone else removed", () => {
+    const map = kept(twoRooms);
+    const removed = landRoomEdit(map, removeSector(map, "s2"));
+    if ("problem" in removed) throw new Error(removed.problem);
+    const added = addRoom(map, [
+      at(576, 0),
+      at(704, 0),
+      at(704, 320),
+      at(576, 320),
+    ]);
+    const landed = landRoomEdit(
+      removed.map,
+      rebaseEdit(map, defined(added).map, removed.map),
+    );
+    if ("map" in landed) {
+      expect(landed.map.graph).not.toEqual(map.graph);
+      expect(landed.map.sectors.map((room) => room.id)).not.toEqual([
+        "s1",
+        "s2",
+      ]);
+    }
+  });
+
+  it("keeps every floor closed through random strokes and drops", () => {
+    let seed = 7;
+    const random = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    const spot = () => at(random(80) * 8 - 32, random(48) * 8 - 32);
+    for (let run = 0; run < 60; run += 1) {
+      let map = kept(run % 2 ? twoRooms : demoRooms);
+      for (let step = 0; step < 6; step += 1) {
+        const ids = Object.keys(map.vertices);
+        const next = random(2)
+          ? drawOnMap(
+              map,
+              Array.from({ length: 2 + random(4) }, () => spot()),
+            )?.map
+          : dropOnMap(map, {
+              ...positionsOf(map),
+              [ids[random(ids.length)]]: spot(),
+            });
+        if (!next) continue;
+        for (const floors of sectorRegions(defined(next.graph)).values()) {
+          expect(floors.every(({ outline }) => outline.closed)).toBe(true);
+        }
+        expect(() => compileGraphLumps(defined(next.graph))).not.toThrow();
+        map = next;
+      }
+    }
   });
 });

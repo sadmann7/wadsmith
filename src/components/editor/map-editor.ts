@@ -519,7 +519,11 @@ export const mapEditor = definePrimitive({
         const placed = plan?.isCopy
           ? null
           : dropOnMap(map, next, {
-              join: isDrop && context.options().autoMerge !== false,
+              join: !isDrop
+                ? "nothing"
+                : context.options().autoMerge === false
+                  ? "corners"
+                  : "walls",
             });
         if (placed) {
           const done = change("map", placed, details);
@@ -1164,10 +1168,24 @@ export const mapEditor = definePrimitive({
     };
 
     const clickLine = (point: Point) => {
-      const { drawing } = store.get();
+      const { drawing, map } = store.get();
       const last = drawing.at(-1);
       if (last && last.x === point.x && last.y === point.y) {
         finishLine();
+        return;
+      }
+      // A line on linedefs and sectors can meet itself, and ends where it began.
+      if (map.graph) {
+        store.set({ drawing: [...drawing, point] });
+        const [first] = drawing;
+        if (
+          drawing.length >= 3 &&
+          first.x === point.x &&
+          first.y === point.y &&
+          !finishLine()
+        ) {
+          store.set({ drawing });
+        }
         return;
       }
       if (drawing.some((item) => item.x === point.x && item.y === point.y)) {
