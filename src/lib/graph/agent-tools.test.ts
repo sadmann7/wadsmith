@@ -125,6 +125,12 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
   it("opens a door by a switch, saying how until it has one", () => {
     const door = run(rooms, "addDoor", { wall: "v2|v3", opensBy: "switch" });
     expect(door.todo.join(" ")).toMatch(/nothing moves it yet.*door-open/);
+    const closing = run(rooms, "addDoor", {
+      wall: "v2|v3",
+      opensBy: "switch",
+      closes: true,
+    });
+    expect(closing.todo.join(" ")).toMatch(/door-raise/);
     expect(() =>
       run(door.map, "addDoorSwitch", { room: "s1", door: door.result }),
     ).toThrow(/setLineAction/);
@@ -197,6 +203,34 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
     const painted = lowerOf("BIGDOOR2");
     expect(painted.lower).toBe("BIGDOOR2");
     expect(lowerOf("-", painted.map).lower).toBe("-");
+  });
+
+  it("keeps an exit when a new special can't go on its wall", () => {
+    const wall = "v1|v2";
+    const exit = run(rooms, "setLineSpecial", { wall, special: 11 }).map;
+    for (const special of [88, 97]) {
+      expect(() =>
+        run(exit, "setLineSpecial", { wall, special, room: "s2" }),
+      ).toThrow(/nothing can walk over a solid wall/);
+    }
+    const { map } = run(exit, "setLineFlags", { wall, shut: true });
+    expect(defined(map.graph).lines.l1.special).toBe(11);
+    const secret = run(exit, "setLineFlags", {
+      wall,
+      shut: false,
+      secret: true,
+    });
+    expect(secret.map.lines?.[wall]).toMatchObject({ secret: true });
+  });
+
+  it("changes a tag beside a special the map's complevel is too low for", () => {
+    const boom = run({ ...rooms, complevel: "boom" }, "setLinedef", {
+      line: "v1|v2",
+      special: 200,
+    });
+    const low = { ...boom.map, complevel: undefined };
+    const { map } = run(low, "setLinedef", { line: "v1|v2", tag: 4 });
+    expect(defined(map.graph).lines.l1).toMatchObject({ special: 200, tag: 4 });
   });
 
   it("closes a room with textures the game has", () => {

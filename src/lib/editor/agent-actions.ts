@@ -6,6 +6,7 @@ import type {
   LiftSettings,
   LiftTrigger,
   LineActionKind,
+  LineSettings,
   LineTrigger,
   Point,
   Sector,
@@ -30,7 +31,11 @@ import { landRoomEdit } from "@/lib/graph/room-edits";
 import { graphMap, sectorOfRoom } from "@/lib/graph/rooms-view";
 import { lineTwoSided } from "@/lib/graph/types";
 import { mapBalance } from "@/lib/map/balance";
-import { sectorSpecialPatch } from "@/lib/map/boom";
+import {
+  generalizedKind,
+  generalizedTrigger,
+  sectorSpecialPatch,
+} from "@/lib/map/boom";
 import {
   doorTextures,
   exitSwitchTexture,
@@ -97,6 +102,7 @@ import {
 import {
   actionForSpecial,
   describeLine,
+  doorKind,
   endsLevel,
   fitLineAction,
   keyColors,
@@ -159,7 +165,7 @@ export interface AgentAction {
   description: string;
   reads?: boolean;
   // Refused where another action would have what it broke repaired.
-  isExact?: boolean;
+  isExact?: (map: GameMap) => boolean;
   params: AgentParam[];
   run: (
     map: GameMap,
@@ -1045,7 +1051,7 @@ export const agentActions: AgentAction[] = [
   },
   {
     name: "setLinedef",
-    isExact: true,
+    isExact: () => true,
     description:
       "Sets a linedef's special, tag or flags by number, as the map file stores them. A tag reaches every sector with that tag, on the map or outside it, like a control sector. Only on a map kept as linedefs and sectors.",
     params: [
@@ -1096,7 +1102,10 @@ export const agentActions: AgentAction[] = [
       }
       const level = map.complevel ?? "vanilla";
       const needed = lineLevel(wanted.special, wanted.flags);
-      if (!atLeast(level, needed)) {
+      if (
+        !atLeast(level, needed) &&
+        !atLeast(lineLevel(special, flags), needed)
+      ) {
         throw new Error(
           `That special or flag needs ${complevelLabels[needed]} compatibility, but the map is set to ${complevelLabels[level]}.`,
         );
@@ -1306,6 +1315,7 @@ export const agentActions: AgentAction[] = [
   },
   {
     name: "setLineSpecial",
+    isExact: (map) => Boolean(map.graph),
     description:
       "Gives a wall a line special by its number, for what setLineAction doesn't name, like a Boom generalized line. The map's complevel has to allow it. 0 clears it.",
     params: [
@@ -1359,12 +1369,21 @@ export const agentActions: AgentAction[] = [
       const line = map.lines?.[key];
       if (map.graph && "shut" in patch) {
         delete patch.shut;
-        if (!args.shut) {
+        const beside = wallOwners(map).get(key) ?? [];
+        if (args.shut) {
+          if (getIsPressedDoor(line)) {
+            Object.assign(patch, { action: undefined, raw: undefined });
+          }
+        } else if (
+          !line?.action &&
+          !line?.raw?.special &&
+          beside.length > 1 &&
+          beside.some((item) => item.ceiling <= item.floor)
+        ) {
           throw new Error(
             "On a map kept as linedefs and sectors, a door's line opens it only by its action. Give it one with setLineAction, with kind door-raise and trigger door.",
           );
         }
-        Object.assign(patch, { action: undefined, raw: undefined });
       }
       if (patch.scrolls && (line?.action || line?.raw?.special)) {
         throw new Error("A wall with an action can't scroll its texture.");
@@ -1831,7 +1850,7 @@ export function runAgentAction(
   if (!next || next === map) {
     return { map, result: result ?? null, fixed: [], todo: [] };
   }
-  const settled = settle(map, next, context, action.isExact);
+  const settled = settle(map, next, context, action.isExact?.(map));
   return { ...settled, result: result ?? null };
 }
 
@@ -2267,7 +2286,7 @@ function unwiredTargets(map: GameMap, context: CheckContext) {
     const room = map.sectors.find((sector) => sector.id === target);
     if (!room || !/^(door|lift)-unwired:/.test(id)) return [];
     return [
-      `${room.name}: nothing moves it yet. ${switchAdvice(room.door ? "door-open" : "lift")}`,
+      `${room.name}: nothing moves it yet. ${switchAdvice(room.door ? doorKind(room.door) : "lift")}`,
     ];
   });
 }
@@ -2692,6 +2711,15 @@ function placedSwitch(map: GameMap, id: string) {
   const placed = defined(map.switches.find((item) => item.id === id));
   const wall = wallKey(placed.from, placed.to);
   return map.graph ? { wall } : { switch: id, wall };
+}
+
+function getIsPressedDoor(line: LineSettings | undefined) {
+  const special = line?.raw?.special ?? 0;
+  return (
+    line?.action?.trigger === "door" ||
+    (generalizedKind(special) !== null &&
+      generalizedTrigger(special).trigger === "door")
+  );
 }
 
 // Kept as linedefs and sectors, a map shows a special it can name as an
