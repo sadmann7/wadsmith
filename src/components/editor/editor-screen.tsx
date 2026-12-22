@@ -952,7 +952,7 @@ export function EditorScreen({
   const commit = (
     edited: GameMap,
     group?: string,
-    options?: { isModelChange?: boolean },
+    { label, ...options }: { isModelChange?: boolean; label?: string } = {},
   ) => {
     // An edit is made from the map as last drawn. When another landed since,
     // in the same press or from someone else, this one goes on top of it.
@@ -978,7 +978,7 @@ export function EditorScreen({
     }
     // The person's own edit ends what a browser agent was doing.
     agentSession.endRequest();
-    const step = history.record(mapRef.current, next, { group });
+    const step = history.record(mapRef.current, next, { group, label });
     showMap(next, step === undefined ? undefined : { step });
     return true;
   };
@@ -1479,7 +1479,7 @@ export function EditorScreen({
       return;
     }
     setNotice("");
-    if (!commit(combined.map)) return;
+    if (!commit(combined.map, undefined, { label: "join rooms" })) return;
     announce(`${selectedRooms.length} rooms ${done}.`);
     setSurface(null);
     setSelection([]);

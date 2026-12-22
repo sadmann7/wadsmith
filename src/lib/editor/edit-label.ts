@@ -7,7 +7,6 @@ export function describeEdit(
   after: GameMap,
   patch: MapPatch,
 ): string {
-  if (getJoinsSectors(before, after)) return "join rooms";
   const sectorSet = patch.set?.sectors;
   if (sectorSet) {
     const entries = Object.values(sectorSet);
@@ -94,20 +93,6 @@ export function describeEdit(
   if (patch.fields?.complevel !== undefined) return "compatibility";
   if (patch.fields?.name !== undefined) return "rename map";
   return "map edit";
-}
-
-// Whether a sector's walls went to another, on a map that keeps its linedefs
-// and sectors.
-function getJoinsSectors({ graph: from }: GameMap, { graph: to }: GameMap) {
-  if (!from || !to || from.sectors === to.sectors) return false;
-  const gone = Object.keys(from.sectors).filter(
-    (id) => !Object.hasOwn(to.sectors, id),
-  );
-  if (gone.length === 0) return false;
-  const sectors = new Set(gone);
-  return Object.entries(from.sides).some(
-    ([id, { sector }]) => sectors.has(sector) && Object.hasOwn(to.sides, id),
-  );
 }
 
 function describeSectorChanges(
