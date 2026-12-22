@@ -1,3 +1,4 @@
+import { hiddenLines, roomsLike } from "@/lib/graph/sector-rooms";
 import { type CustomThings, thingCategory } from "@/lib/wad/custom-things";
 
 import type {
@@ -154,15 +155,28 @@ function reachableRooms(
   const moving = movingRooms(map);
   const exits = new Map<Sector, Set<Sector>>();
   const leads = new Map<Sector, number[]>();
-  const link = (from: Sector, to: Sector) =>
-    exits.set(from, (exits.get(from) ?? new Set()).add(to));
-  for (const [wall, [a, b]] of wallOwners(map)) {
-    const line = map.lines?.[wall];
+  // A door kept as a line's action is stored shut, where a room set as a door
+  // keeps the ceiling it opens to.
+  const opened = (room: Sector) =>
+    map.graph && moving.has(room) && room.ceiling <= room.floor
+      ? { ...room, ceiling: Infinity }
+      : room;
+  const lead = (line: LineSettings | undefined, rooms: Sector[]) => {
     for (const tag of teleportTags(line)) {
-      for (const room of [a, b]) {
-        if (room) leads.set(room, [...(leads.get(room) ?? []), tag]);
+      for (const room of rooms) {
+        leads.set(room, [...(leads.get(room) ?? []), tag]);
       }
     }
+  };
+  const link = (from: Sector, to: Sector) =>
+    exits.set(from, (exits.get(from) ?? new Set()).add(to));
+  for (const { settings, front, back } of hiddenLines(map)) {
+    lead(settings, [...front, ...back]);
+  }
+  for (const [wall, owners] of wallOwners(map)) {
+    const [a, b] = owners;
+    const line = map.lines?.[wall];
+    lead(line, owners);
     if (!a || !b || a === b || getBlocksPlayer(map, line)) continue;
     for (const [from, to] of [
       [a, b],
@@ -186,9 +200,9 @@ function reachableRooms(
           continue;
         }
         const crosses = narrow
-          ? getIsWalkable([from.other, middle, to.other])
+          ? getIsWalkable([opened(from.other), middle, opened(to.other)])
           : middle.floor < from.other.floor &&
-            getIsWalkable([from.other, to.other]) &&
+            getIsWalkable([opened(from.other), opened(to.other)]) &&
             middle.ceiling - Math.max(from.other.floor, to.other.floor) >=
               playerHeight &&
             segmentDistance(from.from, from.to, to.from, to.to) <= runGap;
@@ -412,8 +426,7 @@ function movingRooms(map: GameMap) {
       moving.add(sector);
     }
   }
-  for (const [wall, { action, raw }] of Object.entries(map.lines ?? {})) {
-    const sides = owners.get(wall) ?? [];
+  const moveBy = ({ action, raw }: LineSettings, sides: Sector[]) => {
     if (action && movesSector(action.kind)) {
       if (!lineUsesTag(action)) for (const room of sides) moving.add(room);
       else if (action.tag > 0) moveTag(action.tag, action.kind);
@@ -422,6 +435,19 @@ function movingRooms(map: GameMap) {
       const kind = actionForSpecial(raw.special)?.kind;
       if (raw.tag > 0) moveTag(raw.tag, kind);
       for (const room of sides) moving.add(room);
+    }
+  };
+  for (const [wall, line] of Object.entries(map.lines ?? {})) {
+    moveBy(line, owners.get(wall) ?? []);
+  }
+  for (const { settings, front, back } of hiddenLines(map)) {
+    moveBy(settings, [...front, ...back]);
+  }
+  if (map.graph) {
+    for (const room of map.sectors) {
+      if (moving.has(room)) {
+        for (const other of roomsLike(map, room)) moving.add(other);
+      }
     }
   }
   return moving;
@@ -436,6 +462,9 @@ export function getIsApart(map: GameMap) {
     if (line?.action || (line?.raw && line.raw.special > 0)) {
       for (const owner of owners) acted.add(owner);
     }
+  }
+  for (const { front, back } of hiddenLines(map)) {
+    for (const room of [...front, ...back]) acted.add(room);
   }
   for (const thing of map.things) {
     if (!islandMarkers.has(thing.kind)) continue;

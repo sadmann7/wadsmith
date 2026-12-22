@@ -1,14 +1,27 @@
-import type { GameMap, LineActionKind, Sector } from "@/lib/map/types";
+import type {
+  GameMap,
+  LineActionKind,
+  LineSettings,
+  Sector,
+} from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
+import {
+  hiddenLines,
+  hiddenRoom,
+  roomsBeside,
+  roomsLike,
+  sectorIdOf,
+} from "@/lib/graph/sector-rooms";
 import {
   fieldValue,
   generalizedFields,
   generalizedKind,
   generalizedTrigger,
+  getIsDoorClass,
 } from "@/lib/map/boom";
 import { atLeast } from "@/lib/map/complevel";
-import { wallOwners, wallPartTexture } from "@/lib/map/geometry";
+import { wallKey, wallOwners, wallPartTexture } from "@/lib/map/geometry";
 import { actionForSpecial, lineUsesTag } from "@/lib/map/lines";
 import { parseSurface } from "@/lib/map/surfaces";
 import { buildLevel } from "@/lib/wad/compile";
@@ -47,6 +60,8 @@ interface LevelLine {
   wall: string;
 }
 
+// On a map that keeps its linedefs and sectors, a sector goes by its first
+// room.
 interface Level {
   bySector: LevelLine[][];
   fronts: Map<string, number>;
@@ -66,6 +81,9 @@ interface Shut {
 interface Movers extends Shut {
   map: GameMap;
   candidates: Map<string, Mover[]>;
+  // Rooms a door special opens on a map that keeps its linedefs and sectors,
+  // where a door is no setting of the room.
+  doors: Set<string>;
   boom: boolean;
   vanilla: boolean;
   vanillaStairs: boolean;
@@ -105,6 +123,11 @@ export function getIsMover(map: GameMap, id: string) {
   return getIsDoor(map, id) || moversOf(map).candidates.has(id);
 }
 
+// Whether a room opens as a door, rather than moving as a floor or a lift.
+export function getOpensAsDoor(map: GameMap, id: string) {
+  return getIsDoor(map, id) || moversOf(map).doors.has(id);
+}
+
 // The mover a surface belongs to. A wall stands for the mover behind it before
 // the room it is in, so a door's face opens the door, and a room moved from
 // another, like a step of a stair, stands for the room its mover starts in.
@@ -115,8 +138,11 @@ export function moverAt(
 ) {
   const surface = key ? parseSurface(key) : null;
   if (!surface || surface.kind === "thing") return null;
-  const of = (id: string) =>
-    getIsMover(map, id) ? id : (movedByOf(map, textures).get(id) ?? null);
+  const of = (id: string) => {
+    const mover = getIsMover(map, id) ? id : movedByOf(map, textures).get(id);
+    const room = map.sectors.find((sector) => sector.id === mover);
+    return room ? leadRoom(map, room).id : null;
+  };
   const behind =
     surface.kind === "wall"
       ? wallOwners(map)
@@ -236,9 +262,9 @@ function planOf(map: GameMap, id: string, textures?: GameTextures) {
   const room = shut.get(id);
   let best: { moves: Moves; gap: number } | null = null;
   for (const mover of room ? (candidates.get(id) ?? []) : []) {
-    const start = defined(room);
+    const start = defined(shut.get(leadRoom(map, defined(room)).id));
     const moves = mover.work(start, textures ?? null);
-    const move = moves.get(id);
+    const move = moves.get(start.id);
     const settled: Heights = move ? settle(start, move, boom) : {};
     const floor = settled.floor ?? start.floor;
     const ceiling = settled.ceiling ?? start.ceiling;
@@ -246,9 +272,25 @@ function planOf(map: GameMap, id: string, textures?: GameTextures) {
       best = { moves, gap: ceiling - floor };
     }
   }
-  const plan = best?.moves ?? null;
+  const plan = best && withLikeRooms(map, best.moves);
   plans.set(id, plan);
   return plan;
+}
+
+// The room that stands for a sector drawn as several.
+function leadRoom(map: GameMap, room: Sector) {
+  return roomsLike(map, room)[0];
+}
+
+function withLikeRooms(map: GameMap, moves: Moves): Moves {
+  if (!map.graph) return moves;
+  const all: Moves = new Map();
+  for (const sector of map.sectors) {
+    const move = moves.get(sector.id);
+    if (!move) continue;
+    for (const { id } of roomsLike(map, sector)) all.set(id, move);
+  }
+  return all;
 }
 
 function movedByOf(map: GameMap, textures?: GameTextures) {
@@ -284,6 +326,17 @@ function shutOf(map: GameMap): Shut {
     around.set(a.id, [...(around.get(a.id) ?? []), b]);
     around.set(b.id, [...(around.get(b.id) ?? []), a]);
   }
+  if (map.graph) {
+    for (const { id } of map.sectors) {
+      const beside = roomsBeside(map, map.graph, sectorIdOf(map, id));
+      if (beside) {
+        around.set(
+          id,
+          beside.map((room) => shut.get(room.id) ?? room),
+        );
+      }
+    }
+  }
   const result = {
     shut,
     around,
@@ -314,12 +367,13 @@ function moversOf(map: GameMap): Movers {
     ...shutOf(map),
     map,
     candidates: new Map(),
+    doors: new Set(),
     boom: atLeast(complevel, "boom"),
     vanilla: complevel === "vanilla",
     vanillaStairs: complevel === "vanilla" || complevel === "mbf",
     level,
   };
-  const tagged = (tag: number) =>
+  const tagged = (tag = 0) =>
     tag > 0
       ? map.sectors.filter((sector) => sector.tag === tag && !sector.door)
       : [];
@@ -332,31 +386,45 @@ function moversOf(map: GameMap): Movers {
     const flipped =
       first.door || (!second.door && map.lines?.[wall]?.front === second.id);
     const room = flipped ? first : second;
-    return room.door ? [] : [room];
+    return room.door ? [] : roomsLike(map, room);
   };
-  for (const wall of Object.keys(map.lines ?? {}).toSorted()) {
-    const { action, raw } = map.lines?.[wall] ?? {};
+  const addLine = (
+    wall: string,
+    { action, raw }: LineSettings,
+    pressed: () => Sector[],
+  ) => {
     const named =
       action ?? (raw?.special ? actionForSpecial(raw.special, raw.tag) : null);
+    const special = raw?.special ?? 0;
+    const trigger = named
+      ? named.trigger
+      : generalizedKind(special) && generalizedTrigger(special).trigger;
     let work: Mover["work"] | null = null;
     let starts: Sector[] = [];
-    if (named) {
+    if (map.graph && getOpensDoor(movers, named?.kind ?? null, special)) {
+      starts = trigger === "door" ? pressed() : tagged(named?.tag ?? raw?.tag);
+      work = openDoor(movers);
+      for (const { id } of starts) movers.doors.add(id);
+    } else if (named) {
       starts = tagged(named.tag);
       work = lineUsesTag(named)
         ? vanillaWork(movers, named.kind, wall, starts)
         : null;
-    } else if (movers.boom && raw?.special && generalizedKind(raw.special)) {
-      starts =
-        generalizedTrigger(raw.special).trigger === "door"
-          ? behind(wall)
-          : tagged(raw.tag);
-      work = boomWork(movers, raw.special, wall, starts);
+    } else if (movers.boom && generalizedKind(special)) {
+      starts = trigger === "door" ? pressed() : tagged(raw?.tag);
+      work = boomWork(movers, special, wall, starts);
     }
-    if (!work) continue;
+    if (!work) return;
     for (const start of starts) {
       const list = movers.candidates.get(start.id) ?? [];
       movers.candidates.set(start.id, [...list, { work }]);
     }
+  };
+  for (const wall of Object.keys(map.lines ?? {}).toSorted()) {
+    addLine(wall, map.lines?.[wall] ?? {}, () => behind(wall));
+  }
+  for (const { id, settings, back } of hiddenLines(map)) {
+    addLine(id, settings, () => back);
   }
   for (const sector of map.sectors) {
     if (!sector.lift || sector.door) continue;
@@ -382,6 +450,38 @@ function moversOf(map: GameMap): Movers {
   return movers;
 }
 
+const openingDoors = new Set<LineActionKind>([
+  "door-raise",
+  "door-open",
+  "door-raise-fast",
+  "door-open-fast",
+]);
+
+// Whether a special opens a door. One that only shuts it leaves it as it is.
+function getOpensDoor(
+  { boom }: Movers,
+  kind: LineActionKind | null,
+  special: number,
+) {
+  if (kind) return openingDoors.has(kind);
+  const generalized = boom ? generalizedKind(special) : null;
+  if (!generalized || !getIsDoorClass(generalized)) return false;
+  const door = generalizedFields(special).find(({ id }) => id === "kind");
+  return door !== undefined && fieldValue(special, door) < 2;
+}
+
+function openDoor(movers: Movers): Mover["work"] {
+  return (room) => {
+    const beside = movers.around.get(room.id) ?? [];
+    if (beside.length === 0) return still;
+    const { lowestCeiling } = nearby(room, beside);
+    return raiseCeiling(
+      room,
+      Math.max(room.floor, lowestCeiling - doorClearance),
+    );
+  };
+}
+
 // Each room's lines in linedef order, as the engine groups them, and the
 // room in front of each wall, or null when the map doesn't build.
 function levelOf(map: GameMap): Level | null {
@@ -389,18 +489,45 @@ function levelOf(map: GameMap): Level | null {
     const { lines } = buildLevel(map);
     const bySector: LevelLine[][] = map.sectors.map(() => []);
     const fronts = new Map<string, number>();
-    for (const { frontSector, backSector, wall } of lines) {
-      const line = { front: frontSector, back: backSector, wall };
-      fronts.set(wall, frontSector);
-      bySector[frontSector].push(line);
-      if (backSector !== null && backSector !== frontSector) {
-        bySector[backSector].push(line);
-      }
+    const leads = leadIndices(map);
+    for (const { frontSector, backSector, wall } of inFileOrder(map, lines)) {
+      const front = leads[frontSector];
+      const back = backSector === null ? null : leads[backSector];
+      const line = { front, back, wall };
+      fronts.set(wall, front);
+      bySector[front].push(line);
+      if (back !== null && back !== front) bySector[back].push(line);
     }
     return { bySector, fronts };
   } catch {
     return null;
   }
+}
+
+// Actions that look for a sector's first line go by the order linedefs are
+// saved in.
+function inFileOrder<T extends { wall: string }>(
+  { graph }: GameMap,
+  lines: T[],
+) {
+  if (!graph) return lines;
+  const order = new Map(
+    Object.values(graph.lines).map(({ from, to }, index) => [
+      wallKey(from, to),
+      index,
+    ]),
+  );
+  const last = order.size;
+  return lines.toSorted(
+    (a, b) => (order.get(a.wall) ?? last) - (order.get(b.wall) ?? last),
+  );
+}
+
+function leadIndices(map: GameMap) {
+  const indices = new Map(map.sectors.map(({ id }, index) => [id, index]));
+  return map.sectors.map((room) =>
+    defined(indices.get(leadRoom(map, room).id)),
+  );
 }
 
 const still: Moves = new Map();
@@ -455,6 +582,14 @@ function vanillaWork(
 }
 
 function frontOf(movers: Movers, wall: string) {
+  const { graph } = movers.map;
+  const hidden = hiddenLines(movers.map).find(({ id }) => id === wall);
+  if (graph && hidden) {
+    const [room] = hidden.front;
+    return room
+      ? defined(movers.shut.get(room.id))
+      : hiddenRoom(graph, hidden.frontSector);
+  }
   const index = movers.level()?.fronts.get(wall);
   return index === undefined
     ? null
@@ -772,9 +907,10 @@ function stairsWork(
 
 function lineStairs(movers: Movers, starts: Sector[], options: StairOptions) {
   const { map, shut } = movers;
-  const indices = starts
-    .map((start) => map.sectors.findIndex((sector) => sector.id === start.id))
-    .toSorted((a, b) => a - b);
+  const leads = new Set(starts.map((start) => leadRoom(map, start).id));
+  const indices = map.sectors.flatMap(({ id }, index) =>
+    leads.has(id) ? [index] : [],
+  );
   const moving = new Set<string>();
   const built = new Map<string, Moves>();
   let at = -1;
@@ -896,9 +1032,11 @@ function shortestTexture(
     }
     return vanilla ? (textures.height(first) ?? Infinity) : Infinity;
   };
+  const own = defined(map.sectors.find(({ id }) => id === room.id));
+  const like = new Set(roomsLike(map, own));
   let least = Infinity;
   for (const [wall, [one, other]] of wallOwners(map)) {
-    if (!other || (one.id !== room.id && other.id !== room.id)) continue;
+    if (!other || (!like.has(one) && !like.has(other))) continue;
     if (one === other) {
       least = Math.min(least, heightOf("-"));
       continue;
