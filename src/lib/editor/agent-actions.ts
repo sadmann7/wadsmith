@@ -1041,7 +1041,7 @@ export const agentActions: AgentAction[] = [
       if (!drawn) {
         throw new Error(
           strokeOnMap(map, stroke) === "blocked"
-            ? "That stroke would leave a room open, so nothing changed. Keep it further from the corners and walls it runs beside."
+            ? "That stroke would leave a room open or cut off a sliver, so nothing changed. Keep it further from the corners and walls it runs beside."
             : "That stroke closes nothing and lies in no room, so nothing changed. Run it from wall to wall, or back to where it starts.",
         );
       }
