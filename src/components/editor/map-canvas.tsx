@@ -431,7 +431,7 @@ export const MapCanvas = React.memo(function MapCanvas({
             ? "Arrow keys move the drawing cursor by the grid step. Enter or Space places a point, and Enter on the last point finishes the line. Escape stops drawing."
             : `Alt and an arrow key pick the nearest ${pickedInMode[props.editMode ?? "vertices"]} that way.${props.editMode === "sectors" ? "" : " Rooms are picked in sector mode."}`
       }
-      className="map"
+      className="map [container-type:inline-size]"
       map={map}
       data-crowded={crowded ? "" : undefined}
       data-far={far ? "" : undefined}
@@ -536,7 +536,7 @@ export const MapCanvas = React.memo(function MapCanvas({
         {ports}
         <MapMarquee className="map-marquee" />
         <MapCursor className="pointer-events-none size-3 origin-center [transform:translate(-50%,-50%)_scale(calc(1/var(--canvas-zoom,1)))] rounded-full border-2 border-primary bg-background/80 shadow-sm" />
-        <MapMeasure className="pointer-events-none origin-top-left [transform:scale(calc(1/var(--canvas-zoom,1)))_translate(12px,12px)] rounded-[3px] border border-border bg-popover px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-foreground after:content-[attr(data-measure)]" />
+        <MapMeasure className="pointer-events-none z-10 origin-top-left [transform:scale(calc(1/var(--canvas-zoom,1)))_translate(min(12px,calc(100cqw-var(--screen-x,0px)-100%-8px)),12px)] rounded-[3px] border border-border bg-popover px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-foreground after:content-[attr(data-measure)]" />
         {map.notes?.map((note) => (
           <MapMarker
             key={note.id}

@@ -2968,6 +2968,7 @@ export const mapEditor = definePrimitive({
         cursor: whole,
         highlightedWall: whole,
         drawShape: whole,
+        viewport: whole,
       }),
       attrs: (state) => measureAttrs(state),
       live: live<MapEditorState, unknown, {}>((state) => measureAttrs(state)),
@@ -3432,12 +3433,14 @@ function cursorAttrs(state: MapEditorState) {
 
 function measureAttrs(state: MapEditorState) {
   const measure = measureOf(state);
+  const { x, zoom } = state.viewport;
   return {
     "data-measure": measure?.text ?? "",
     style: css({
       position: "absolute",
       left: `${measure?.at.x ?? 0}px`,
       top: `${measure?.at.y ?? 0}px`,
+      "--screen-x": `${(measure?.at.x ?? 0) * zoom + x}px`,
       visibility: measure ? undefined : "hidden",
       "pointer-events": "none",
     }),
