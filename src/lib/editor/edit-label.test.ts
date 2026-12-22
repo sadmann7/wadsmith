@@ -1,10 +1,18 @@
 import { diffMaps } from "@rooms/map-patch";
 import { describe, expect, it } from "vitest";
 
+import type { GameMap } from "@/lib/map/types";
+
+import { graphFromRooms } from "@/lib/graph/convert";
+import { joinOnMap, mergeOnMap } from "@/lib/graph/graph-edits";
+import { landRoomEdit } from "@/lib/graph/room-edits";
+import { graphMap } from "@/lib/graph/rooms-view";
+import { twoRooms } from "@/lib/graph/test-maps";
 import {
   addRoom,
   addThing,
   defaultDoor,
+  removeSector,
   removeThing,
   setRoomDoor,
   setRoomWalls,
@@ -73,5 +81,16 @@ describe("describeEdit", () => {
       "move thing",
     );
     expect(labelOf(removeThing(testMap, "imp-1"))).toBe("delete thing");
+  });
+
+  it("names joining and merging apart from deleting on a map kept as sectors", () => {
+    const map = graphMap(graphFromRooms(twoRooms), twoRooms);
+    const labelOf = (next: { map: GameMap } | { problem: string }) =>
+      "map" in next && describeEdit(map, next.map, diffMaps(map, next.map));
+    expect(labelOf(joinOnMap(map, ["s1", "s2"]))).toBe("join rooms");
+    expect(labelOf(mergeOnMap(map, ["s1", "s2"]))).toBe("join rooms");
+    expect(labelOf(landRoomEdit(map, removeSector(map, "s2")))).toBe(
+      "delete room",
+    );
   });
 });

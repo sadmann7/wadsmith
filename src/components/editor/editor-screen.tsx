@@ -1469,7 +1469,7 @@ export function EditorScreen({
     setSelection([]);
     setActiveSector(joined.id);
   };
-  const combineSelection = (combine: typeof joinOnMap) => {
+  const combineSelection = (combine: typeof joinOnMap, done: string) => {
     const combined = combine(
       map,
       selectedRooms.map((room) => room.id),
@@ -1480,18 +1480,20 @@ export function EditorScreen({
     }
     setNotice("");
     if (!commit(combined.map)) return;
+    announce(`${selectedRooms.length} rooms ${done}.`);
     setSurface(null);
     setSelection([]);
     setActiveSector(combined.rooms[0] ?? null);
   };
   useShortcut(
     shortcutKeys.joinRooms,
-    () => (map.graph ? combineSelection(mergeOnMap) : joinSelection()),
+    () =>
+      map.graph ? combineSelection(mergeOnMap, "merged") : joinSelection(),
     shortcut("joinRooms", () => modeKeys() && selectedRooms.length > 1),
   );
   useShortcut(
     shortcutKeys.joinSectors,
-    () => combineSelection(joinOnMap),
+    () => combineSelection(joinOnMap, "now move and light as one"),
     shortcut(
       "joinSectors",
       () => modeKeys() && Boolean(map.graph) && selectedRooms.length > 1,
