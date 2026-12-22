@@ -19,10 +19,12 @@ import {
   stopGames,
   waitForPlay,
 } from "@/lib/engine/test-engine";
+import { wallKey } from "@/lib/map/geometry";
 import { parseMapFile, serializeMap } from "@/lib/map/storage";
 import { validateMap } from "@/lib/map/validate";
 import { compileMap } from "@/lib/wad/compile";
 
+import { turnLine } from "./commands";
 import { graphFromRooms } from "./convert";
 import { demoRooms } from "./demo";
 import { graphMap } from "./rooms-view";
@@ -207,6 +209,56 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
     const painted = lowerOf("BIGDOOR2");
     expect(painted.lower).toBe("BIGDOOR2");
     expect(lowerOf("-", painted.map).lower).toBe("-");
+  });
+
+  it.each([
+    [undefined, 1],
+    ["blue", 26],
+  ])("opens a shut door face again as advised, with key %s", (key, special) => {
+    const door = run(rooms, "addDoor", { wall: "v2|v3" });
+    const faces = Object.entries(defined(door.map.lines)).filter(
+      ([, line]) => line.action,
+    );
+    expect(faces).toHaveLength(2);
+    for (const [wall] of faces) {
+      const shut = run(door.map, "setLineFlags", { wall, shut: true }).map;
+      const graph = defined(shut.graph);
+      const id = defined(
+        Object.keys(graph.lines).find((item) => {
+          const { from, to } = graph.lines[item];
+          return wallKey(from, to) === wall;
+        }),
+      );
+      const turned = graphMap(turnLine(graph, id), shut);
+      for (const trigger of ["door", undefined]) {
+        for (const map of [shut, turned]) {
+          const opened = run(map, "setLineAction", {
+            wall,
+            kind: "door-raise",
+            trigger,
+            key,
+          }).map;
+          const { lines, sides } = defined(opened.graph);
+          const line = lines[id];
+          expect(line).toMatchObject({ special, tag: 0 });
+          expect(sides[defined(line.back)].sector).toBe(door.result);
+        }
+      }
+    }
+  });
+
+  it("keeps a linedef's stored numbers past the format's limit", () => {
+    const graph = defined(rooms.graph);
+    const [id, line] = Object.entries(graph.lines)[0];
+    const map = graphMap(
+      { ...graph, lines: { ...graph.lines, [id]: { ...line, flags: 0x8001 } } },
+      rooms,
+    );
+    const { map: next } = run(map, "setLinedef", { line: id, tag: 3 });
+    expect(defined(next.graph).lines[id]).toMatchObject({
+      flags: 0x8001,
+      tag: 3,
+    });
   });
 
   it("keeps an exit when a new special can't go on its wall", () => {

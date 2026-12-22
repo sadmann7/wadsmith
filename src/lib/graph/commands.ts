@@ -255,6 +255,21 @@ export function updateLine(
   };
 }
 
+// Faces a two-sided line the other way, so a special it takes is worked from
+// its other side.
+export function turnLine(graph: MapGraph, id: string): MapGraph {
+  const line = graph.lines[id];
+  if (!line || line.back === null) return graph;
+  const { from, to, front, back } = line;
+  return {
+    ...graph,
+    lines: {
+      ...graph.lines,
+      [id]: { ...line, from: to, to: from, front: back, back: front },
+    },
+  };
+}
+
 // Why a move would leave geometry the game can't build, or null. Only the
 // lines at the moved vertices are tested against the rest.
 export function moveProblem(

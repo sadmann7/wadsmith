@@ -19,6 +19,7 @@ import type {
 import { defined } from "@/lib/defined";
 import {
   newRoomTextures,
+  turnLine,
   updateLine as updateLinedef,
 } from "@/lib/graph/commands";
 import {
@@ -1087,11 +1088,9 @@ export const agentActions: AgentAction[] = [
       const { special, tag, flags, back } = graph.lines[id];
       const twoSided = back === null ? 0 : lineTwoSided;
       const wanted = {
-        special: number(args, "special", 0, wordLimit, special),
-        tag: number(args, "tag", 0, wordLimit, tag),
-        flags:
-          (number(args, "flags", 0, wordLimit, flags) & ~lineTwoSided) |
-          twoSided,
+        special: numberOr(special, args, "special"),
+        tag: numberOr(tag, args, "tag"),
+        flags: (numberOr(flags, args, "flags") & ~lineTwoSided) | twoSided,
       };
       if (
         wanted.special === special &&
@@ -1251,7 +1250,7 @@ export const agentActions: AgentAction[] = [
     run: (map, args, context) => {
       const key = findWall(map, args.wall);
       const kind = choice(args, "kind", lineActionKinds);
-      const line = describeLine(map, key, "");
+      const line = lineToPress(map, key, args);
       const fresh = newLineAction(line, kind);
       const wanted = {
         ...fresh,
@@ -1269,6 +1268,12 @@ export const agentActions: AgentAction[] = [
         !triggersFor(kind, line).includes(wanted.trigger)
       ) {
         throw new Error(refusedTrigger(kind, wanted.trigger, line));
+      }
+      if (line.isTurned && map.graph && action.trigger === "door") {
+        const { graph } = map;
+        const facing = graphMap(turnLine(graph, findLinedef(graph, key)), map);
+        const acted = updateLine(facing, key, { ...soleSpecial, action });
+        return { map: landed(facing, acted) };
       }
       const acted = updateLine(map, key, { ...soleSpecial, action });
       const { label } = lineActions[kind];
@@ -2693,6 +2698,26 @@ function lineActionAdvice(map: GameMap) {
     : "";
 }
 
+// Kept as linedefs and sectors, no room is marked as a door, so a pressed line
+// opens the sector behind it. One with the shut sector in front has to turn.
+function lineToPress(map: GameMap, wall: string, args: Args) {
+  const line = { ...describeLine(map, wall, ""), isTurned: false };
+  const { front, back } = line;
+  if (!map.graph || !back || back === front) return line;
+  const isBeside = getIsShut(front) || getIsShut(back);
+  const isPressed =
+    args.trigger === undefined
+      ? args.room === undefined && isBeside
+      : args.trigger === "door";
+  if (!isPressed) return line;
+  const isTurned = getIsShut(front) && !getIsShut(back);
+  return { ...line, doorBehind: true, isTurned };
+}
+
+function getIsShut({ floor, ceiling }: Sector) {
+  return ceiling <= floor;
+}
+
 function findThing(map: GameMap, value: unknown) {
   const thing = map.things.find((item) => item.id === value);
   if (!thing) throw new Error(`No thing "${label(value)}".`);
@@ -3182,6 +3207,12 @@ function number(
     throw new Error(`"${name}" must be ${range}.`);
   }
   return value;
+}
+
+// The number given, or the one stored, which an import can bring in past the
+// limit.
+function numberOr(stored: number, args: Args, name: string) {
+  return args[name] === undefined ? stored : number(args, name, 0, wordLimit);
 }
 
 // A number that names something, like a special or a tag, so a value past
