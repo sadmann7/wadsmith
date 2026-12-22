@@ -1,12 +1,23 @@
-import type { GameMap, LineActionKind, Sector } from "@/lib/map/types";
+import type {
+  GameMap,
+  LineActionKind,
+  LineSettings,
+  Sector,
+} from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
-import { roomsBeside, roomsLike, sectorIdOf } from "@/lib/graph/sector-rooms";
+import {
+  hiddenLines,
+  roomsBeside,
+  roomsLike,
+  sectorIdOf,
+} from "@/lib/graph/sector-rooms";
 import {
   fieldValue,
   generalizedFields,
   generalizedKind,
   generalizedTrigger,
+  getIsDoorClass,
 } from "@/lib/map/boom";
 import { atLeast } from "@/lib/map/complevel";
 import { wallOwners, wallPartTexture } from "@/lib/map/geometry";
@@ -124,8 +135,12 @@ export function moverAt(
 ) {
   const surface = key ? parseSurface(key) : null;
   if (!surface || surface.kind === "thing") return null;
-  const of = (id: string) =>
-    getIsMover(map, id) ? id : (movedByOf(map, textures).get(id) ?? null);
+  const of = (id: string) => {
+    const mover = getIsMover(map, id) ? id : movedByOf(map, textures).get(id);
+    const room = map.sectors.find((sector) => sector.id === mover);
+    // Every floor of a sector stands for one mover.
+    return room ? roomsLike(map, room)[0].id : null;
+  };
   const behind =
     surface.kind === "wall"
       ? wallOwners(map)
@@ -351,7 +366,7 @@ function moversOf(map: GameMap): Movers {
     vanillaStairs: complevel === "vanilla" || complevel === "mbf",
     level,
   };
-  const tagged = (tag: number) =>
+  const tagged = (tag = 0) =>
     tag > 0
       ? map.sectors.filter((sector) => sector.tag === tag && !sector.door)
       : [];
@@ -366,34 +381,43 @@ function moversOf(map: GameMap): Movers {
     const room = flipped ? first : second;
     return room.door ? [] : roomsLike(map, room);
   };
-  for (const wall of Object.keys(map.lines ?? {}).toSorted()) {
-    const { action, raw } = map.lines?.[wall] ?? {};
+  const addLine = (
+    wall: string,
+    { action, raw }: LineSettings,
+    pressed: () => Sector[],
+  ) => {
     const named =
       action ?? (raw?.special ? actionForSpecial(raw.special, raw.tag) : null);
+    const special = raw?.special ?? 0;
+    const trigger = named
+      ? named.trigger
+      : generalizedKind(special) && generalizedTrigger(special).trigger;
     let work: Mover["work"] | null = null;
     let starts: Sector[] = [];
-    const doorWork = map.graph && named ? graphDoor(movers, named.kind) : null;
-    if (named && doorWork) {
-      starts = named.trigger === "door" ? behind(wall) : tagged(named.tag);
-      work = doorWork;
+    if (map.graph && getOpensDoor(movers, named?.kind ?? null, special)) {
+      starts = trigger === "door" ? pressed() : tagged(named?.tag ?? raw?.tag);
+      work = openDoor(movers);
       for (const { id } of starts) movers.doors.add(id);
     } else if (named) {
       starts = tagged(named.tag);
       work = lineUsesTag(named)
         ? vanillaWork(movers, named.kind, wall, starts)
         : null;
-    } else if (movers.boom && raw?.special && generalizedKind(raw.special)) {
-      starts =
-        generalizedTrigger(raw.special).trigger === "door"
-          ? behind(wall)
-          : tagged(raw.tag);
-      work = boomWork(movers, raw.special, wall, starts);
+    } else if (movers.boom && generalizedKind(special)) {
+      starts = trigger === "door" ? pressed() : tagged(raw?.tag);
+      work = boomWork(movers, special, wall, starts);
     }
-    if (!work) continue;
+    if (!work) return;
     for (const start of starts) {
       const list = movers.candidates.get(start.id) ?? [];
       movers.candidates.set(start.id, [...list, { work }]);
     }
+  };
+  for (const wall of Object.keys(map.lines ?? {}).toSorted()) {
+    addLine(wall, map.lines?.[wall] ?? {}, () => behind(wall));
+  }
+  for (const { id, settings, back } of hiddenLines(map)) {
+    addLine(id, settings, () => back);
   }
   for (const sector of map.sectors) {
     if (!sector.lift || sector.door) continue;
@@ -419,28 +443,36 @@ function moversOf(map: GameMap): Movers {
   return movers;
 }
 
-function graphDoor(movers: Movers, kind: LineActionKind): Mover["work"] | null {
-  switch (kind) {
-    case "door-raise":
-    case "door-open":
-    case "door-raise-fast":
-    case "door-open-fast":
-      return (room) => {
-        const beside = movers.around.get(room.id) ?? [];
-        if (beside.length === 0) return still;
-        const { lowestCeiling } = nearby(room, beside);
-        return raiseCeiling(
-          room,
-          Math.max(room.floor, lowestCeiling - doorClearance),
-        );
-      };
-    case "door-close":
-    case "door-close-wait":
-    case "door-close-fast":
-      return (room) => lowerCeiling(room, room.floor);
-    default:
-      return null;
-  }
+const openingDoors = new Set<LineActionKind>([
+  "door-raise",
+  "door-open",
+  "door-raise-fast",
+  "door-open-fast",
+]);
+
+// Whether a special opens a door. One that only shuts it leaves it as it is.
+function getOpensDoor(
+  { boom }: Movers,
+  kind: LineActionKind | null,
+  special: number,
+) {
+  if (kind) return openingDoors.has(kind);
+  const generalized = boom ? generalizedKind(special) : null;
+  if (!generalized || !getIsDoorClass(generalized)) return false;
+  const door = generalizedFields(special).find(({ id }) => id === "kind");
+  return door !== undefined && fieldValue(special, door) < 2;
+}
+
+function openDoor(movers: Movers): Mover["work"] {
+  return (room) => {
+    const beside = movers.around.get(room.id) ?? [];
+    if (beside.length === 0) return still;
+    const { lowestCeiling } = nearby(room, beside);
+    return raiseCeiling(
+      room,
+      Math.max(room.floor, lowestCeiling - doorClearance),
+    );
+  };
 }
 
 // Each room's lines in linedef order, as the engine groups them, and the

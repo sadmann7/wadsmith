@@ -1,8 +1,8 @@
-import type { GameMap, Sector } from "@/lib/map/types";
+import type { GameMap, LineSettings, Sector } from "@/lib/map/types";
 
 import type { MapGraph } from "./types";
 
-import { sectorOfRoom } from "./rooms-view";
+import { lineView, roomsView, sectorOfRoom } from "./rooms-view";
 
 const cache = new WeakMap<GameMap, Map<string, Sector[]>>();
 
@@ -29,6 +29,42 @@ export function roomsLike(map: GameMap, room: Sector): Sector[] {
 
 export function sectorIdOf({ graph }: GameMap, room: string) {
   return (graph && sectorOfRoom(graph, room)) ?? room;
+}
+
+export interface HiddenLine {
+  id: string;
+  settings: LineSettings;
+  // The rooms of the sector on each side.
+  front: Sector[];
+  back: Sector[];
+}
+
+const hiddenCache = new WeakMap<GameMap, HiddenLine[]>();
+
+// The lines with a special that no wall of a room shows, which still work the
+// sectors they name.
+export function hiddenLines(map: GameMap): HiddenLine[] {
+  const { graph } = map;
+  if (!graph) return [];
+  const cached = hiddenCache.get(map);
+  if (cached) return cached;
+  const shown = roomsView(graph).lines;
+  const roomsOf = (side: string | null) =>
+    (side !== null && roomsBySector(map).get(graph.sides[side].sector)) || [];
+  const hidden = Object.entries(graph.lines).flatMap(([id, line]) =>
+    line.special > 0 && !shown.has(id)
+      ? [
+          {
+            id,
+            settings: lineView(line),
+            front: roomsOf(line.front),
+            back: roomsOf(line.back),
+          },
+        ]
+      : [],
+  );
+  hiddenCache.set(map, hidden);
+  return hidden;
 }
 
 // The rooms beside a sector, or for a sector no room shows, a stand-in with

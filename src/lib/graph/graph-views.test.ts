@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { GameMap } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
-import { updateLine } from "@/lib/map/edit";
+import { defaultDoor, updateLine } from "@/lib/map/edit";
 import { wallKey } from "@/lib/map/geometry";
 import { findUnreachable } from "@/lib/map/reach";
 import { soundReach } from "@/lib/map/sound";
@@ -113,5 +113,124 @@ describe("the views of a map that keeps its linedefs and sectors", () => {
       ["s1", "heard"],
       ["s2", "muffled"],
     ]);
+  });
+
+  it.each(["use", "switch"] as const)(
+    "opens a Boom door set off by %s, and leaves one that only shuts alone",
+    (opensBy) => {
+      const rooms: GameMap = {
+        ...testMap,
+        complevel: "boom",
+        sectors: testMap.sectors.map((room) =>
+          room.door ? { ...room, door: { ...room.door, opensBy } } : room,
+        ),
+        switches: opensBy === "use" ? [] : testMap.switches,
+      };
+      const index = rooms.sectors.findIndex((room) => room.door);
+      const map = kept(rooms);
+      const { id, floor } = map.sectors[index];
+      const trigger = opensBy === "use" ? 7 : 3;
+      const withSpecial = (special: number) => {
+        const graph = defined(map.graph);
+        const lines = Object.fromEntries(
+          Object.entries(graph.lines).map(([key, line]) => [
+            key,
+            line.special > 0 ? { ...line, special: special | trigger } : line,
+          ]),
+        );
+        return graphMap({ ...graph, lines }, map);
+      };
+      const height = (shown: GameMap) => shown.sectors[index].ceiling;
+      const open = height(withMovers(map, [id]));
+      expect(open).toBeGreaterThan(floor);
+      for (const special of [0x3c00, 0x3a50]) {
+        const boom = withSpecial(special);
+        expect(getOpensAsDoor(boom, id)).toBe(true);
+        expect(height(withMovers(boom, [id]))).toBe(open);
+      }
+      expect(getOpensAsDoor(withSpecial(0x3c60), id)).toBe(false);
+    },
+  );
+
+  it("reaches over a gap beside a shut door", () => {
+    const xs = [0, 128, 144, 152, 280];
+    const vertices = Object.fromEntries(
+      xs.flatMap((x, index) => [
+        [`t${index}`, { x, y: 0 }],
+        [`b${index}`, { x, y: 128 }],
+      ]),
+    );
+    const [plain] = twoRooms.sectors;
+    const rooms: GameMap = {
+      vertices,
+      sectors: xs.slice(1).map((_, index) => ({
+        ...plain,
+        id: `r${index}`,
+        name: `r${index}`,
+        vertices: [`t${index}`, `t${index + 1}`, `b${index + 1}`, `b${index}`],
+        ...(index === 1 ? { door: defaultDoor } : {}),
+        ...(index === 2 ? { floor: -64 } : {}),
+      })),
+      things: [
+        { id: "start", kind: "player", x: 64, y: 64, angle: 0 },
+        { id: "far", kind: "blue-armor", x: 216, y: 64, angle: 0 },
+      ],
+      switches: [],
+    };
+    expect(findUnreachable(rooms)?.things).toEqual([]);
+    // A switch opens the door, so no line beside the gap has an action.
+    const map = kept(rooms);
+    const graph = defined(map.graph);
+    const [first] = Object.keys(graph.lines);
+    const switched = graphMap(
+      {
+        ...graph,
+        sectors: { ...graph.sectors, s2: { ...graph.sectors.s2, tag: 1 } },
+        lines: Object.fromEntries(
+          Object.entries(graph.lines).map(([id, line]) => [
+            id,
+            {
+              ...line,
+              special: id === first ? 103 : 0,
+              tag: id === first ? 1 : 0,
+            },
+          ]),
+        ),
+      },
+      map,
+    );
+    expect(findUnreachable(switched)?.things).toEqual([]);
+  });
+
+  it("works a sector from any of its floors", () => {
+    expect(moverAt(yard, "floor:s2")).toBe("s2");
+    expect(moverAt(yard, "floor:s2_2")).toBe("s2");
+  });
+
+  it("works a sector from a line no room shows", () => {
+    const graph = defined(yard.graph);
+    const [id, line] = defined(
+      Object.entries(graph.lines).find(([, { special }]) => special > 0),
+    );
+    const extra = "l999";
+    const hidden = graphMap(
+      {
+        ...graph,
+        lines: {
+          ...graph.lines,
+          [id]: { ...line, special: 0, tag: 0 },
+          [extra]: { ...line, front: "d998", back: "d999" },
+        },
+        sides: {
+          ...graph.sides,
+          d998: graph.sides[line.front],
+          d999: graph.sides[defined(line.back)],
+        },
+      },
+      yard,
+    );
+    const shown = Object.values(hidden.lines ?? {});
+    expect(shown.some(({ action, raw }) => action || raw?.special)).toBe(false);
+    expect(floorOf(withMovers(hidden, ["s2"]), "s2")).toBe(-96);
   });
 });
