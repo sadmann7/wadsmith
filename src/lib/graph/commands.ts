@@ -540,7 +540,7 @@ function bareLinesInside(draft: GraphDraft, sectors: Set<string>) {
   const inside = new Map<string, string>();
   for (const id of lines) {
     const line = recordOf(draft, "lines", id);
-    if (!line || line.back === null) continue;
+    if (!line || line.back === null || line.special !== 0) continue;
     const front = known(draft, "sides", line.front);
     const back = known(draft, "sides", line.back);
     if (front.sector === back.sector && getIsBare(front) && getIsBare(back)) {
@@ -575,13 +575,15 @@ function getIsBare({ upper, lower, middle }: GraphSide) {
 // The texture a sector had most on its walls before the edit, or on its steps
 // when it has no walls.
 function wallOf(draft: GraphDraft, sector: string) {
-  const { sides } = draft.index.graph;
+  const { graph, sideLines } = draft.index;
   const walls = new Map<string, number>();
   const steps = new Map<string, number>();
   for (const { outline, holes } of draft.index.regions.get(sector) ?? []) {
     for (const id of [outline, ...holes].flatMap((loop) => loop.sides)) {
-      countTexture(walls, sides[id].middle);
-      countTexture(steps, sides[id].lower);
+      const { middle, lower } = graph.sides[id];
+      const line = graph.lines[sideLines.get(id) ?? ""];
+      if (line?.back === null) countTexture(walls, middle);
+      else countTexture(steps, lower);
     }
   }
   const [most] = [...(walls.size > 0 ? walls : steps)].toSorted(
