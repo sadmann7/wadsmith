@@ -1,3 +1,4 @@
+import { roomsLike } from "@/lib/graph/sector-rooms";
 import { type CustomThings, thingCategory } from "@/lib/wad/custom-things";
 
 import type {
@@ -422,6 +423,13 @@ function movingRooms(map: GameMap) {
       const kind = actionForSpecial(raw.special)?.kind;
       if (raw.tag > 0) moveTag(raw.tag, kind);
       for (const room of sides) moving.add(room);
+    }
+  }
+  if (map.graph) {
+    for (const room of map.sectors) {
+      if (moving.has(room)) {
+        for (const other of roomsLike(map, room)) moving.add(other);
+      }
     }
   }
   return moving;

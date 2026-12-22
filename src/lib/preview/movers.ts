@@ -1,6 +1,7 @@
 import type { GameMap, LineActionKind, Sector } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
+import { roomsBeside, roomsLike, sectorIdOf } from "@/lib/graph/sector-rooms";
 import {
   fieldValue,
   generalizedFields,
@@ -66,6 +67,9 @@ interface Shut {
 interface Movers extends Shut {
   map: GameMap;
   candidates: Map<string, Mover[]>;
+  // Rooms a door special opens on a map that keeps its linedefs and sectors,
+  // where a door is no setting of the room.
+  doors: Set<string>;
   boom: boolean;
   vanilla: boolean;
   vanillaStairs: boolean;
@@ -103,6 +107,11 @@ export function movedRooms(
 // floor, ceiling, lift, stairs, donut or crusher in.
 export function getIsMover(map: GameMap, id: string) {
   return getIsDoor(map, id) || moversOf(map).candidates.has(id);
+}
+
+// Whether a room opens as a door, rather than moving as a floor or a lift.
+export function getOpensAsDoor(map: GameMap, id: string) {
+  return getIsDoor(map, id) || moversOf(map).doors.has(id);
 }
 
 // The mover a surface belongs to. A wall stands for the mover behind it before
@@ -246,9 +255,20 @@ function planOf(map: GameMap, id: string, textures?: GameTextures) {
       best = { moves, gap: ceiling - floor };
     }
   }
-  const plan = best?.moves ?? null;
+  const plan = best && withLikeRooms(map, best.moves);
   plans.set(id, plan);
   return plan;
+}
+
+function withLikeRooms(map: GameMap, moves: Moves): Moves {
+  if (!map.graph) return moves;
+  const all: Moves = new Map();
+  for (const sector of map.sectors) {
+    const move = moves.get(sector.id);
+    if (!move) continue;
+    for (const { id } of roomsLike(map, sector)) all.set(id, move);
+  }
+  return all;
 }
 
 function movedByOf(map: GameMap, textures?: GameTextures) {
@@ -284,6 +304,17 @@ function shutOf(map: GameMap): Shut {
     around.set(a.id, [...(around.get(a.id) ?? []), b]);
     around.set(b.id, [...(around.get(b.id) ?? []), a]);
   }
+  if (map.graph) {
+    for (const { id } of map.sectors) {
+      const beside = roomsBeside(map, map.graph, sectorIdOf(map, id));
+      if (beside) {
+        around.set(
+          id,
+          beside.map((room) => shut.get(room.id) ?? room),
+        );
+      }
+    }
+  }
   const result = {
     shut,
     around,
@@ -314,6 +345,7 @@ function moversOf(map: GameMap): Movers {
     ...shutOf(map),
     map,
     candidates: new Map(),
+    doors: new Set(),
     boom: atLeast(complevel, "boom"),
     vanilla: complevel === "vanilla",
     vanillaStairs: complevel === "vanilla" || complevel === "mbf",
@@ -332,7 +364,7 @@ function moversOf(map: GameMap): Movers {
     const flipped =
       first.door || (!second.door && map.lines?.[wall]?.front === second.id);
     const room = flipped ? first : second;
-    return room.door ? [] : [room];
+    return room.door ? [] : roomsLike(map, room);
   };
   for (const wall of Object.keys(map.lines ?? {}).toSorted()) {
     const { action, raw } = map.lines?.[wall] ?? {};
@@ -340,7 +372,12 @@ function moversOf(map: GameMap): Movers {
       action ?? (raw?.special ? actionForSpecial(raw.special, raw.tag) : null);
     let work: Mover["work"] | null = null;
     let starts: Sector[] = [];
-    if (named) {
+    const doorWork = map.graph && named ? graphDoor(movers, named.kind) : null;
+    if (named && doorWork) {
+      starts = named.trigger === "door" ? behind(wall) : tagged(named.tag);
+      work = doorWork;
+      for (const { id } of starts) movers.doors.add(id);
+    } else if (named) {
       starts = tagged(named.tag);
       work = lineUsesTag(named)
         ? vanillaWork(movers, named.kind, wall, starts)
@@ -380,6 +417,30 @@ function moversOf(map: GameMap): Movers {
   }
   moversCache.set(map, movers);
   return movers;
+}
+
+function graphDoor(movers: Movers, kind: LineActionKind): Mover["work"] | null {
+  switch (kind) {
+    case "door-raise":
+    case "door-open":
+    case "door-raise-fast":
+    case "door-open-fast":
+      return (room) => {
+        const beside = movers.around.get(room.id) ?? [];
+        if (beside.length === 0) return still;
+        const { lowestCeiling } = nearby(room, beside);
+        return raiseCeiling(
+          room,
+          Math.max(room.floor, lowestCeiling - doorClearance),
+        );
+      };
+    case "door-close":
+    case "door-close-wait":
+    case "door-close-fast":
+      return (room) => lowerCeiling(room, room.floor);
+    default:
+      return null;
+  }
 }
 
 // Each room's lines in linedef order, as the engine groups them, and the

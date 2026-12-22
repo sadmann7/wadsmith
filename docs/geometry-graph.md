@@ -59,7 +59,9 @@ Split, join and merge are the same three operations [Ultimate Doom Builder offer
 
 **Live drag.** The prototype previews a drag by rebuilding the graph on each pointer move. The real editor keeps its `live` slots and commits one command on drop, through `src/lib/graph/graph-edits.ts`.
 
-**Agent tools.** Tools that talk about rooms keep working on derived rooms: `listRooms` lists regions with their sector id, and `updateRoom` edits the sector. New tools name sectors, linedefs and sidedefs directly: `joinSectors`, `mergeSectors`, `drawStroke`, `setLinedef`. Every one goes through `createChange`, so a person can undo or cancel it like their own edit.
+**Agent tools.** Tools that talk about rooms keep working on derived rooms: `listRooms` lists regions with their sector id, and `updateRoom` edits the sector. New tools name sectors, linedefs and sidedefs directly: `joinSectors`, `mergeSectors`, `drawStroke`, `setLinedef`. Every one goes through `createChange`, so a person can undo or cancel it like their own edit. The MCP server opens, edits and saves such maps too, except over a live link.
+
+**Views.** The 3D view and the sound view work out moving floors, doors and noise per sector from the graph, so every region moves and hears together, and sectors no room shows still count as neighbors. A playtest's trail is places on the map, so it reads neither.
 
 **Validation.** Graph checks are about records, not outlines: a side naming a missing sector, a one-sided line with a back, an unclosed sector, crossing lines. The existing checks on heights, textures, things and engine limits move over unchanged in meaning.
 
