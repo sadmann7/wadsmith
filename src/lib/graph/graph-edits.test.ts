@@ -235,6 +235,7 @@ describe("walls dropped on walls", () => {
   });
 
   const secret = 0x0020;
+  const repeats = 0x0200;
   const wallAt = (map: GameMap, x: number) => {
     const { lines, vertices } = defined(map.graph);
     return defined(
@@ -249,7 +250,9 @@ describe("walls dropped on walls", () => {
     const lines = { ...graph.lines };
     for (const [x, special] of Object.entries(walls)) {
       const [id, line] = wallAt(map, Number(x));
-      lines[id] = { ...line, special, tag: 7, flags: line.flags | secret };
+      lines[id] = special
+        ? { ...line, special, tag: 7 }
+        : { ...line, flags: line.flags | secret | repeats };
     }
     return graphMap({ ...graph, lines }, map);
   };
@@ -262,11 +265,11 @@ describe("walls dropped on walls", () => {
   ] as const)(
     "keeps the %s wall's action when it's listed %s",
     (_name, _order, rooms, x) => {
-      const map = acting([...rooms], { [x]: 11 });
+      const map = acting([...rooms], { 384: 0, 448: 0, [x]: 11 });
       const joined = defined(mapOf(move(map, onto)));
       const [, line] = wallAt(joined, 384);
       expect(line).toMatchObject({ special: 11, tag: 7 });
-      expect(line.flags & secret).toBe(secret);
+      expect(line.flags & (secret | repeats)).toBe(secret);
       const { sides } = defined(joined.graph);
       expect(sides[line.front].sector).toBe(
         defined(map.graph).sides[wallAt(map, x)[1].front].sector,
