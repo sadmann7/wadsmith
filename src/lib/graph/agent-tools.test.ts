@@ -201,16 +201,26 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
     for (const [name, args] of [
       ["addRoom", { corners: square }],
       ["addDoor", { wall: "v2|v3" }],
+      ["splitRoom", { points: [corner(0, 96), corner(384, 96)] }],
+      ["addThing", { kind: "imp", x: 304, y: 160 }],
     ] as const) {
-      const added = run(map, name, args);
-      const taken = defined(added.map.graph).sectors[added.result as string];
       const crowded = graphMap(
-        { ...graph, sectors: { ...graph.sectors, "sector-1": { ...taken } } },
+        {
+          ...graph,
+          sectors: { ...graph.sectors, "sector-1": graph.sectors.s1 },
+          things: {
+            ...graph.things,
+            "imp-1": { x: 64, y: 64, angle: 0, type: 0, flags: 7 },
+          },
+        },
         rooms,
       );
-      const again = run(crowded, name, args);
-      const ids = again.map.sectors.map((sector) => sector.id);
-      expect(ids).toContain(again.result);
+      const added = run(crowded, name, args);
+      const ids = [...added.map.sectors, ...added.map.things].map(
+        ({ id }) => id,
+      );
+      expect(ids).toEqual(expect.arrayContaining(idsIn(added.result)));
+      expect(idsIn(added.result)).not.toContain("sector-1");
     }
   });
 

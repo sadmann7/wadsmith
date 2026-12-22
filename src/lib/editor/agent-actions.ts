@@ -2323,9 +2323,13 @@ function landed(before: GameMap, after: GameMap) {
   return edit.map;
 }
 
-// A corner or room can take another id as it lands, when lines the rooms don't
-// show already use the one it was given. An answer names it as the map does.
+// A corner, room or thing can take another id as it lands, when something the
+// rooms don't show already has the one it was given. An answer names it as the
+// map does.
 function landedIds(given: GameMap, map: GameMap, result: unknown): unknown {
+  if (Array.isArray(result)) {
+    return result.map((item) => landedIds(given, map, item));
+  }
   if (getIsRecord(result)) {
     return Object.fromEntries(
       Object.entries(result).map(([name, value]) => [
@@ -2344,6 +2348,15 @@ function landedIds(given: GameMap, map: GameMap, result: unknown): unknown {
   };
   const [from, to] = result.split("|");
   if (to !== undefined) return wallKey(cornerAt(from), cornerAt(to));
+  const thing = given.things.find((item) => item.id === result);
+  if (thing) {
+    const getIsThing = ({ kind, x, y }: Thing) =>
+      kind === thing.kind && x === thing.x && y === thing.y;
+    const same = map.things.filter(getIsThing);
+    return (
+      (same.find((item) => item.id === result) ?? same.at(-1))?.id ?? result
+    );
+  }
   const room = given.sectors.find((sector) => sector.id === result);
   if (!room) return cornerAt(result);
   const outline = outlineIn(given, room);
