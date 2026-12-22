@@ -1,9 +1,22 @@
 import type { Point } from "@/lib/map/types";
 
-import { nextId } from "@/lib/map/edit";
-
 import {
-  allRegions,
+  add,
+  draftOf,
+  drop,
+  finishDraft,
+  type GraphDraft,
+  inMapOrder,
+  known,
+  linesAt,
+  linesNear,
+  partAround,
+  recordOf,
+  verticesNear,
+  write,
+} from "./graph-draft";
+import { areaOf, changedKeys, graphIndex } from "./graph-index";
+import {
   getIsInside,
   insidePoint,
   type Region,
@@ -21,33 +34,11 @@ import {
 const reach = 0.5;
 
 export function vertexNear(graph: MapGraph, point: Point, within = reach) {
-  let best: string | null = null;
-  let bestDistance = within;
-  for (const [id, vertex] of Object.entries(graph.vertices)) {
-    const distance = Math.hypot(vertex.x - point.x, vertex.y - point.y);
-    if (distance <= bestDistance) {
-      best = id;
-      bestDistance = distance;
-    }
-  }
-  return best;
+  return draftVertexNear(draftOf(graph), point, within);
 }
 
 export function lineNear(graph: MapGraph, point: Point, within = reach) {
-  let best: string | null = null;
-  let bestDistance = within;
-  for (const [id, line] of Object.entries(graph.lines)) {
-    const { distance } = distanceToSegment(
-      point,
-      graph.vertices[line.from],
-      graph.vertices[line.to],
-    );
-    if (distance <= bestDistance) {
-      best = id;
-      bestDistance = distance;
-    }
-  }
-  return best;
+  return draftLineNear(draftOf(graph), point, within);
 }
 
 export function linesOfSector(graph: MapGraph, sector: string) {
@@ -62,24 +53,22 @@ export function moveVertices(
   graph: MapGraph,
   moves: Record<string, Point>,
 ): MapGraph {
-  let next = clone(graph);
+  const draft = draftOf(graph);
   for (const [id, point] of Object.entries(moves)) {
-    if (next.vertices[id]) next.vertices[id] = wholePoint(point);
+    if (recordOf(draft, "vertices", id)) {
+      write(draft, "vertices", id, wholePoint(point));
+    }
   }
   const moved = new Set(Object.keys(moves));
   for (const id of moved) {
-    if (!next.vertices[id]) continue;
-    const point = next.vertices[id];
-    const target = Object.entries(next.vertices).find(
-      ([other, vertex]) =>
-        other !== id &&
-        !moved.has(other) &&
-        vertex.x === point.x &&
-        vertex.y === point.y,
+    const point = recordOf(draft, "vertices", id);
+    if (!point) continue;
+    const target = verticesNear(draft, areaOf(point, point)).find(
+      ([other]) => other !== id && !moved.has(other),
     );
-    if (target) next = stitchVertices(next, id, target[0]);
+    if (target) stitch(draft, id, target[0]);
   }
-  return next;
+  return finishDraft(draft);
 }
 
 export function moveSector(
@@ -112,34 +101,13 @@ export function moveSector(
 // become one line with a side for each sector they faced.
 export function stitchVertices(
   graph: MapGraph,
-  drop: string,
+  dropped: string,
   keep: string,
 ): MapGraph {
-  if (drop === keep || !graph.vertices[keep]) return graph;
-  const next = clone(graph);
-  delete next.vertices[drop];
-  for (const [id, line] of Object.entries(next.lines)) {
-    if (line.from !== drop && line.to !== drop) continue;
-    const moved = {
-      ...line,
-      from: line.from === drop ? keep : line.from,
-      to: line.to === drop ? keep : line.to,
-    };
-    if (moved.from === moved.to) removeLine(next, id);
-    else next.lines[id] = moved;
-  }
-  const byEnds = new Map<string, string>();
-  for (const [id, line] of Object.entries(next.lines)) {
-    if (line.from !== keep && line.to !== keep) continue;
-    const key = [line.from, line.to].toSorted().join(" ");
-    const first = byEnds.get(key);
-    if (!first) {
-      byEnds.set(key, id);
-      continue;
-    }
-    fuseLines(next, first, id);
-  }
-  return next;
+  if (dropped === keep || !graph.vertices[keep]) return graph;
+  const draft = draftOf(graph);
+  stitch(draft, dropped, keep);
+  return finishDraft(draft);
 }
 
 export function splitLine(
@@ -147,35 +115,9 @@ export function splitLine(
   lineId: string,
   point: Point,
 ): { graph: MapGraph; vertex: string } {
-  const next = clone(graph);
-  const line = next.lines[lineId];
-  const vertex = nextId("v", Object.keys(next.vertices));
-  next.vertices[vertex] = { x: point.x, y: point.y };
-  const a = next.vertices[line.from];
-  const b = next.vertices[line.to];
-  const first = Math.round(Math.hypot(point.x - a.x, point.y - a.y));
-  const second = Math.round(Math.hypot(b.x - point.x, b.y - point.y));
-  const copySide = (id: string, shift: number) => {
-    const side = next.sides[id];
-    const copy = nextId("d", Object.keys(next.sides));
-    next.sides[copy] = { ...side, offsetX: side.offsetX + shift };
-    return copy;
-  };
-  const front = copySide(line.front, first);
-  let back: string | null = null;
-  if (line.back !== null) {
-    back = copySide(line.back, 0);
-    const old = next.sides[line.back];
-    next.sides[line.back] = { ...old, offsetX: old.offsetX + second };
-  }
-  next.lines[lineId] = { ...line, to: vertex };
-  next.lines[nextId("l", Object.keys(next.lines))] = {
-    ...line,
-    from: vertex,
-    front,
-    back,
-  };
-  return { graph: next, vertex };
+  const draft = draftOf(graph);
+  const vertex = split(draft, lineId, point);
+  return { graph: finishDraft(draft), vertex };
 }
 
 export type StrokeEffect = "cut" | "line" | "none";
@@ -191,29 +133,27 @@ export interface StrokeResult {
 // closes off becomes a new sector with the same properties, and a stroke
 // that closes nothing stays a line with the sector on both sides.
 export function drawStroke(graph: MapGraph, points: Point[]): StrokeResult {
-  const regions = allRegions(graph);
-  let next = graph;
+  const draft = draftOf(graph);
+  const { regions } = draft.index;
   const chain: string[] = [];
+  const visit = (vertex: string) => {
+    if (chain.at(-1) !== vertex) chain.push(vertex);
+  };
   for (let index = 0; index < points.length; index += 1) {
-    const placed = placeVertex(next, points[index]);
-    next = placed.graph;
-    if (chain.at(-1) !== placed.vertex) chain.push(placed.vertex);
+    const placed = placeVertex(draft, points[index]);
+    visit(placed);
     const after = points[index + 1];
     if (!after) continue;
-    const start = next.vertices[placed.vertex];
+    const start = known(draft, "vertices", placed);
+    const area = areaOf(start, after, 1);
     const stops: { t: number; point: Point; line?: string; vertex?: string }[] =
       [];
-    for (const [id, line] of Object.entries(next.lines)) {
-      const hit = crossing(
-        start,
-        after,
-        next.vertices[line.from],
-        next.vertices[line.to],
-      );
+    for (const { id, a, b } of linesNear(draft, area)) {
+      const hit = crossing(start, after, a, b);
       if (hit) stops.push({ ...hit, line: id });
     }
-    for (const [id, vertex] of Object.entries(next.vertices)) {
-      if (id === placed.vertex) continue;
+    for (const [id, vertex] of verticesNear(draft, area)) {
+      if (id === placed) continue;
       const { distance, t } = distanceToSegment(vertex, start, after);
       if (distance <= reach && t > 0 && t < 1) {
         stops.push({ t, point: vertex, vertex: id });
@@ -222,84 +162,76 @@ export function drawStroke(graph: MapGraph, points: Point[]): StrokeResult {
     stops.sort((a, b) => a.t - b.t);
     for (const stop of stops) {
       if (stop.vertex) {
-        if (chain.at(-1) !== stop.vertex) chain.push(stop.vertex);
+        visit(stop.vertex);
         continue;
       }
-      const crossed = next.lines[stop.line ?? ""];
+      const lineId = stop.line ?? "";
+      const crossed = recordOf(draft, "lines", lineId);
+      if (!crossed) continue;
       const point = wholePoint(stop.point);
-      const near = vertexNear(next, point);
+      const near = draftVertexNear(draft, point);
       if (near && (near === crossed.from || near === crossed.to)) {
-        if (chain.at(-1) !== near) chain.push(near);
+        visit(near);
         continue;
       }
-      const split = splitLine(
-        next,
-        stop.line ?? "",
-        near ? next.vertices[near] : point,
+      const vertex = split(
+        draft,
+        lineId,
+        near ? known(draft, "vertices", near) : point,
       );
-      next = near
-        ? stitchVertices(split.graph, split.vertex, near)
-        : split.graph;
-      const vertex = near ?? split.vertex;
-      if (chain.at(-1) !== vertex) chain.push(vertex);
+      if (near) stitch(draft, vertex, near);
+      visit(near ?? vertex);
     }
   }
 
+  const all = [...regions.values()].flat();
   const added: string[] = [];
   const touched = new Set<string>();
   for (let index = 1; index < chain.length; index += 1) {
     const from = chain[index - 1];
     const to = chain[index];
-    if (from === to || connects(next, from, to)) continue;
-    const a = next.vertices[from];
-    const b = next.vertices[to];
-    const sector = regionAt(regions, {
+    if (from === to || connects(draft, from, to)) continue;
+    const a = recordOf(draft, "vertices", from);
+    const b = recordOf(draft, "vertices", to);
+    if (!a || !b) continue;
+    const sector = regionAt(all, {
       x: (a.x + b.x) / 2,
       y: (a.y + b.y) / 2,
     })?.sector;
     if (!sector) continue;
-    next = clone(next);
-    const sideOf = (): string => {
-      const id = nextId("d", Object.keys(next.sides));
-      next.sides[id] = {
-        sector,
-        upper: "-",
-        lower: "-",
-        middle: "-",
-        offsetX: 0,
-        offsetY: 0,
-      };
-      return id;
+    const side = {
+      sector,
+      upper: "-",
+      lower: "-",
+      middle: "-",
+      offsetX: 0,
+      offsetY: 0,
     };
-    const front = sideOf();
-    const back = sideOf();
-    const id = nextId("l", Object.keys(next.lines));
-    next.lines[id] = {
-      from,
-      to,
-      front,
-      back,
-      flags: lineTwoSided,
-      special: 0,
-      tag: 0,
-    };
-    added.push(id);
+    added.push(
+      add(draft, "lines", {
+        from,
+        to,
+        front: add(draft, "sides", side),
+        back: add(draft, "sides", { ...side }),
+        flags: lineTwoSided,
+        special: 0,
+        tag: 0,
+      }),
+    );
     touched.add(sector);
   }
   if (added.length === 0) {
     return { graph, effect: "none", added, sectors: [] };
   }
-  const before = new Map<string, Region[]>();
-  for (const region of regions) {
-    if (!touched.has(region.sector)) continue;
-    before.set(region.sector, [...(before.get(region.sector) ?? []), region]);
-  }
-  const split = separateRegions(next, before);
+  const sectors = separateRegions(
+    draft,
+    new Map([...touched].map((id) => [id, regions.get(id) ?? []])),
+  );
   return {
-    graph: split.graph,
-    effect: split.sectors.length > 0 ? "cut" : "line",
+    graph: finishDraft(draft),
+    effect: sectors.length > 0 ? "cut" : "line",
     added,
-    sectors: split.sectors,
+    sectors,
   };
 }
 
@@ -309,13 +241,9 @@ export function joinSectors(graph: MapGraph, ids: string[]): MapGraph | null {
   const [keep, ...rest] = [...new Set(ids)];
   if (!keep || rest.length === 0 || !graph.sectors[keep]) return null;
   if (rest.some((id) => !graph.sectors[id])) return null;
-  const others = new Set(rest);
-  const next = clone(graph);
-  for (const [id, side] of Object.entries(next.sides)) {
-    if (others.has(side.sector)) next.sides[id] = { ...side, sector: keep };
-  }
-  for (const id of others) delete next.sectors[id];
-  return next;
+  const draft = draftOf(graph);
+  joinInto(draft, keep, new Set(rest));
+  return finishDraft(draft);
 }
 
 // Joins the sectors and takes out the lines between them.
@@ -330,17 +258,19 @@ export function mergeSectors(graph: MapGraph, ids: string[]): MapGraph | null {
     })
     .map(([id]) => id);
   if (between.length === 0) return null;
-  const joined = joinSectors(graph, ids);
-  if (!joined) return null;
-  const next = clone(joined);
-  for (const id of between) removeLine(next, id);
-  const used = new Set(
-    Object.values(next.lines).flatMap((line) => [line.from, line.to]),
-  );
-  for (const id of Object.keys(next.vertices)) {
-    if (!used.has(id)) delete next.vertices[id];
+  const [keep, ...rest] = members;
+  if ([...members].some((id) => !graph.sectors[id])) return null;
+  const draft = draftOf(graph);
+  joinInto(draft, keep, new Set(rest));
+  for (const id of between) removeLine(draft, id);
+  const ends = between.flatMap((id) => [
+    graph.lines[id].from,
+    graph.lines[id].to,
+  ]);
+  for (const id of new Set(ends)) {
+    if (linesAt(draft, id).length === 0) drop(draft, "vertices", id);
   }
-  return next;
+  return finishDraft(draft);
 }
 
 export function updateSector(
@@ -374,26 +304,25 @@ export function moveProblem(
   after: MapGraph,
   moved: string[],
 ): string | null {
-  const ids = new Set(moved);
-  const touched = Object.entries(after.lines).filter(
-    ([id, line]) =>
-      ids.has(line.from) ||
-      ids.has(line.to) ||
-      before.lines[id]?.from !== line.from ||
-      before.lines[id]?.to !== line.to,
-  );
-  for (const [id, line] of touched) {
+  const draft = draftOf(after);
+  const touched = new Set(moved.flatMap((id) => linesAt(draft, id)));
+  for (const id of changedKeys(before.lines, after.lines)) {
+    const was = before.lines[id];
+    const now = after.lines[id];
+    if (now && (was?.from !== now.from || was.to !== now.to)) touched.add(id);
+  }
+  for (const id of touched) {
+    const line = after.lines[id];
     const a = after.vertices[line.from];
     const b = after.vertices[line.to];
-    for (const [otherId, other] of Object.entries(after.lines)) {
-      if (otherId === id) continue;
-      const c = after.vertices[other.from];
-      const d = after.vertices[other.to];
+    for (const near of linesNear(draft, areaOf(a, b, 1))) {
+      if (near.id === id) continue;
+      const other = near.line;
       const isApart = [other.from, other.to].every(
         (end) => end !== line.from && end !== line.to,
       );
       if (
-        (isApart && crossing(a, b, c, d)) ||
+        (isApart && crossing(a, b, near.a, near.b)) ||
         [other.from, other.to].some(
           (end) =>
             end !== line.from &&
@@ -404,7 +333,7 @@ export function moveProblem(
           (end) =>
             end !== other.from &&
             end !== other.to &&
-            liesInside(after.vertices[end], c, d),
+            liesInside(after.vertices[end], near.a, near.b),
         )
       ) {
         return "That move makes lines cross.";
@@ -439,15 +368,88 @@ function distanceToSegment(point: Point, a: Point, b: Point) {
   };
 }
 
-function clone(graph: MapGraph): MapGraph {
-  return {
-    ...graph,
-    vertices: { ...graph.vertices },
-    lines: { ...graph.lines },
-    sides: { ...graph.sides },
-    sectors: { ...graph.sectors },
-    things: { ...graph.things },
-  };
+function draftVertexNear(draft: GraphDraft, point: Point, within = reach) {
+  let best: string | null = null;
+  let bestDistance = within;
+  for (const [id, vertex] of verticesNear(
+    draft,
+    areaOf(point, point, within),
+  )) {
+    const distance = Math.hypot(vertex.x - point.x, vertex.y - point.y);
+    if (distance <= bestDistance) {
+      best = id;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function draftLineNear(draft: GraphDraft, point: Point, within = reach) {
+  let best: string | null = null;
+  let bestDistance = within;
+  for (const { id, a, b } of linesNear(draft, areaOf(point, point, within))) {
+    const { distance } = distanceToSegment(point, a, b);
+    if (distance <= bestDistance) {
+      best = id;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function stitch(draft: GraphDraft, dropped: string, keep: string) {
+  const lines = linesAt(draft, dropped);
+  drop(draft, "vertices", dropped);
+  for (const id of lines) {
+    const line = known(draft, "lines", id);
+    const moved = {
+      ...line,
+      from: line.from === dropped ? keep : line.from,
+      to: line.to === dropped ? keep : line.to,
+    };
+    if (moved.from === moved.to) removeLine(draft, id);
+    else write(draft, "lines", id, moved);
+  }
+  const byEnds = new Map<string, string>();
+  for (const id of inMapOrder(draft, new Set(linesAt(draft, keep)))) {
+    const line = known(draft, "lines", id);
+    const other = line.from === keep ? line.to : line.from;
+    const first = byEnds.get(other);
+    if (first) fuseLines(draft, first, id);
+    else byEnds.set(other, id);
+  }
+}
+
+function split(draft: GraphDraft, lineId: string, point: Point) {
+  const line = known(draft, "lines", lineId);
+  const a = known(draft, "vertices", line.from);
+  const b = known(draft, "vertices", line.to);
+  const vertex = add(draft, "vertices", { x: point.x, y: point.y });
+  const first = Math.round(Math.hypot(point.x - a.x, point.y - a.y));
+  const second = Math.round(Math.hypot(b.x - point.x, b.y - point.y));
+  const side = known(draft, "sides", line.front);
+  const front = add(draft, "sides", { ...side, offsetX: side.offsetX + first });
+  let back: string | null = null;
+  if (line.back !== null) {
+    const old = known(draft, "sides", line.back);
+    back = add(draft, "sides", { ...old });
+    write(draft, "sides", line.back, {
+      ...old,
+      offsetX: old.offsetX + second,
+    });
+  }
+  write(draft, "lines", lineId, { ...line, to: vertex });
+  add(draft, "lines", { ...line, from: vertex, front, back });
+  return vertex;
+}
+
+function joinInto(draft: GraphDraft, keep: string, others: Set<string>) {
+  for (const [id, side] of Object.entries(draft.index.graph.sides)) {
+    if (others.has(side.sector)) {
+      write(draft, "sides", id, { ...side, sector: keep });
+    }
+  }
+  for (const id of others) drop(draft, "sectors", id);
 }
 
 // WAD vertices are whole numbers in a signed word.
@@ -462,51 +464,47 @@ function wholeCoordinate(value: number) {
   return Math.min(highest, Math.max(lowest, Math.round(value) || 0));
 }
 
-function removeLine(graph: MapGraph, id: string) {
-  const line = graph.lines[id];
-  delete graph.lines[id];
-  delete graph.sides[line.front];
-  if (line.back !== null) delete graph.sides[line.back];
+function removeLine(draft: GraphDraft, id: string) {
+  const line = known(draft, "lines", id);
+  drop(draft, "lines", id);
+  drop(draft, "sides", line.front);
+  if (line.back !== null) drop(draft, "sides", line.back);
 }
 
 const lineBlocks = 0x0001;
 
-function fuseLines(graph: MapGraph, keepId: string, dropId: string) {
-  const keep = graph.lines[keepId];
-  const drop = graph.lines[dropId];
-  if (keep.back === null && drop.back === null && keep.from === drop.to) {
-    graph.sides[keep.front] = opened(graph.sides[keep.front]);
-    graph.sides[drop.front] = opened(graph.sides[drop.front]);
-    graph.lines[keepId] = {
+function fuseLines(draft: GraphDraft, keepId: string, dropId: string) {
+  const keep = known(draft, "lines", keepId);
+  const other = known(draft, "lines", dropId);
+  if (keep.back === null && other.back === null && keep.from === other.to) {
+    for (const side of [keep.front, other.front]) {
+      write(draft, "sides", side, opened(known(draft, "sides", side)));
+    }
+    write(draft, "lines", keepId, {
       ...keep,
-      back: drop.front,
+      back: other.front,
       flags: (keep.flags | lineTwoSided) & ~lineBlocks,
-    };
-    delete graph.lines[dropId];
+    });
+    drop(draft, "lines", dropId);
     return;
   }
-  if (keep.back === null && drop.back !== null) {
-    removeLine(graph, keepId);
+  if (keep.back === null && other.back !== null) {
+    removeLine(draft, keepId);
     return;
   }
-  removeLine(graph, dropId);
+  removeLine(draft, dropId);
 }
 
 function opened(side: GraphSide): GraphSide {
   return { ...side, upper: side.middle, lower: side.middle, middle: "-" };
 }
 
-function placeVertex(graph: MapGraph, at: Point) {
+function placeVertex(draft: GraphDraft, at: Point) {
   const point = wholePoint(at);
-  const near = vertexNear(graph, point);
-  if (near) return { graph, vertex: near };
-  const line = lineNear(graph, point);
-  if (line) return splitLine(graph, line, point);
-  const vertex = nextId("v", Object.keys(graph.vertices));
-  return {
-    graph: { ...graph, vertices: { ...graph.vertices, [vertex]: point } },
-    vertex,
-  };
+  const near = draftVertexNear(draft, point);
+  if (near) return near;
+  const line = draftLineNear(draft, point);
+  return line ? split(draft, line, point) : add(draft, "vertices", point);
 }
 
 function crossing(a: Point, b: Point, c: Point, d: Point) {
@@ -523,18 +521,18 @@ function crossing(a: Point, b: Point, c: Point, d: Point) {
   return { t, point: { x: a.x + t * r.x, y: a.y + t * r.y } };
 }
 
-function connects(graph: MapGraph, a: string, b: string) {
-  return Object.values(graph.lines).some(
-    (line) =>
-      (line.from === a && line.to === b) || (line.from === b && line.to === a),
-  );
+function connects(draft: GraphDraft, a: string, b: string) {
+  return linesAt(draft, a).some((id) => {
+    const line = known(draft, "lines", id);
+    return line.from === b || line.to === b;
+  });
 }
 
 // Gives each newly closed-off part of a sector a sector of its own. The
 // largest part of each old region keeps the old sector.
-function separateRegions(graph: MapGraph, before: Map<string, Region[]>) {
-  const after = sectorRegions(graph, new Set(before.keys()));
-  const next = clone(graph);
+function separateRegions(draft: GraphDraft, before: Map<string, Region[]>) {
+  const sectors = new Set(before.keys());
+  const after = sectorRegions(partAround(draft, sectors), sectors);
   const created: string[] = [];
   for (const [sector, regions] of after) {
     const old = before.get(sector) ?? [];
@@ -546,36 +544,38 @@ function separateRegions(graph: MapGraph, before: Map<string, Region[]>) {
       );
       groups.set(at, [...(groups.get(at) ?? []), region]);
     }
+    const record = known(draft, "sectors", sector);
     for (const group of groups.values()) {
       if (group.length < 2) continue;
       const [, ...rest] = group.toSorted(
         (a, b) => b.outline.area - a.outline.area,
       );
       for (const region of rest) {
-        const id = nextId("s", Object.keys(next.sectors));
-        next.sectors[id] = {
-          ...next.sectors[sector],
-          ...(next.sectors[sector].name
-            ? { name: `${next.sectors[sector].name} cut` }
-            : {}),
-        };
+        const id = add(draft, "sectors", {
+          ...record,
+          ...(record.name ? { name: `${record.name} cut` } : {}),
+        });
         created.push(id);
-        const sides = [
-          ...region.outline.sides,
-          ...region.holes.flatMap((hole) => hole.sides),
-          ...region.loose.flatMap((loop) => loop.sides),
-        ];
-        for (const side of sides) {
-          next.sides[side] = { ...next.sides[side], sector: id };
+        for (const loop of [region.outline, ...region.holes, ...region.loose]) {
+          for (const side of loop.sides) {
+            write(draft, "sides", side, {
+              ...known(draft, "sides", side),
+              sector: id,
+            });
+          }
         }
       }
     }
   }
-  return { graph: next, sectors: created };
+  return created;
 }
 
 function sectorsWithFloor(graph: MapGraph) {
-  return new Set(allRegions(graph).map((region) => region.sector)).size;
+  let count = 0;
+  for (const regions of graphIndex(graph).regions.values()) {
+    if (regions.length > 0) count += 1;
+  }
+  return count;
 }
 
 // The furthest a span from low to high can move and stay inside the word.

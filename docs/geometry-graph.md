@@ -108,7 +108,7 @@ Run `pnpm dev`, open `/dev/geometry`, or set `NEXT_PUBLIC_GEOMETRY_PROTOTYPE=1` 
 | Read from the WAD | | 24 |
 | Convert from rooms | | 1,481 |
 
-Saving, loading and compiling cost the same. Node building is most of the compile in both. Moving a vertex and drawing a stroke scan every vertex and line, and a stroke traces regions twice. A spatial index and incremental region tracing for the touched sectors bring both under the 16 ms frame budget on MAP12. Converting from rooms runs the room compiler once per map and happens only on conversion.
+Saving, loading and compiling cost the same. Node building is most of the compile in both. The graph column is the prototype, whose moves and strokes scanned the whole map. `src/lib/graph/graph-index.ts` now keeps a grid of lines, the lines at each vertex and the regions of each sector, derived from the last graph's, so a command reads and traces only what it reaches. On a busier machine that took moving a vertex from 15.5 to 2.5 and drawing a stroke from 128 to 12.1, under the 16 ms frame budget on MAP12. Converting from rooms runs the room compiler once per map and happens only on conversion.
 
 ## Recommendation
 

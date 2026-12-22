@@ -1,5 +1,7 @@
 import type { Point } from "@/lib/map/types";
 
+import { type Box, boxOf } from "@/lib/map/geometry";
+
 import type { MapGraph } from "./types";
 
 interface HalfEdge {
@@ -26,7 +28,12 @@ export interface Region {
   loose: Loop[];
 }
 
-export function sectorEdges(graph: MapGraph, only?: Set<string>) {
+// Reads the lines given, or every line, for the sides of some sectors or all.
+export function sectorEdges(
+  graph: Pick<MapGraph, "lines" | "sides">,
+  only?: Set<string>,
+  lines: Iterable<string> = Object.keys(graph.lines),
+) {
   const edges = new Map<string, HalfEdge[]>();
   const add = (sector: string, edge: HalfEdge) => {
     if (only && !only.has(sector)) return;
@@ -34,7 +41,8 @@ export function sectorEdges(graph: MapGraph, only?: Set<string>) {
     if (list) list.push(edge);
     else edges.set(sector, [edge]);
   };
-  for (const [id, line] of Object.entries(graph.lines)) {
+  for (const id of lines) {
+    const line = graph.lines[id];
     const front = graph.sides[line.front];
     if (front) {
       add(front.sector, {
@@ -106,15 +114,24 @@ export function insidePoint(loop: Loop): Point {
 }
 
 export function regionContains(region: Region, point: Point) {
+  const box = loopBox(region.outline);
   return (
+    point.x >= box.left &&
+    point.x <= box.right &&
+    point.y >= box.top &&
+    point.y <= box.bottom &&
     getIsInside(region.outline.points, point) &&
     !region.holes.some((hole) => getIsInside(hole.points, point))
   );
 }
 
-export function sectorRegions(graph: MapGraph, only?: Set<string>) {
+export function sectorRegions(
+  graph: Pick<MapGraph, "vertices" | "lines" | "sides">,
+  only?: Set<string>,
+  lines?: Iterable<string>,
+) {
   const regions = new Map<string, Region[]>();
-  for (const [sector, edges] of sectorEdges(graph, only)) {
+  for (const [sector, edges] of sectorEdges(graph, only, lines)) {
     regions.set(sector, regionsFromLoops(sector, traceLoops(graph, edges)));
   }
   return regions;
@@ -137,6 +154,17 @@ export function regionAt(regions: Region[], point: Point) {
 
 export function sectorAt(graph: MapGraph, point: Point, regions?: Region[]) {
   return regionAt(regions ?? allRegions(graph), point)?.sector ?? null;
+}
+
+const boxes = new WeakMap<Loop, Box>();
+
+function loopBox(loop: Loop) {
+  let box = boxes.get(loop);
+  if (!box) {
+    box = boxOf(loop.points);
+    boxes.set(loop, box);
+  }
+  return box;
 }
 
 function regionsFromLoops(sector: string, loops: Loop[]): Region[] {
@@ -171,7 +199,10 @@ function midpoint(points: Point[]): Point {
 // Walks each face keeping the sector on its left, taking the sharpest left
 // turn at every corner, so a sector's outlines wind one way and its holes
 // the other.
-function traceLoops(graph: MapGraph, edges: HalfEdge[]): Loop[] {
+function traceLoops(
+  graph: Pick<MapGraph, "vertices">,
+  edges: HalfEdge[],
+): Loop[] {
   const outgoing = new Map<string, HalfEdge[]>();
   for (const edge of edges) {
     const list = outgoing.get(edge.from);
