@@ -75,17 +75,29 @@ export function reconcileFeatures(
 ): Reconciled {
   const tagged = withFreeTags(graph, withWholeFeatures(graph, edited));
   const plain = withoutFeatures(tagged);
-  const before = build(plain);
-  const after = build(withFeatureDefaults(tagged, view.map));
+  const isOneSector = (a: Sector, b: Sector) =>
+    partOf(graph, a) === partOf(graph, b);
+  const before = build(plain, isOneSector);
+  const after = build(withFeatureDefaults(tagged, view.map), isOneSector);
   if (!before || !after) return { problem: unbuilt };
   const count = tagged.sectors.length;
   if (before.sectors.length !== count || after.sectors.length < count) {
     return { problem: unkept };
   }
-  const flat = inspectMap(plainRooms(tagged)).warnings.find((issue) =>
-    issue.id.startsWith("lift-flat:"),
+  // The game lowers a sector to the lowest floor beside any part of it.
+  const flat = new Map(
+    inspectMap(plainRooms(tagged)).warnings.flatMap(({ id, message }) =>
+      id.startsWith("lift-flat:")
+        ? [[id.slice("lift-flat:".length), message]]
+        : [],
+    ),
   );
-  if (flat) return { problem: `${flat.message} Nothing changed.` };
+  const stuck = tagged.sectors.find((room) =>
+    tagged.sectors.every(
+      (other) => !isOneSector(room, other) || flat.has(other.id),
+    ),
+  );
+  if (stuck) return { problem: `${flat.get(stuck.id)} Nothing changed.` };
 
   const target: GameMap = {
     ...plain,
@@ -147,6 +159,12 @@ export function reconcileFeatures(
     const isTurned = spotOf(before, old.start) !== spotOf(after, built.start);
     const sides = sidePairs(before, old, after, built, isTurned);
     if (!sides) return { problem: unkept };
+    const [facing, behind] = sides.map(([, side]) => side.sector);
+    const isWithin =
+      behind !== undefined &&
+      facing !== behind &&
+      isOneSector(tagged.sectors[facing], tagged.sectors[behind]);
+    if (isWithin) continue;
     const isSame =
       (!isTurned || old.special !== 0) &&
       old.flags === built.flags &&
@@ -227,8 +245,7 @@ export function reconcileFeatures(
         room.lift?.trigger === "use" ||
         room.lift?.trigger === "walk") &&
       !tagged.sectors.some(
-        (other, at) =>
-          worked.has(at) && partOf(graph, other) === partOf(graph, room),
+        (other, index) => worked.has(index) && isOneSector(other, room),
       ),
   );
   if (idle) {
@@ -502,13 +519,18 @@ function plainRooms(map: GameMap): GameMap {
 }
 
 // The records the room compiler builds for a room map, read back.
-function build(map: GameMap): DoomMap | null {
+function build(
+  map: GameMap,
+  isOneSector: (a: Sector, b: Sector) => boolean,
+): DoomMap | null {
   try {
     const rooms = plainRooms(map);
     const [doom] = readMaps([
       {
         name: "rooms.wad",
-        data: packWad(compileLumps(rooms, "MAP01", { hasNodes: false })),
+        data: packWad(
+          compileLumps(rooms, "MAP01", { hasNodes: false, isOneSector }),
+        ),
       },
     ]);
     return doom ?? null;

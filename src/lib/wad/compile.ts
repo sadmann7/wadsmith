@@ -105,7 +105,10 @@ interface WallSide {
   detail: boolean;
 }
 
-export function buildLevel(map: GameMap) {
+export function buildLevel(
+  map: GameMap,
+  isOneSector: (a: Sector, b: Sector) => boolean = () => false,
+) {
   const used = new Set(map.sectors.flatMap(sectorVertices));
   const vertexIds = Object.keys(map.vertices).filter((id) => used.has(id));
   const vertexIndex = new Map(vertexIds.map((id, index) => [id, index]));
@@ -203,7 +206,7 @@ export function buildLevel(map: GameMap) {
     }
     const front = sectors[side.sector];
     const back = sectors[behind];
-    if (front.door && back.door) {
+    if (front.door && back.door && !isOneSector(front, back)) {
       throw new Error(`${front.name} touches another door.`);
     }
     // The engine opens the sector behind a used line, so doors and use-triggered
@@ -249,10 +252,16 @@ const episodeSlot = /^E(\d)M(\d)$/;
 export function compileLumps(
   map: GameMap,
   slot = mapLumpName,
-  { hasNodes = true } = {},
+  {
+    hasNodes = true,
+    isOneSector,
+  }: {
+    hasNodes?: boolean;
+    isOneSector?: (a: Sector, b: Sector) => boolean;
+  } = {},
 ): Lump[] {
   if (map.graph) return compileGraphLumps(map.graph, slot);
-  const built = buildLevel(map);
+  const built = buildLevel(map, isOneSector);
   const { vertices, sectors, lines, tags } = withLiftControls(
     built,
     map,
