@@ -1866,7 +1866,11 @@ export function runAgentAction(
     return { map, result: result ?? null, fixed: [], todo: [] };
   }
   const settled = settle(map, next, context, action.isExact?.(map));
-  return { ...settled, result: result ?? null };
+  const isLanded = map.graph && next.graph === map.graph;
+  return {
+    ...settled,
+    result: (isLanded ? landedIds(next, settled.map, result) : result) ?? null,
+  };
 }
 
 // The answer to a bridge step whose args aren't a list, which the bridge
@@ -2317,6 +2321,48 @@ function landed(before: GameMap, after: GameMap) {
   const edit = landRoomEdit(before, after);
   if ("problem" in edit) throw new Error(edit.problem);
   return edit.map;
+}
+
+// A corner or room can take another id as it lands, when lines the rooms don't
+// show already use the one it was given. An answer names it as the map does.
+function landedIds(given: GameMap, map: GameMap, result: unknown): unknown {
+  if (getIsRecord(result)) {
+    return Object.fromEntries(
+      Object.entries(result).map(([name, value]) => [
+        name,
+        landedIds(given, map, value),
+      ]),
+    );
+  }
+  if (typeof result !== "string") return result;
+  const cornerAt = (id: string) => {
+    const spot = spotIn(given, id);
+    return spot === undefined || spotIn(map, id) === spot
+      ? id
+      : (Object.keys(map.vertices).find((item) => spotIn(map, item) === spot) ??
+          id);
+  };
+  const [from, to] = result.split("|");
+  if (to !== undefined) return wallKey(cornerAt(from), cornerAt(to));
+  const room = given.sectors.find((sector) => sector.id === result);
+  if (!room) return cornerAt(result);
+  const outline = outlineIn(given, room);
+  const isSame = (sector: Sector) => outlineIn(map, sector) === outline;
+  const kept = map.sectors.find((sector) => sector.id === result);
+  return kept && isSame(kept)
+    ? result
+    : (map.sectors.find(isSame)?.id ?? result);
+}
+
+function outlineIn(map: GameMap, sector: Sector) {
+  return sector.vertices
+    .map((id) => spotIn(map, id))
+    .toSorted()
+    .join(" ");
+}
+
+function spotIn({ vertices }: GameMap, id: string) {
+  return vertices[id] && `${vertices[id].x},${vertices[id].y}`;
 }
 
 const standing = /^(unreachable(-[a-z]+)?|in-door):/;

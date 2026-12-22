@@ -182,6 +182,38 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
     }
   });
 
+  it("answers with the ids an edit has once it lands", () => {
+    const graph = defined(rooms.graph);
+    const hidden = { x: 4096, y: 0 };
+    const map = graphMap(
+      { ...graph, vertices: { ...graph.vertices, v7: hidden, v8: hidden } },
+      rooms,
+    );
+    const split = run(map, "splitWall", { wall: "v1|v2", x: 192, y: 0 });
+    expect(split.map.vertices[split.result as string]).toEqual({
+      x: 192,
+      y: 0,
+    });
+    expect(defined(split.map.graph).vertices.v7).toEqual(hidden);
+    const switched = run(map, "addSwitch", { wall: "v1|v2" });
+    const { wall } = switched.result as { wall: string };
+    expect(switched.map.lines).toHaveProperty([wall]);
+    for (const [name, args] of [
+      ["addRoom", { corners: square }],
+      ["addDoor", { wall: "v2|v3" }],
+    ] as const) {
+      const added = run(map, name, args);
+      const taken = defined(added.map.graph).sectors[added.result as string];
+      const crowded = graphMap(
+        { ...graph, sectors: { ...graph.sectors, "sector-1": { ...taken } } },
+        rooms,
+      );
+      const again = run(crowded, name, args);
+      const ids = again.map.sectors.map((sector) => sector.id);
+      expect(ids).toContain(again.result);
+    }
+  });
+
   it.each([
     ["v2|v3", 1, undefined],
     ["v1|v2", 11, undefined],
