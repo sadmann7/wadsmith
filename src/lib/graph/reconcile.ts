@@ -67,17 +67,21 @@ interface Piece {
   sides: { id: string; room: string | null; parent: string }[];
 }
 
-// Writes an edit made to the rooms of a map that keeps its graph back into
-// the graph, changing only the records the edit reaches. What the rooms
-// can't show stays as it was. The result is read back as rooms and must
-// show the edit exactly, or the edit is refused.
+// Writes a room edit back into the graph, changing only the records it reaches,
+// or refuses it when the graph can't show it exactly. A change to one floor of
+// a sector reaches its others too with isSectorWide, and parts it without.
 export function reconcileRooms(
   graph: MapGraph,
   view: RoomsView,
   edited: GameMap,
+  { isSectorWide = false } = {},
 ): Reconciled {
   const was = view.map;
-  const after = withFreeVertexIds(graph, was, edited);
+  const after = withFreeVertexIds(
+    graph,
+    was,
+    isSectorWide ? withWholeSectors(graph, was, edited) : edited,
+  );
   if (
     after.switches.length > 0 ||
     after.sectors.some((room) => room.door || room.lift) ||
@@ -109,7 +113,7 @@ export function reconcileRooms(
     }
   }
 
-  const roomSector = reconcileSectors(graph, view, after, next);
+  const roomSector = reconcileSectors(graph, view, after, next, isSectorWide);
 
   let built: Built | null | undefined;
   const build = () => {
@@ -382,6 +386,32 @@ export function reconcileRooms(
       };
 }
 
+// Floors that share a sector share its heights, light, flats, tag and name.
+// Floors the edit gave different values are left to become sectors apart.
+function withWholeSectors(graph: MapGraph, was: GameMap, after: GameMap) {
+  const old = new Map(was.sectors.map((room) => [room.id, room]));
+  const changed = new Map<string, Sector | null>();
+  for (const room of after.sectors) {
+    const before = old.get(room.id);
+    if (!before || sameFields(before, room)) continue;
+    const sector = defined(sectorOfRoom(graph, room.id));
+    const other = changed.get(sector);
+    const isAlone = other === undefined || (other && sameFields(other, room));
+    changed.set(sector, isAlone ? room : null);
+  }
+  if (changed.size === 0) return after;
+  return {
+    ...after,
+    sectors: after.sectors.map((room) => {
+      if (!old.has(room.id)) return room;
+      const from = changed.get(defined(sectorOfRoom(graph, room.id)));
+      return from && !sameFields(from, room)
+        ? { ...room, ...fieldsOf(from) }
+        : room;
+    }),
+  };
+}
+
 // The room tools number new corners after the ones the rooms show, which can
 // pick the id of a vertex only hidden lines use.
 function withFreeVertexIds(graph: MapGraph, was: GameMap, after: GameMap) {
@@ -499,6 +529,7 @@ function reconcileSectors(
   view: RoomsView,
   after: GameMap,
   next: MapGraph,
+  isSectorWide: boolean,
 ) {
   const was = view.map;
   const wasRooms = new Map(was.sectors.map((room) => [room.id, room]));
@@ -539,7 +570,7 @@ function reconcileSectors(
     }
     const siblings = roomsOf.get(sector) ?? [];
     const isWhole =
-      !hiddenSides.has(sector) &&
+      (isSectorWide || !hiddenSides.has(sector)) &&
       siblings.every((sibling) => {
         const now = afterRooms.get(sibling.id);
         return !now || sameFields(fieldsOf(now), fieldsOf(room));

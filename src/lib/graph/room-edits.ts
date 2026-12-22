@@ -37,7 +37,7 @@ export function landRoomEdit(
   }
   const landed = getHasFeatures(after)
     ? reconcileFeatures(graph, roomsView(graph), after)
-    : reconcileRooms(graph, roomsView(graph), after);
+    : reconcileRooms(graph, roomsView(graph), after, { isSectorWide: true });
   if ("problem" in landed) return landed;
   const { graph: records, view } = landed;
   if (!getFits(graph, records)) return { problem: tooBig };

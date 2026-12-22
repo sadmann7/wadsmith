@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { GameMap, Point } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
-import { applyPositions, positionsOf } from "@/lib/map/edit";
+import { applyPositions, positionsOf, updateSector } from "@/lib/map/edit";
 import { copyParts, pasteParts } from "@/lib/map/fragment";
 import { blankMap } from "@/lib/map/starter-map";
 import { validateMap } from "@/lib/map/validate";
@@ -216,5 +216,39 @@ describe("placing a prefab", () => {
     for (const [id, line] of Object.entries(defined(map.graph).lines)) {
       expect(graph.lines[id]).toEqual(line);
     }
+  });
+});
+
+describe("editing one floor of a joined sector", () => {
+  const joined = joinOnMap(kept(demoRooms), ["s2", "s3"]);
+  if ("problem" in joined) throw new Error(joined.problem);
+  const { map } = joined;
+  const land = (after: GameMap) => {
+    const landed = landRoomEdit(map, after);
+    if ("problem" in landed) throw new Error(landed.problem);
+    return landed.map;
+  };
+
+  it.each(["s2", "s2_2"])("changes them all from %s", (room) => {
+    const next = land(updateSector(map, room, { floor: 48, light: 96 }));
+    const { sectors } = defined(next.graph);
+    expect(Object.keys(sectors)).toEqual(
+      Object.keys(defined(map.graph).sectors),
+    );
+    expect(sectors.s2).toMatchObject({ floor: 48, light: 96, tag: 1 });
+    expect(
+      next.sectors.filter((item) => item.floor === 48).map((item) => item.id),
+    ).toEqual(["s2", "s2_2"]);
+  });
+
+  it("parts them when the edit gives them different heights", () => {
+    const next = land(
+      updateSector(updateSector(map, "s2", { floor: 48 }), "s2_2", {
+        floor: 32,
+      }),
+    );
+    expect(Object.keys(defined(next.graph).sectors)).toHaveLength(
+      Object.keys(defined(map.graph).sectors).length + 1,
+    );
   });
 });
