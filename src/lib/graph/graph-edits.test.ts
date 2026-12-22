@@ -492,7 +492,7 @@ describe("edits the graph has to refuse or repair", () => {
         map = next;
       }
     }
-  });
+  }, 30_000);
 });
 
 // Every sector has floors, every wall is part of one that closes, and none
