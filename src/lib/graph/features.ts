@@ -160,11 +160,13 @@ export function reconcileFeatures(
     const sides = sidePairs(before, old, after, built, isTurned);
     if (!sides) return { problem: unkept };
     const [facing, behind] = sides.map(([, side]) => side.sector);
-    const isWithin =
+    const { door, lift } = tagged.sectors[facing];
+    const isMovedWhole =
       behind !== undefined &&
       facing !== behind &&
+      Boolean(door ?? lift) &&
       isOneSector(tagged.sectors[facing], tagged.sectors[behind]);
-    if (isWithin) continue;
+    if (isMovedWhole) continue;
     const isSame =
       (!isTurned || old.special !== 0) &&
       old.flags === built.flags &&

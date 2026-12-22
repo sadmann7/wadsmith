@@ -211,6 +211,19 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     expect(landed.map.lines?.[wallAt(landed.map, 108)]?.action).toBeUndefined();
   });
 
+  it("scrolls the line between rooms of a joined sector", () => {
+    const { map } = joinedStrips([96, 108, 120]);
+    const wall = wallAt(map, 108);
+    const after = landed(map, updateLine(map, wall, { scrolls: true }));
+    const { lines } = defined(after.graph);
+    const scrolling = Object.keys(lines).filter(
+      (id) => lines[id].special === 48,
+    );
+    expect(scrolling).toHaveLength(1);
+    const { from, to } = lines[scrolling[0]];
+    expect(wallKey(from, to)).toBe(wall);
+  });
+
   it("lands a lift when one room of its sector has a lower floor beside it", () => {
     const { map, first, second } = joinedStrips([96, 108, 120], (x) =>
       x < 96 ? 0 : 64,
