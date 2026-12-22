@@ -1,3 +1,4 @@
+import type { MapGraph } from "@/lib/graph/types";
 import type {
   Complevel,
   DoorSettings,
@@ -15,6 +16,11 @@ import type {
 } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
+import { updateLine as updateLinedef } from "@/lib/graph/commands";
+import { drawOnMap, joinOnMap, mergeOnMap } from "@/lib/graph/graph-edits";
+import { landRoomEdit } from "@/lib/graph/room-edits";
+import { graphMap, sectorOfRoom } from "@/lib/graph/rooms-view";
+import { lineTwoSided } from "@/lib/graph/types";
 import { mapBalance } from "@/lib/map/balance";
 import { sectorSpecialPatch } from "@/lib/map/boom";
 import {
@@ -198,6 +204,11 @@ const wall: AgentParam = {
   name: "wall",
   type: "string",
   description: 'A wall, as its two corner ids joined by "|", like "v1|v2".',
+};
+const sectorRooms: AgentParam = {
+  name: "rooms",
+  type: "strings",
+  description: "Two or more room ids or names, the first one kept.",
 };
 const optional = (param: AgentParam): AgentParam => ({
   ...param,
@@ -390,6 +401,7 @@ export const agentActions: AgentAction[] = [
       result: {
         name: map.name ?? null,
         complevel: map.complevel ?? "vanilla",
+        keptAs: map.graph ? "linedefs and sectors" : "rooms",
         // Coordinates are in map units with y running down, so north is up
         // on the map and a smaller y.
         axes: "x runs east, y runs south",
@@ -963,6 +975,7 @@ export const agentActions: AgentAction[] = [
       },
     ],
     run: (map, args) => {
+      if (map.graph) return combineSectors(map, args, mergeOnMap);
       const ids = strings(args, "rooms").map((item) => findRoom(map, item).id);
       const joined = joinRooms(map, ids);
       if (!joined) {
@@ -971,6 +984,100 @@ export const agentActions: AgentAction[] = [
         );
       }
       return { map: joined.map, result: joined.id };
+    },
+  },
+  {
+    name: "joinSectors",
+    description:
+      "Makes rooms one sector and keeps the lines between them, so their floors move, light and trigger as one even when they don't touch. They take the first room's heights and looks. Only on a map kept as linedefs and sectors, as describeMap says.",
+    params: [sectorRooms],
+    run: (map, args) => combineSectors(map, args, joinOnMap),
+  },
+  {
+    name: "mergeSectors",
+    description:
+      "Makes rooms side by side one sector and takes out the lines between them, with the first room's heights and looks. Only on a map kept as linedefs and sectors.",
+    params: [sectorRooms],
+    run: (map, args) => combineSectors(map, args, mergeOnMap),
+  },
+  {
+    name: "drawStroke",
+    description:
+      "Draws linedefs through the points and answers with the effect: cut splits a room, room closes empty space into a new one, join connects walls, and line stays inside a room for a trigger. It splits every line it crosses. Only on a map kept as linedefs and sectors.",
+    params: [
+      {
+        name: "points",
+        type: "points",
+        description:
+          "The stroke's points in order, at least two. End where it starts to close a shape.",
+      },
+    ],
+    run: (map, args) => {
+      requireGraph(map);
+      const drawn = drawOnMap(map, points(args, "points"));
+      if (!drawn) {
+        throw new Error(
+          "That stroke closes nothing and lies in no room, so nothing changed. Run it from wall to wall, or back to where it starts.",
+        );
+      }
+      const { effect, lines, rooms } = drawn;
+      return { map: drawn.map, result: { effect, lines, rooms } };
+    },
+  },
+  {
+    name: "setLinedef",
+    description:
+      "Sets a linedef's special, tag or flags by number, as the map file stores them. A tag reaches every sector with that tag, on the map or outside it, like a control sector. Only on a map kept as linedefs and sectors.",
+    params: [
+      {
+        name: "line",
+        type: "string",
+        description:
+          'A linedef\'s id, as drawStroke answers with, or a wall like "v1|v2".',
+      },
+      optional({
+        name: "special",
+        type: "number",
+        description: "The special, which the map's complevel has to allow.",
+        ...codes,
+      }),
+      optional({
+        name: "tag",
+        type: "number",
+        description: "The sector tag the special acts on. 0 for none.",
+        ...codes,
+      }),
+      optional({
+        name: "flags",
+        type: "number",
+        description:
+          "All the flags as one number. Two-sided, 4, follows the line's sides whatever this says.",
+        ...codes,
+      }),
+    ],
+    run: (map, args) => {
+      const graph = requireGraph(map);
+      const id = findLinedef(graph, args.line);
+      const { special, tag, flags, back } = graph.lines[id];
+      const twoSided = back === null ? 0 : lineTwoSided;
+      const wanted = {
+        special: number(args, "special", 0, wordLimit, special),
+        tag: number(args, "tag", 0, wordLimit, tag),
+        flags:
+          (number(args, "flags", 0, wordLimit, flags) & ~lineTwoSided) |
+          twoSided,
+      };
+      if (
+        wanted.special === special &&
+        wanted.tag === tag &&
+        wanted.flags === flags
+      ) {
+        return { result: { line: id, ...wanted } };
+      }
+      return {
+        map: graphMap(updateLinedef(graph, id, wanted), map),
+        result: { line: id, ...wanted },
+      };
     },
   },
   {
@@ -1757,6 +1864,7 @@ export function importMapPart(
 const askFirstNames = new Set([
   "removeRoom",
   "joinRooms",
+  "mergeSectors",
   "removeCorner",
   "removeDoor",
   "removeHole",
@@ -1790,7 +1898,7 @@ export function getIsAgentRead(name: string) {
 // clearLineAction does.
 export function getIsAgentAskFirst(name: string, input: unknown[] | Args = []) {
   if (askFirstNames.has(name)) return true;
-  if (name !== "setLineSpecial") return false;
+  if (name !== "setLineSpecial" && name !== "setLinedef") return false;
   const action = byName.get(name);
   try {
     return action ? code(named(action, input), "special", 0) === 0 : false;
@@ -1921,7 +2029,8 @@ export function agentRisk(
     }
     if (
       name === "clearLineAction" ||
-      (name === "setLineSpecial" && code(args, "special", 0) === 0)
+      ((name === "setLineSpecial" || name === "setLinedef") &&
+        getIsAgentAskFirst(name, input))
     ) {
       return {
         title: "Take this wall's action away?",
@@ -2069,6 +2178,9 @@ const fixPasses = 8;
 function settle(before: GameMap, after: GameMap, context: CheckContext) {
   let map = after;
   const fixed: string[] = [];
+  // Edits to the rooms of a map that keeps its linedefs and sectors land in
+  // them at the end, and a fix to an edit already made there lands at once.
+  const isOnGraph = after.graph !== before.graph;
   for (let pass = 0; pass < fixPasses; pass += 1) {
     const fresh = freshErrors(before, map, context);
     if (fresh.length === 0) break;
@@ -2082,8 +2194,9 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
     );
     if (!repaired) break;
     fixed.push(repaired.issue.message);
-    map = repaired.map;
+    map = isOnGraph ? landed(map, repaired.map) : repaired.map;
   }
+  if (!isOnGraph) map = landed(before, map);
   const left = freshErrors(before, map, context);
   if (left.length > 0) {
     throw new Error(
@@ -2102,6 +2215,12 @@ function settle(before: GameMap, after: GameMap, context: CheckContext) {
       ]),
     ],
   };
+}
+
+function landed(before: GameMap, after: GameMap) {
+  const edit = landRoomEdit(before, after);
+  if ("problem" in edit) throw new Error(edit.problem);
+  return edit.map;
 }
 
 const standing = /^(unreachable(-[a-z]+)?|in-door):/;
@@ -2261,6 +2380,7 @@ function roomSummary(map: GameMap, sector: Sector) {
     ...(sector.lift && { lift: sector.lift.trigger }),
     ...(sector.tag && { tag: sector.tag }),
     ...(sector.effect && { effect: sector.effect }),
+    ...(map.graph && { sector: sectorOfRoom(map.graph, sector.id) }),
     box,
     center: roomCenter(map, sector),
   };
@@ -2502,6 +2622,42 @@ function placedSwitch(map: GameMap, id: string) {
 }
 
 // A wall named by its corners in either order.
+function requireGraph(map: GameMap) {
+  if (!map.graph) {
+    throw new Error(
+      "This map is kept as rooms, so it has no linedefs or sectors of its own to edit. Use the room actions, like splitRoom, joinRooms and setLineAction.",
+    );
+  }
+  return map.graph;
+}
+
+function combineSectors(
+  map: GameMap,
+  args: Args,
+  combine: typeof joinOnMap,
+): { map: GameMap; result: string } {
+  requireGraph(map);
+  const ids = strings(args, "rooms").map((item) => findRoom(map, item).id);
+  const combined = combine(map, ids);
+  if ("problem" in combined) throw new Error(combined.problem);
+  return { map: combined.map, result: combined.rooms[0] };
+}
+
+function findLinedef(graph: MapGraph, value: unknown) {
+  const name = label(value).trim();
+  if (Object.hasOwn(graph.lines, name)) return name;
+  const found = Object.entries(graph.lines).find(
+    ([, { from, to }]) =>
+      wallKey(from, to) === name || `${from}|${to}` === name,
+  );
+  if (!found) {
+    throw new Error(
+      `No linedef "${name}". It takes an id that drawStroke answered with, or a wall as describeRoom shows it.`,
+    );
+  }
+  return found[0];
+}
+
 function findWall(map: GameMap, value: unknown) {
   const [from, to, ...rest] = label(value).split("|");
   const key = from && to && rest.length === 0 ? wallKey(from, to) : "";

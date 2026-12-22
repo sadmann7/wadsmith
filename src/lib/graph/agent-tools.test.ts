@@ -1,0 +1,233 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { GameMap } from "@/lib/map/types";
+
+import { defined } from "@/lib/defined";
+import {
+  agentActions,
+  type AgentOutcome,
+  getIsAgentAskFirst,
+  runAgentAction,
+} from "@/lib/editor/agent-actions";
+import { createEditHistory } from "@/lib/editor/edit-history";
+import { createMcpServer } from "@/lib/editor/mcp-server";
+import { keysByCode } from "@/lib/engine/runtime";
+import {
+  launch,
+  play,
+  ready,
+  stopGames,
+  waitForPlay,
+} from "@/lib/engine/test-engine";
+import { parseMapFile, serializeMap } from "@/lib/map/storage";
+import { validateMap } from "@/lib/map/validate";
+import { compileMap } from "@/lib/wad/compile";
+
+import { graphFromRooms } from "./convert";
+import { demoRooms } from "./demo";
+import { graphMap } from "./rooms-view";
+import { twoRooms } from "./test-maps";
+
+afterEach(stopGames);
+
+const kept = (map: GameMap) => graphMap(graphFromRooms(map), map);
+const rooms = kept(twoRooms);
+const yard = kept(demoRooms);
+
+const corner = (x: number, y: number) => ({ x, y });
+const square = [
+  corner(576, 64),
+  corner(704, 64),
+  corner(704, 192),
+  corner(576, 192),
+];
+
+describe("agent tools on a map that keeps its linedefs and sectors", () => {
+  it("joins platforms into one sector and answers with its room", () => {
+    const joined = run(yard, "joinSectors", {
+      rooms: ["West platform", "East platform"],
+    });
+    expect(joined.result).toBe("s2");
+    expect(Object.keys(defined(joined.map.graph).sectors)).not.toContain("s3");
+    const { result } = run(joined.map, "listRooms", { name: "West platform" });
+    expect(result).toMatchObject({
+      items: [
+        { id: "s2", sector: "s2" },
+        { id: "s2_2", sector: "s2" },
+      ],
+    });
+  });
+
+  it("merges rooms side by side and refuses ones apart", () => {
+    const merged = run(rooms, "mergeSectors", { rooms: ["Room 1", "Room 2"] });
+    expect(merged.map.sectors.map((room) => room.id)).toEqual(["s1"]);
+    expect(
+      run(rooms, "joinRooms", { rooms: ["Room 1", "Room 2"] }).map.graph,
+    ).toEqual(merged.map.graph);
+    expect(() =>
+      run(yard, "mergeSectors", { rooms: ["West platform", "East platform"] }),
+    ).toThrow(/side by side/);
+  });
+
+  it("draws a stroke and says what it did", () => {
+    const cut = run(rooms, "drawStroke", {
+      points: [corner(0, 96), corner(384, 96)],
+    });
+    expect(cut.result).toMatchObject({ effect: "cut" });
+    expect(cut.map.sectors).toHaveLength(3);
+    const line = run(rooms, "drawStroke", {
+      points: [corner(64, 224), corner(256, 224)],
+    });
+    expect(line.result).toMatchObject({ effect: "line", rooms: [] });
+    expect(() =>
+      run(rooms, "drawStroke", { points: [corner(700, 0), corner(800, 0)] }),
+    ).toThrow(/closes nothing/);
+  });
+
+  it("sets a linedef's numbers and keeps its two-sided flag true", () => {
+    const line = run(rooms, "drawStroke", {
+      points: [corner(64, 224), corner(256, 224)],
+    });
+    const [id] = (line.result as { lines: string[] }).lines;
+    const set = run(line.map, "setLinedef", {
+      line: id,
+      special: 52,
+      flags: 1,
+    });
+    expect(defined(set.map.graph).lines[id]).toMatchObject({
+      special: 52,
+      tag: 0,
+      flags: 5,
+    });
+    const [from, to] = [twoRooms.sectors[0].vertices[0], "v2"];
+    const solid = run(rooms, "setLinedef", { line: `${from}|${to}`, flags: 5 });
+    expect(solid.result).toMatchObject({ flags: 1 });
+    expect(() => run(rooms, "setLinedef", { line: "l99" })).toThrow(
+      /No linedef "l99"/,
+    );
+    expect(getIsAgentAskFirst("setLinedef", { line: id, special: 0 })).toBe(
+      true,
+    );
+    expect(getIsAgentAskFirst("setLinedef", { line: id, tag: 0 })).toBe(false);
+  });
+
+  it("sends a map kept as rooms to the room tools", () => {
+    for (const [name, args] of [
+      ["joinSectors", { rooms: ["s1", "s2"] }],
+      ["mergeSectors", { rooms: ["s1", "s2"] }],
+      ["drawStroke", { points: square }],
+      ["setLinedef", { line: "v1|v2" }],
+    ] as const) {
+      expect(() => run(twoRooms, name, args)).toThrow(/kept as rooms/);
+    }
+  });
+
+  // An id a tool answers with has to work in the next call.
+  it.each([
+    ["addRoom", { corners: square }],
+    ["splitRoom", { points: [corner(0, 96), corner(384, 96)] }],
+    ["addConnectedRoom", { room: "Room 2", side: "east", depth: 128 }],
+    ["addThing", { kind: "imp", x: 300, y: 160 }],
+    ["addDetailLine", { points: [corner(64, 224), corner(256, 224)] }],
+    ["addDoor", { wall: "v2|v3" }],
+  ] as [string, Record<string, unknown>][])(
+    "answers %s with ids the map has",
+    (name, args) => {
+      const done = run(rooms, name, args);
+      expect(validateMap(done.map)).toEqual([]);
+      const ids = new Set([
+        ...done.map.sectors.map((room) => room.id),
+        ...done.map.things.map((thing) => thing.id),
+        ...Object.keys(defined(done.map.graph).lines),
+        ...Object.keys(done.map.vertices),
+      ]);
+      const answered = idsIn(done.result);
+      expect(answered.length).toBeGreaterThan(0);
+      expect(answered.filter((id) => !ids.has(id))).toEqual([]);
+    },
+  );
+
+  it("lists the new tools for MCP and WebMCP", () => {
+    const names = agentActions.map((action) => action.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "joinSectors",
+        "mergeSectors",
+        "drawStroke",
+        "setLinedef",
+      ]),
+    );
+  });
+
+  it("opens, edits and saves one over MCP", () => {
+    const files = new Map<string, string | Uint8Array>([
+      ["yard.json", serializeMap(yard)],
+    ]);
+    const server = createMcpServer({
+      files: {
+        read: (path) => String(files.get(path)),
+        write: (path, data) => void files.set(path, data),
+      },
+    });
+    const call = (name: string, args: Record<string, unknown>) =>
+      server.handle({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
+      });
+    call("openMap", { path: "yard.json" });
+    call("joinSectors", { rooms: ["s2", "s3"] });
+    call("updateRoom", { room: "s2", light: 96 });
+    call("saveMap", { path: "out.json" });
+    const saved = parseMapFile(String(files.get("out.json")));
+    const { sectors } = defined(saved.graph);
+    expect(Object.keys(sectors)).toHaveLength(3);
+    expect(sectors.s2.light).toBe(96);
+    expect(JSON.stringify(call("importMap", { path: "yard.json" }))).toMatch(
+      /importMap can't add/,
+    );
+  });
+});
+
+describe.skipIf(!ready)("a shared moving floor made with agent tools", () => {
+  it("drops to its remote control sector after edits, undo, save and reopen", async () => {
+    const history = createEditHistory({ limit: 9, groupDelay: 0 });
+    let map = yard;
+    const step = (name: string, args: Record<string, unknown>) => {
+      const next = run(map, name, args).map;
+      history.record(map, next);
+      map = next;
+    };
+    step("joinSectors", { rooms: ["s2", "s3"] });
+    const joined = map;
+    step("updateRoom", { room: "s2", floor: 48 });
+    step("drawStroke", { points: [corner(0, 340), corner(768, 340)] });
+    map = defined(history.undo(map));
+    map = defined(history.undo(map));
+    expect(map.graph).toEqual(joined.graph);
+    const reopened = parseMapFile(serializeMap(map));
+    expect(reopened.graph).toEqual(joined.graph);
+
+    const game = await launch(compileMap(reopened));
+    await waitForPlay(game);
+    game.key(true, keysByCode.KeyW);
+    await play(game, 4000, () => game.status().x > 200);
+    game.key(false, keysByCode.KeyW);
+    await play(game, 8000);
+    const west = Object.keys(defined(reopened.graph).sectors).indexOf("s2");
+    expect(game.sectorFloor(west)).toBe(-96);
+  }, 60_000);
+});
+
+function idsIn(result: unknown): string[] {
+  if (typeof result === "string") return result.split("|");
+  if (Array.isArray(result)) return result.flatMap(idsIn);
+  return result && typeof result === "object"
+    ? Object.values(result).flatMap(idsIn)
+    : [];
+}
+
+function run(map: GameMap, name: string, args: Record<string, unknown>) {
+  return runAgentAction(map, name, args) satisfies AgentOutcome;
+}

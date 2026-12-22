@@ -3,7 +3,7 @@ import type { TextureSource } from "@/lib/wad/resources";
 
 import {
   MapFileError,
-  parseMapFile as parseAnyMapFile,
+  parseMapFile,
   serializeMap,
   storageProblem,
 } from "@/lib/map/storage";
@@ -69,6 +69,7 @@ const instructions = [
   "Build a Doom map room by room, then save it for the Wadsmith editor or as a WAD.",
   "Coordinates are map units: x runs east and y runs south. A player is 32 wide and 56 tall, and climbs steps up to 24.",
   `Rooms that share a wall open onto each other. A door is a thin room, ${doorDepth.min} to ${doorDepth.max} deep, between two rooms. addDoor puts one in a wall two rooms share, and makeDoor turns a thin room into one.`,
+  "A map opened from a WAD can be kept as linedefs and sectors, which describeMap says. The room tools edit it too, and drawStroke, joinSectors, mergeSectors and setLinedef work on its lines and sectors.",
   "Every map needs a player start (addThing with kind player) and an exit (setLineAction with kind exit on a solid wall, which puts an exit switch there).",
   "An edit that would break the map is refused and changes nothing. Each edit answers with what was fixed for you and what the map still needs.",
   "Start with describeMap, look names up with listCatalog, and finish with checkMap before saveMap or exportWad.",
@@ -188,11 +189,21 @@ export function createMcpServer({
     }
     if (name === "openMap") {
       const opened = parseMapFile(files.read(target));
+      if (given && opened.graph) {
+        throw new MapFileError(
+          `${target} keeps its linedefs and sectors, which agents can't put online yet.`,
+        );
+      }
       store.update(() => ({ map: opened, value: null }));
       return `Opened ${target}: ${opened.sectors.length} rooms and ${opened.things.length} things.`;
     }
     if (name === "importMap") {
       const part = parseMapFile(files.read(target));
+      if (part.graph) {
+        throw new MapFileError(
+          `${target} keeps its linedefs and sectors, which importMap can't add to another map yet. openMap opens it on its own.`,
+        );
+      }
       const offset = partOffset(args);
       return store.update((current) => {
         const { map: next, ...outcome } = importMapPart(
@@ -359,18 +370,6 @@ export function fileStore(
         return value;
       }),
   };
-}
-
-// Agent tools edit rooms, which a map that keeps its linedefs and sectors only
-// shows, so they leave such maps alone.
-function parseMapFile(text: string) {
-  const map = parseAnyMapFile(text);
-  if (map.graph) {
-    throw new MapFileError(
-      "This map keeps its linedefs and sectors, which agent tools can't edit yet.",
-    );
-  }
-  return map;
 }
 
 class RpcError extends Error {
