@@ -134,7 +134,10 @@ type MapChangeReason =
   | "place"
   | "delete"
   | "connect-key"
-  | "agent";
+  | "agent"
+  | "agent-join";
+
+const joinActions = new Set(["joinRooms", "joinSectors", "mergeSectors"]);
 
 export type AgentReport = Omit<AgentOutcome, "map">;
 
@@ -2217,7 +2220,11 @@ export const mapEditor = definePrimitive({
             renamed !== undefined && edited.complevel === map.complevel
               ? map
               : edited;
-          if (next !== map) change("map", next, { reason: "agent" });
+          if (next !== map) {
+            change("map", next, {
+              reason: joinActions.has(name) ? "agent-join" : "agent",
+            });
+          }
           if (next === map && renamed === undefined) return outcome.result;
           const made = next.sectors.find(
             (sector) =>

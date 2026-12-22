@@ -2929,9 +2929,9 @@ export function EditorScreen({
     : null;
   // Each of a browser agent's edits is its own undo step, and Undo all takes
   // back its whole request.
-  const commitAgentEdit = (edited: GameMap) => {
+  const commitAgentEdit = (edited: GameMap, label?: string) => {
     const request = agentSession.currentRequest();
-    if (request === null) return commit(edited);
+    if (request === null) return commit(edited, undefined, { label });
     const landed = landRoomEdit(mapRef.current, edited);
     if ("problem" in landed) {
       refuseGraphEdit(landed.problem);
@@ -2940,6 +2940,7 @@ export function EditorScreen({
     const next = landed.map;
     agentEdit.current = history.record(mapRef.current, next, {
       batch: `agent-${request}`,
+      label,
     });
     showMap(
       next,
@@ -3086,6 +3087,10 @@ export function EditorScreen({
       onMapChange: (next, details) => {
         if (details.reason === "agent") {
           commitAgentEdit(next);
+          return;
+        }
+        if (details.reason === "agent-join") {
+          commitAgentEdit(next, "join rooms");
           return;
         }
         commit(
