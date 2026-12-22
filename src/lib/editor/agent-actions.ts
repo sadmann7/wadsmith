@@ -1101,11 +1101,11 @@ export const agentActions: AgentAction[] = [
         return { result: { line: id, ...wanted } };
       }
       const level = map.complevel ?? "vanilla";
-      const needed = lineLevel(wanted.special, wanted.flags);
-      if (
-        !atLeast(level, needed) &&
-        !atLeast(lineLevel(special, flags), needed)
-      ) {
+      const needed = lineLevel(
+        wanted.special === special ? 0 : wanted.special,
+        wanted.flags & ~flags,
+      );
+      if (!atLeast(level, needed)) {
         throw new Error(
           `That special or flag needs ${complevelLabels[needed]} compatibility, but the map is set to ${complevelLabels[level]}.`,
         );
@@ -2717,6 +2717,7 @@ function getIsPressedDoor(line: LineSettings | undefined) {
   const special = line?.raw?.special ?? 0;
   return (
     line?.action?.trigger === "door" ||
+    actionForSpecial(special)?.trigger === "door" ||
     (generalizedKind(special) !== null &&
       generalizedTrigger(special).trigger === "door")
   );

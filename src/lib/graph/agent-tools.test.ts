@@ -192,6 +192,10 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
     );
     const { map: shut } = run(map, "setLineFlags", { wall, shut: true });
     expect(shut.lines?.[wall]?.action).toBeUndefined();
+    const tagged = run(map, "setLinedef", { line: wall, tag: 7 }).map;
+    expect(tagged.lines?.[wall]?.raw).toMatchObject({ special: 1, tag: 7 });
+    const cleared = run(tagged, "setLineFlags", { wall, shut: true }).map;
+    expect(cleared.lines?.[wall]?.raw?.special ?? 0).toBe(0);
     expect(() => run(shut, "setLineFlags", { wall, shut: false })).toThrow(
       /door-raise/,
     );
@@ -231,6 +235,11 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
     const low = { ...boom.map, complevel: undefined };
     const { map } = run(low, "setLinedef", { line: "v1|v2", tag: 4 });
     expect(defined(map.graph).lines.l1).toMatchObject({ special: 200, tag: 4 });
+    for (const change of [{ special: 201 }, { flags: 0x201 }]) {
+      expect(() =>
+        run(low, "setLinedef", { line: "v1|v2", ...change }),
+      ).toThrow(/compatibility/);
+    }
   });
 
   it("closes a room with textures the game has", () => {
