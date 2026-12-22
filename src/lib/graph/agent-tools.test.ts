@@ -220,6 +220,10 @@ describe("agent tools on a map that keeps its linedefs and sectors", () => {
         ({ id }) => id,
       );
       expect(ids).toEqual(expect.arrayContaining(idsIn(added.result)));
+      const before = [...rooms.sectors, ...rooms.things].map(({ id }) => id);
+      const made = ids.filter((id) => !before.includes(id));
+      expect(made).toHaveLength(1);
+      expect(idsIn(added.result)).toEqual(expect.arrayContaining(made));
       expect(idsIn(added.result)).not.toContain("sector-1");
     }
   });
