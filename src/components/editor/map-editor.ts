@@ -1152,7 +1152,7 @@ export const mapEditor = definePrimitive({
         if (drawing.length >= 2) {
           announce(
             strokeOnMap(map, drawing) === "blocked"
-              ? "That line would leave a room open."
+              ? "That line doesn't fit here. It would leave a room open or cut off a sliver."
               : "That line closes nothing yet.",
           );
         }

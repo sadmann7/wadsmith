@@ -793,15 +793,15 @@ function fuseLines(draft: GraphDraft, keepId: string, dropId: string) {
   }
   const isTwoSided = first !== null && second !== null;
   const wasTwoSided = keep.back !== null;
-  if (isTwoSided !== wasTwoSided) {
-    for (const side of outer) {
-      if (side === null) continue;
-      const looks = known(draft, "sides", side);
-      if (isTwoSided && looks.middle !== "-") {
-        write(draft, "sides", side, opened(looks));
-      } else if (!isTwoSided && looks.middle === "-") {
-        write(draft, "sides", side, closed(looks));
-      }
+  for (const side of outer) {
+    if (side === null) continue;
+    const isKept = side === keep.front || side === keep.back;
+    if (((isKept ? keep : other).back !== null) === isTwoSided) continue;
+    const looks = known(draft, "sides", side);
+    if (isTwoSided && looks.middle !== "-") {
+      write(draft, "sides", side, opened(looks));
+    } else if (!isTwoSided && looks.middle === "-") {
+      write(draft, "sides", side, closed(looks));
     }
   }
   write(draft, "lines", keepId, {

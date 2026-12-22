@@ -30,7 +30,7 @@ import {
 import { sectorRegions } from "./regions";
 import { landRoomEdit } from "./room-edits";
 import { graphMap } from "./rooms-view";
-import { twoRooms } from "./test-maps";
+import { liftMap, twoRooms } from "./test-maps";
 
 const at = (x: number, y: number): Point => ({ x, y });
 const kept = (map: GameMap) => graphMap(graphFromRooms(map), map);
@@ -284,6 +284,8 @@ describe("edits the graph has to refuse or repair", () => {
     for (const [rooms, from, to] of [
       [twoRooms, at(384, 320), at(416, 0)],
       [testMap, at(512, -64), at(512, 224)],
+      [twoRooms, at(576, 320), at(384, 64)],
+      [liftMap, at(0, 0), at(160, 0)],
     ] as const) {
       const map = kept(rooms);
       const key = defined(vertexNear(defined(map.graph), from));
@@ -436,7 +438,8 @@ describe("edits the graph has to refuse or repair", () => {
   });
 });
 
-// Every sector has floors, and every wall is part of one that closes.
+// Every sector has floors, every wall is part of one that closes, and none
+// facing nothing is left without a texture.
 function expectWhole(map: GameMap) {
   const graph = defined(map.graph);
   const regions = sectorRegions(graph);
@@ -449,6 +452,10 @@ function expectWhole(map: GameMap) {
   expect(Object.keys(graph.sectors).filter((id) => !regions.has(id))).toEqual(
     [],
   );
+  const bare = Object.values(graph.lines).filter(
+    ({ front, back }) => back === null && graph.sides[front].middle === "-",
+  );
+  expect(bare).toEqual([]);
 }
 
 // The ids an edit adds in one editor, made unlike the ones another adds.
