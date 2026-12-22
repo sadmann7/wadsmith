@@ -23,6 +23,7 @@ import type {
 } from "./types";
 
 import { graphIndex, type GraphIndex } from "./graph-index";
+import { signedArea } from "./regions";
 import { roomWalls } from "./room-walls";
 
 // A sector's first region is shown as a room named after it, and each other
@@ -499,7 +500,7 @@ function shownRooms(graph: MapGraph, { regions, sideLines }: GraphIndex) {
     if (!list) return [];
     let shown = shownCache.get(list);
     if (!shown) {
-      shown = roomsOfSector(sector, list, otherSector);
+      shown = roomsOfSector(sector, list, otherSector, graph.vertices);
       shownCache.set(list, shown);
     }
     return shown;
@@ -510,7 +511,10 @@ function roomsOfSector(
   sector: string,
   regions: Region[],
   otherSector: (side: string) => string | null,
+  vertices: MapGraph["vertices"],
 ) {
+  const areaOf = (part: LoopPart) =>
+    signedArea(part.vertices.map((id) => vertices[id]));
   const shown: Shown[] = [];
   const list = regions
     .filter((region) => region.outline.closed)
@@ -518,23 +522,26 @@ function roomsOfSector(
   for (const region of list) {
     const outline = simpleLoops(region.outline);
     const details: [string, string][] = [...outline.spurs];
-    const holes: LoopPart[] = [];
+    // A hole that touches the outline at a corner is traced as part of it.
+    const floors = outline.loops.filter((loop) => areaOf(loop) > 0);
+    const cut = outline.loops.filter((loop) => areaOf(loop) <= 0);
     for (const hole of region.holes) {
       if (!hole.closed) continue;
       const parts = simpleLoops(hole);
       details.push(...parts.spurs);
-      for (const part of parts.loops) {
-        const isFilled = part.sides.every((side) => {
+      cut.push(...parts.loops);
+    }
+    const holes = cut.filter(
+      (part) =>
+        !part.sides.every((side) => {
           const other = otherSector(side);
           return other !== null && other !== sector;
-        });
-        if (!isFilled) holes.push(part);
-      }
-    }
+        }),
+    );
     for (const loose of region.loose) {
       details.push(...simpleLoops(loose).spurs);
     }
-    for (const [index, loop] of outline.loops.entries()) {
+    for (const [index, loop] of floors.entries()) {
       shown.push({
         room: roomIdOf(sector, shown.length),
         sector,
