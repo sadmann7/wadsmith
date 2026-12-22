@@ -17,7 +17,7 @@ import {
   strokeEffect,
   updateSector,
 } from "./commands";
-import { graphIndex } from "./graph-index";
+import { opensFloor } from "./floors";
 import { graphMap, roomIdOf, roomsView, sectorOfRoom } from "./rooms-view";
 
 export interface GraphEdit {
@@ -35,7 +35,7 @@ export function drawOnMap(
 ): (GraphEdit & { effect: StrokeEffect; lines: string[] }) | null {
   if (!map.graph || points.length < 2) return null;
   const { graph, effect, added, sectors } = drawStroke(map.graph, points);
-  if (effect === "none") return null;
+  if (effect === "none" || effect === "blocked") return null;
   return { ...landed(map, graph, sectors), effect, lines: added };
 }
 
@@ -75,15 +75,7 @@ export function dropOnMap(
     return null;
   }
   const next = moversOf[join](graph, moves);
-  const { regions: before } = graphIndex(graph);
-  const { regions: after } = graphIndex(next);
-  const isBroken = [...before.keys()].some(
-    (sector) =>
-      after.get(sector) !== before.get(sector) &&
-      getIsWhole(graph, sector) &&
-      !getIsWhole(next, sector),
-  );
-  return isBroken ? null : graphMap(next, map);
+  return opensFloor(graph, next) ? null : graphMap(next, map);
 }
 
 const moversOf = {
@@ -91,30 +83,6 @@ const moversOf = {
   corners: moveVertices,
   nothing: placeVertices,
 };
-
-// Whether every wall of the sector is part of a floor that closes. A line
-// that sticks out into empty space is part of none.
-function getIsWhole(graph: MapGraph, sector: string) {
-  const { regions, sectorLines } = graphIndex(graph);
-  const floors = regions.get(sector) ?? [];
-  const loops = floors.flatMap(({ outline, holes, loose }) => [
-    outline,
-    ...holes,
-    ...loose,
-  ]);
-  const walls = new Set(loops.flatMap((loop) => loop.sides));
-  return (
-    floors.length > 0 &&
-    loops.every((loop) => loop.closed) &&
-    (sectorLines.get(sector) ?? []).every((id) => {
-      const { front, back } = graph.lines[id];
-      return [front, back].every(
-        (side) =>
-          !side || graph.sides[side].sector !== sector || walls.has(side),
-      );
-    })
-  );
-}
 
 type Combined = GraphEdit | { problem: string };
 

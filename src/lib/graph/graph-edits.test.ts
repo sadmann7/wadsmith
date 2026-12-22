@@ -16,6 +16,7 @@ import { blankMap } from "@/lib/map/starter-map";
 import { testMap } from "@/lib/map/test-map";
 import { validateMap } from "@/lib/map/validate";
 
+import { vertexNear } from "./commands";
 import { compileGraphLumps } from "./compile";
 import { graphFromRooms } from "./convert";
 import { demoRooms } from "./demo";
@@ -279,6 +280,66 @@ describe("edits the graph has to refuse or repair", () => {
     expect(dropOnMap(map, { ...positionsOf(map), [key]: to })).toBeNull();
   });
 
+  it("keeps the outer sides of walls dropped on each other", () => {
+    for (const [rooms, from, to] of [
+      [twoRooms, at(384, 320), at(416, 0)],
+      [testMap, at(512, -64), at(512, 224)],
+    ] as const) {
+      const map = kept(rooms);
+      const key = defined(vertexNear(defined(map.graph), from));
+      const dropped = dropOnMap(map, { ...positionsOf(map), [key]: to });
+      if (dropped) expectWhole(dropped);
+    }
+    let map = kept(twoRooms);
+    for (const stroke of [
+      [at(296, 344), at(392, 152)],
+      [at(160, -48), at(560, 336)],
+    ]) {
+      const next = drawOnMap(map, stroke)?.map ?? map;
+      expectWhole(next);
+      map = next;
+    }
+  });
+
+  it("blocks a stroke that would leave a room open, and says so first", () => {
+    let map = kept(twoRooms);
+    let blocked = 0;
+    for (const stroke of [
+      [at(256, 128), at(-64, 200), at(408, 96)],
+      [at(400, 56), at(-16, 192)],
+    ]) {
+      const effect = strokeOnMap(map, stroke);
+      const drawn = drawOnMap(map, stroke);
+      expect(drawn === null).toBe(effect === "blocked" || effect === "none");
+      if (effect === "blocked") blocked += 1;
+      if (!drawn) continue;
+      expectWhole(drawn.map);
+      map = drawn.map;
+    }
+    expect(blocked).toBe(1);
+  });
+
+  it("refuses an edit that someone else's change leaves a room open", () => {
+    const base = kept(twoRooms);
+    const theirs = defined(drawOnMap(base, [at(96, 0), at(96, 320)])).map;
+    const mine = suffixed(
+      base,
+      defined(drawOnMap(base, [at(0, 160), at(384, 160)])).map,
+    );
+    const merged = rebaseEdit(base, mine, theirs);
+    expect(landRoomEdit(theirs, merged)).toEqual({
+      problem: expect.stringContaining("left a room open"),
+    });
+    const apart = suffixed(
+      base,
+      defined(drawOnMap(base, [at(384, 160), at(576, 160)])).map,
+    );
+    const landed = landRoomEdit(theirs, rebaseEdit(base, apart, theirs));
+    if ("problem" in landed) throw new Error(landed.problem);
+    expect(landed.map.sectors).toHaveLength(4);
+    expectWhole(landed.map);
+  });
+
   it("splits a stroke where it crosses itself", () => {
     const map = kept(twoRooms);
     const drawn = defined(
@@ -367,12 +428,47 @@ describe("edits the graph has to refuse or repair", () => {
               [ids[random(ids.length)]]: spot(),
             });
         if (!next) continue;
-        for (const floors of sectorRegions(defined(next.graph)).values()) {
-          expect(floors.every(({ outline }) => outline.closed)).toBe(true);
-        }
+        expectWhole(next);
         expect(() => compileGraphLumps(defined(next.graph))).not.toThrow();
         map = next;
       }
     }
   });
 });
+
+// Every sector has floors, and every wall is part of one that closes.
+function expectWhole(map: GameMap) {
+  const graph = defined(map.graph);
+  const regions = sectorRegions(graph);
+  const loops = [...regions.values()]
+    .flat()
+    .flatMap((floor) => [floor.outline, ...floor.holes, ...floor.loose]);
+  expect(loops.filter((loop) => !loop.closed)).toEqual([]);
+  const walls = new Set(loops.flatMap((loop) => loop.sides));
+  expect(Object.keys(graph.sides).filter((id) => !walls.has(id))).toEqual([]);
+  expect(Object.keys(graph.sectors).filter((id) => !regions.has(id))).toEqual(
+    [],
+  );
+}
+
+// The ids an edit adds in one editor, made unlike the ones another adds.
+function suffixed(base: GameMap, edited: GameMap): GameMap {
+  const from = defined(base.graph);
+  const old = new Set(
+    [from.vertices, from.lines, from.sides, from.sectors].flatMap(Object.keys),
+  );
+  const text = JSON.stringify(edited.graph);
+  const graph = JSON.parse(
+    text.replace(/"([vlds]\d+)"/g, (all, id) =>
+      old.has(id) ? all : `"${id}m"`,
+    ),
+  );
+  const same = (now: unknown, was: unknown) =>
+    JSON.stringify(now) === JSON.stringify(was);
+  for (const name of ["vertices", "lines", "sides", "sectors"] as const) {
+    for (const [id, record] of Object.entries(from[name])) {
+      if (same(graph[name][id], record)) graph[name][id] = record;
+    }
+  }
+  return graphMap(graph, edited);
+}

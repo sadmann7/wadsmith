@@ -1,5 +1,6 @@
 import type { Point } from "@/lib/map/types";
 
+import { draftOpensFloor } from "./floors";
 import {
   add,
   draftOf,
@@ -162,8 +163,15 @@ export function splitLine(
 }
 
 // What a stroke does: cuts a sector in two, closes a room off from empty
-// space, joins lines without closing anything, or draws a line on its own.
-export type StrokeEffect = "cut" | "room" | "join" | "line" | "none";
+// space, joins lines without closing anything, or draws a line on its own. One
+// that would leave a room open is blocked, and changes nothing.
+export type StrokeEffect =
+  | "cut"
+  | "room"
+  | "join"
+  | "line"
+  | "none"
+  | "blocked";
 
 export interface StrokeResult {
   graph: MapGraph;
@@ -176,8 +184,10 @@ export interface StrokeResult {
 export function drawStroke(graph: MapGraph, points: Point[]): StrokeResult {
   const draft = draftOf(graph);
   const stroke = drawOn(draft, points);
-  if (stroke.effect === "none") return { ...stroke, graph };
-  return { ...stroke, graph: finishDraft(draft) };
+  return {
+    ...stroke,
+    graph: stroke.added.length > 0 ? finishDraft(draft) : graph,
+  };
 }
 
 // What a stroke would do, for showing while it is drawn.
@@ -491,6 +501,9 @@ function drawOn(
     draft,
     new Map([...touched].map((id) => [id, regions.get(id) ?? []])),
   );
+  if (draftOpensFloor(draft)) {
+    return { effect: "blocked", added: [], sectors: [] };
+  }
   return {
     effect:
       closed.sectors.length > 0
@@ -580,6 +593,9 @@ function placeStroke(draft: GraphDraft, points: Point[]) {
   return chain;
 }
 
+const newWall = "STARTAN3";
+const outer = "outer";
+
 const newRoom: GraphSector = {
   floor: 0,
   ceiling: 128,
@@ -589,9 +605,7 @@ const newRoom: GraphSector = {
   special: 0,
   tag: 0,
 };
-const newWall = "STARTAN3";
 const skyFlat = "F_SKY1";
-const outer = "outer";
 
 // Makes a sector of each part of empty space that lines drawn there close
 // off, on their own or with walls already around it. A new room looks like
@@ -754,15 +768,65 @@ function fuseLines(draft: GraphDraft, keepId: string, dropId: string) {
     drop(draft, "lines", dropId);
     return;
   }
-  if (keep.back === null && other.back !== null) {
-    removeLine(draft, keepId);
+  // The floor between the two lines is gone, so the side of each that faced it
+  // goes, and the side facing away stays.
+  const turned = keep.from === other.to;
+  const [front, back] = turned
+    ? [other.back, other.front]
+    : [other.front, other.back];
+  const sectorOf = (side: string | null) =>
+    side === null ? null : known(draft, "sides", side).sector;
+  const isBehind = sectorOf(keep.back) === sectorOf(front);
+  const isAhead = sectorOf(keep.front) === sectorOf(back);
+  if (isBehind === isAhead) {
+    removeLine(draft, keep.back === null && other.back ? keepId : dropId);
     return;
   }
-  removeLine(draft, dropId);
+  const outer = isBehind ? [keep.front, back] : [front, keep.back];
+  const inner = isBehind ? [keep.back, front] : [keep.front, back];
+  for (const side of inner) if (side !== null) drop(draft, "sides", side);
+  drop(draft, "lines", dropId);
+  const [first, second] = outer;
+  if (first === null && second === null) {
+    drop(draft, "lines", keepId);
+    return;
+  }
+  const isTwoSided = first !== null && second !== null;
+  const wasTwoSided = keep.back !== null;
+  if (isTwoSided !== wasTwoSided) {
+    for (const side of outer) {
+      if (side === null) continue;
+      const looks = known(draft, "sides", side);
+      if (isTwoSided && looks.middle !== "-") {
+        write(draft, "sides", side, opened(looks));
+      } else if (!isTwoSided && looks.middle === "-") {
+        write(draft, "sides", side, closed(looks));
+      }
+    }
+  }
+  write(draft, "lines", keepId, {
+    ...keep,
+    ...(first === null ? { from: keep.to, to: keep.from } : {}),
+    front: first ?? second ?? keep.front,
+    back: first === null ? null : second,
+    flags: isTwoSided
+      ? (keep.flags | lineTwoSided) & (wasTwoSided ? ~0 : ~lineBlocks)
+      : (keep.flags & ~lineTwoSided) | lineBlocks,
+  });
 }
 
 function opened(side: GraphSide): GraphSide {
   return { ...side, upper: side.middle, lower: side.middle, middle: "-" };
+}
+
+function closed(side: GraphSide): GraphSide {
+  const middle = [side.lower, side.upper].find((name) => name !== "-");
+  return {
+    ...side,
+    upper: "-",
+    lower: "-",
+    middle: middle ?? newWall,
+  };
 }
 
 function placeVertex(draft: GraphDraft, at: Point) {

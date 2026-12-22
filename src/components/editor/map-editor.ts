@@ -1149,7 +1149,13 @@ export const mapEditor = definePrimitive({
         return true;
       }
       if (map.graph) {
-        if (drawing.length >= 2) announce("That line closes nothing yet.");
+        if (drawing.length >= 2) {
+          announce(
+            strokeOnMap(map, drawing) === "blocked"
+              ? "That line would leave a room open."
+              : "That line closes nothing yet.",
+          );
+        }
         return false;
       }
       const added = drawing.length >= 2 ? drawLines(map, drawing, 1) : null;
@@ -3345,6 +3351,7 @@ const strokeDone: Record<StrokeEffect, string> = {
   join: "Joined the walls.",
   line: "Drew a trigger line.",
   none: "Drew nothing.",
+  blocked: "Drew nothing.",
 };
 
 const strokeTexts: Record<StrokeEffect, string> = {
@@ -3353,6 +3360,7 @@ const strokeTexts: Record<StrokeEffect, string> = {
   join: "Joins the walls",
   line: "Trigger line",
   none: "Closes nothing yet",
+  blocked: "Doesn't fit here",
 };
 
 function strokeText(state: MapEditorState) {
