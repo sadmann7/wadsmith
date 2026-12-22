@@ -29,7 +29,7 @@ import {
 } from "./graph-edits";
 import { sectorRegions } from "./regions";
 import { landRoomEdit } from "./room-edits";
-import { graphMap } from "./rooms-view";
+import { graphMap, roomsView } from "./rooms-view";
 import { liftMap, twoRooms } from "./test-maps";
 
 const at = (x: number, y: number): Point => ({ x, y });
@@ -62,6 +62,40 @@ describe("what a stroke does", () => {
     );
     expect(pillar.effect).toBe("cut");
     expect(strokeOnMap(pillar.map, [at(0, 100), at(100, 100)])).toBe("join");
+  });
+
+  it("textures a cut like the room's walls, so a step there has a face", () => {
+    const looks = (map: GameMap) =>
+      Object.values(defined(map.graph).lines).flatMap(({ front, back }) => {
+        const { sides } = defined(map.graph);
+        return back === null || sides[front].sector === sides[back].sector
+          ? []
+          : [front, back].map((id) => [sides[id].upper, sides[id].lower]);
+      });
+    const wall = [one.sectors[0].wallTexture, one.sectors[0].wallTexture];
+    const cut = defined(drawOnMap(one, [at(192, 0), at(192, 320)])).map;
+    expect(looks(cut)).toEqual([wall, wall]);
+    // A line that stops short divides nothing until another finishes it.
+    const part = defined(drawOnMap(one, [at(192, 0), at(192, 160)])).map;
+    expect(looks(part)).toEqual([]);
+    const whole = defined(drawOnMap(part, [at(192, 160), at(192, 320)])).map;
+    expect(looks(whole)).toEqual([wall, wall, wall, wall]);
+  });
+
+  it("shows the line that leads to a loop", () => {
+    const { map } = defined(
+      drawOnMap(one, [
+        at(0, 64),
+        at(200, 64),
+        at(200, 200),
+        at(96, 200),
+        at(96, 16),
+      ]),
+    );
+    const graph = defined(map.graph);
+    expect([...roomsView(graph).lines].toSorted()).toEqual(
+      Object.keys(graph.lines).toSorted(),
+    );
   });
 
   it("leaves a map kept as rooms alone", () => {

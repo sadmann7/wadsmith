@@ -604,6 +604,10 @@ function simpleLoops(loop: Loop) {
       return;
     }
     if (part.vertices.length >= 3) loops.push(part);
+    // The way along a line to a loop and back.
+    else if (part.vertices.length === 2) {
+      spurs.push([part.vertices[0], part.vertices[1]]);
+    }
   };
   split({ vertices, sides });
   return { loops, spurs };

@@ -1,5 +1,7 @@
 import type { Point } from "@/lib/map/types";
 
+import { defined } from "@/lib/defined";
+
 import { draftOpensFloor } from "./floors";
 import {
   add,
@@ -497,6 +499,7 @@ function drawOn(
   const closed = closeRooms(draft, outside);
   added.push(...closed.lines);
   if (added.length === 0) return { effect: "none", added, sectors: [] };
+  const inside = bareLinesInside(draft, touched);
   const cut = separateRegions(
     draft,
     new Map([...touched].map((id) => [id, regions.get(id) ?? []])),
@@ -504,6 +507,7 @@ function drawOn(
   if (draftOpensFloor(draft)) {
     return { effect: "blocked", added: [], sectors: [] };
   }
+  if (cut.length > 0) paintDividers(draft, inside);
   return {
     effect:
       closed.sectors.length > 0
@@ -516,6 +520,78 @@ function drawOn(
     added,
     sectors: [...closed.sectors, ...cut],
   };
+}
+
+// The lines without textures that have one of the sectors on both sides, with
+// that sector.
+function bareLinesInside(draft: GraphDraft, sectors: Set<string>) {
+  const { regions, sideLines } = draft.index;
+  const lines = new Set(draft.changes.lines.keys());
+  for (const sector of sectors) {
+    for (const { outline, holes, loose } of regions.get(sector) ?? []) {
+      for (const loop of [outline, ...holes, ...loose]) {
+        for (const side of loop.sides) {
+          const line = sideLines.get(side);
+          if (line) lines.add(line);
+        }
+      }
+    }
+  }
+  const inside = new Map<string, string>();
+  for (const id of lines) {
+    const line = recordOf(draft, "lines", id);
+    if (!line || line.back === null) continue;
+    const front = known(draft, "sides", line.front);
+    const back = known(draft, "sides", line.back);
+    if (front.sector === back.sector && getIsBare(front) && getIsBare(back)) {
+      inside.set(id, front.sector);
+    }
+  }
+  return inside;
+}
+
+// Gives lines that now divide two sectors the walls of the one they cut, so a
+// step made there later has a face.
+function paintDividers(draft: GraphDraft, inside: Map<string, string>) {
+  const walls = new Map<string, string>();
+  for (const [id, sector] of inside) {
+    const line = known(draft, "lines", id);
+    const sides = [line.front, defined(line.back)];
+    const [front, back] = sides.map((side) => known(draft, "sides", side));
+    if (front.sector === back.sector) continue;
+    const wall = walls.get(sector) ?? wallOf(draft, sector);
+    walls.set(sector, wall);
+    for (const side of sides) {
+      const looks = known(draft, "sides", side);
+      write(draft, "sides", side, { ...looks, upper: wall, lower: wall });
+    }
+  }
+}
+
+function getIsBare({ upper, lower, middle }: GraphSide) {
+  return upper === "-" && lower === "-" && middle === "-";
+}
+
+// The texture a sector had most on its walls before the edit, or on its steps
+// when it has no walls.
+function wallOf(draft: GraphDraft, sector: string) {
+  const { sides } = draft.index.graph;
+  const walls = new Map<string, number>();
+  const steps = new Map<string, number>();
+  for (const { outline, holes } of draft.index.regions.get(sector) ?? []) {
+    for (const id of [outline, ...holes].flatMap((loop) => loop.sides)) {
+      countTexture(walls, sides[id].middle);
+      countTexture(steps, sides[id].lower);
+    }
+  }
+  const [most] = [...(walls.size > 0 ? walls : steps)].toSorted(
+    (a, b) => b[1] - a[1],
+  );
+  return most?.[0] ?? newWall;
+}
+
+function countTexture(names: Map<string, number>, name: string) {
+  if (name !== "-") names.set(name, (names.get(name) ?? 0) + 1);
 }
 
 // The stroke with a point wherever it crosses or touches itself.
@@ -652,7 +728,7 @@ function closeRooms(draft: GraphDraft, ends: [string, string][]) {
     return { id, from, to };
   });
   const sectorOf = new Map<string, string>();
-  const wallOf = new Map<string, string>();
+  const wallTextures = new Map<string, string>();
   for (const region of sectorRegions(space).get(outer) ?? []) {
     if (!region.outline.closed || !region.outline.sides.some(isDrawn)) continue;
     const loops = [region.outline, ...region.holes, ...region.loose];
@@ -674,7 +750,10 @@ function closeRooms(draft: GraphDraft, ends: [string, string][]) {
       record.ceilingTexture = newRoom.ceilingTexture;
     }
     const sector = add(draft, "sectors", record);
-    wallOf.set(sector, side && side.middle !== "-" ? side.middle : newWall);
+    wallTextures.set(
+      sector,
+      side && side.middle !== "-" ? side.middle : newWall,
+    );
     for (const id of sides) sectorOf.set(id, sector);
     sectors.push(sector);
   }
@@ -696,16 +775,19 @@ function closeRooms(draft: GraphDraft, ends: [string, string][]) {
     const facing = front ?? back;
     if (facing === undefined) continue;
     const isTwoSided = front !== undefined && back !== undefined;
-    const wall = {
-      ...bareSide(facing),
-      middle: isTwoSided ? "-" : (wallOf.get(facing) ?? newWall),
+    const faced = (sector: string): GraphSide => {
+      const wall = wallTextures.get(sector) ?? newWall;
+      return {
+        ...bareSide(sector),
+        ...(isTwoSided ? { upper: wall, lower: wall } : { middle: wall }),
+      };
     };
     lines.push(
       add(draft, "lines", {
         ...plain,
         ...(front === undefined ? { from: to, to: from } : { from, to }),
-        front: add(draft, "sides", wall),
-        back: isTwoSided ? add(draft, "sides", bareSide(back)) : null,
+        front: add(draft, "sides", faced(facing)),
+        back: isTwoSided ? add(draft, "sides", faced(back)) : null,
         flags: isTwoSided ? lineTwoSided : lineBlocks,
       }),
     );
