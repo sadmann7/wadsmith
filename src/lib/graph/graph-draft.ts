@@ -29,6 +29,8 @@ export interface GraphDraft {
   index: GraphIndex;
   changes: Changes;
   highest: Record<Counted, number>;
+  // Whether two lines with different actions became one.
+  isClashing: boolean;
 }
 
 export function draftOf(graph: MapGraph): GraphDraft {
@@ -42,6 +44,7 @@ export function draftOf(graph: MapGraph): GraphDraft {
       sectors: new Map(),
     },
     highest: { ...index.highest },
+    isClashing: false,
   };
 }
 

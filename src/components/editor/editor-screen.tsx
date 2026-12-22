@@ -3026,6 +3026,7 @@ export function EditorScreen({
       React.ComponentProps<typeof MapCanvas>["onAgentAction"]
     >;
     onRename: NonNullable<React.ComponentProps<typeof MapCanvas>["onRename"]>;
+    onRefuse: NonNullable<React.ComponentProps<typeof MapCanvas>["onRefuse"]>;
     onSelectionChange: NonNullable<
       React.ComponentProps<typeof MapCanvas>["onSelectionChange"]
     >;
@@ -3044,6 +3045,7 @@ export function EditorScreen({
     onMapChange: () => {},
     onAgentAction: () => {},
     onRename: () => {},
+    onRefuse: () => {},
     onSelectionChange: () => {},
     onMapSelect: () => {},
     onDraftMapChange: () => {},
@@ -3100,6 +3102,7 @@ export function EditorScreen({
         showPatch({ fields: { name } });
         onRename?.(name);
       },
+      onRefuse: refuseGraphEdit,
       onSelectionChange: (next) => {
         pickedOnMap.current = true;
         setSelection(next);
@@ -3132,6 +3135,9 @@ export function EditorScreen({
   const handleCanvasRename = React.useCallback<
     NonNullable<React.ComponentProps<typeof MapCanvas>["onRename"]>
   >((name) => canvasActions.current.onRename(name), []);
+  const handleCanvasRefuse = React.useCallback<
+    NonNullable<React.ComponentProps<typeof MapCanvas>["onRefuse"]>
+  >((problem) => canvasActions.current.onRefuse(problem), []);
   const handleCanvasSelectionChange = React.useCallback<
     NonNullable<React.ComponentProps<typeof MapCanvas>["onSelectionChange"]>
   >(
@@ -3671,6 +3677,7 @@ export function EditorScreen({
                       onMapChange={handleCanvasMapChange}
                       onAgentAction={handleCanvasAgentAction}
                       onRename={onRename ? handleCanvasRename : undefined}
+                      onRefuse={handleCanvasRefuse}
                       checkContext={context}
                       onToolChange={setTool}
                       onActiveSectorChange={handleCanvasActiveSectorChange}

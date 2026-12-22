@@ -174,10 +174,148 @@ describe("closing a room in empty space", () => {
   });
 });
 
+describe("walls dropped on walls", () => {
+  const corners = { v1: at(0, 0), v2: at(384, 0), v3: at(384, 320) };
+  const facing = {
+    ...blankMap,
+    vertices: {
+      ...corners,
+      v4: at(0, 320),
+      v5: at(448, 0),
+      v6: at(576, 0),
+      v7: at(576, 320),
+      v8: at(448, 320),
+    },
+  };
+  const room = (id: string, vertices: string[]) => ({
+    ...blankMap.sectors[0],
+    id,
+    name: id,
+    vertices,
+  });
+  const left = room("s1", ["v1", "v2", "v3", "v4"]);
+  const right = room("s2", ["v5", "v6", "v7", "v8"]);
+  const move = (map: GameMap, moves: [Point, Point][]) =>
+    dropOnMap(map, {
+      ...positionsOf(map),
+      ...Object.fromEntries(
+        moves.map(([from, to]) => [
+          defined(vertexNear(defined(map.graph), from)),
+          to,
+        ]),
+      ),
+    });
+  const onto: [Point, Point][] = [
+    [at(448, 0), at(384, 0)],
+    [at(448, 320), at(384, 320)],
+  ];
+
+  it.each([
+    ["both corners", onto, right],
+    ["one corner", onto.slice(0, 1), room("s2", ["v5", "v6", "v7", "v3"])],
+  ])("joins a wall to each wall it covers with %s", (_name, moves, dragged) => {
+    const map = kept({
+      ...facing,
+      vertices: { ...facing.vertices, v9: at(384, 160), v10: at(0, 160) },
+      sectors: [
+        room("s1", ["v1", "v2", "v9", "v10"]),
+        room("s3", ["v10", "v9", "v3", "v4"]),
+        dragged,
+      ],
+    });
+    const joined = defined(mapOf(move(map, moves)));
+    expect(validateMap(joined)).toEqual([]);
+    expect(wallsThatMeet(joined)).toEqual({ touching: [], crossing: [] });
+    const { lines, vertices } = defined(joined.graph);
+    const shared = Object.values(lines).filter(
+      ({ from, to }) => vertices[from].x === 384 && vertices[to].x === 384,
+    );
+    expect(shared).toHaveLength(2);
+    expect(shared.every((line) => line.back !== null)).toBe(true);
+  });
+
+  const secret = 0x0020;
+  const wallAt = (map: GameMap, x: number) => {
+    const { lines, vertices } = defined(map.graph);
+    return defined(
+      Object.entries(lines).find(
+        ([, { from, to }]) => vertices[from].x === x && vertices[to].x === x,
+      ),
+    );
+  };
+  const acting = (rooms: GameMap["sectors"], walls: Record<number, number>) => {
+    const map = kept({ ...facing, sectors: rooms });
+    const graph = defined(map.graph);
+    const lines = { ...graph.lines };
+    for (const [x, special] of Object.entries(walls)) {
+      const [id, line] = wallAt(map, Number(x));
+      lines[id] = { ...line, special, tag: 7, flags: line.flags | secret };
+    }
+    return graphMap({ ...graph, lines }, map);
+  };
+
+  it.each([
+    ["still", "first", [left, right], 384],
+    ["still", "last", [right, left], 384],
+    ["dragged", "last", [left, right], 448],
+    ["dragged", "first", [right, left], 448],
+  ] as const)(
+    "keeps the %s wall's action when it's listed %s",
+    (_name, _order, rooms, x) => {
+      const map = acting([...rooms], { [x]: 11 });
+      const joined = defined(mapOf(move(map, onto)));
+      const [, line] = wallAt(joined, 384);
+      expect(line).toMatchObject({ special: 11, tag: 7 });
+      expect(line.flags & secret).toBe(secret);
+      const { sides } = defined(joined.graph);
+      expect(sides[line.front].sector).toBe(
+        defined(map.graph).sides[wallAt(map, x)[1].front].sector,
+      );
+      expect(line.back).not.toBeNull();
+    },
+  );
+
+  it.each([
+    ["corners", [left, right]],
+    ["corners", [right, left]],
+    ["walls", [left, right]],
+    ["walls", [right, left]],
+  ] as const)(
+    "refuses to put two actions on one line, joining %s",
+    (join, rooms) => {
+      const map = acting([...rooms], { 384: 11, 448: 51 });
+      const moves = Object.fromEntries(
+        onto.map(([from, to]) => [
+          defined(vertexNear(defined(map.graph), from)),
+          to,
+        ]),
+      );
+      const positions = { ...positionsOf(map), ...moves };
+      expect(dropOnMap(map, positions, { join })).toHaveProperty("problem");
+      expect(dropOnMap(map, positions, { join: "nothing" })).toHaveProperty(
+        "map",
+      );
+      const same = acting([...rooms], { 384: 11, 448: 11 });
+      expect(dropOnMap(same, positions, { join })).toHaveProperty("map");
+    },
+  );
+
+  it("refuses two actions when a whole room is dropped", () => {
+    const map = acting([left, right], { 384: 11, 448: 51 });
+    const moves: [Point, Point][] = [
+      ...onto,
+      [at(576, 0), at(512, 0)],
+      [at(576, 320), at(512, 320)],
+    ];
+    expect(move(map, moves)).toHaveProperty("problem");
+    expect(move(acting([left, right], { 384: 11 }), moves)).toBeNull();
+  });
+});
+
 describe("dropping corners", () => {
   const map = kept(twoRooms);
   const drop = (moves: Record<string, Point>, join?: "corners" | "nothing") =>
-    dropOnMap(map, { ...positionsOf(map), ...moves }, { join });
+    mapOf(dropOnMap(map, { ...positionsOf(map), ...moves }, { join }));
 
   it("moves a corner as the rooms would", () => {
     const moved = defined(drop({ v1: at(-64, -64) }));
@@ -193,7 +331,7 @@ describe("dropping corners", () => {
       Object.entries(more.vertices).find(([, v]) => v.x === 200 && v.y === 100),
     )[0];
     const joined = defined(
-      dropOnMap(more, { ...positionsOf(more), [id]: at(200, 0) }),
+      mapOf(dropOnMap(more, { ...positionsOf(more), [id]: at(200, 0) })),
     );
     const ends = Object.values(defined(joined.graph).lines).filter(
       (line) => line.from === id || line.to === id,
@@ -346,7 +484,7 @@ describe("edits the graph has to refuse or repair", () => {
     ] as const) {
       const map = kept(rooms);
       const key = defined(vertexNear(defined(map.graph), from));
-      const dropped = dropOnMap(map, { ...positionsOf(map), [key]: to });
+      const dropped = mapOf(dropOnMap(map, { ...positionsOf(map), [key]: to }));
       if (dropped) expectWhole(dropped);
     }
     let map = kept(twoRooms);
@@ -466,28 +604,48 @@ describe("edits the graph has to refuse or repair", () => {
     }
   });
 
-  it("keeps every floor closed through random strokes and drops", () => {
+  it("keeps floors closed and walls apart through random strokes and drops", () => {
     let seed = 7;
     const random = (below: number) => {
       seed = (seed * 48271) % 2147483647;
       return seed % below;
     };
     const spot = () => at(random(80) * 8 - 32, random(48) * 8 - 32);
-    for (let run = 0; run < 60; run += 1) {
+    // A corner or a wall, dropped on a corner more often than anywhere else.
+    const drag = (map: GameMap) => {
+      const walls = Object.values(defined(map.graph).lines);
+      const wall = walls[random(walls.length)];
+      const ids = Object.keys(map.vertices);
+      const from = map.vertices[wall.from];
+      const to = random(4) ? map.vertices[ids[random(ids.length)]] : spot();
+      const moved = random(3) ? [wall.from, wall.to] : [wall.from];
+      return Object.fromEntries(
+        moved.map((id) => {
+          const { x, y } = map.vertices[id];
+          return [id, at(x + to.x - from.x, y + to.y - from.y)];
+        }),
+      );
+    };
+    for (let run = 0; run < 90; run += 1) {
       let map = kept(run % 2 ? twoRooms : demoRooms);
       for (let step = 0; step < 6; step += 1) {
-        const ids = Object.keys(map.vertices);
-        const next = random(2)
+        const isStroke = random(2) === 1;
+        const next = isStroke
           ? drawOnMap(
               map,
               Array.from({ length: 2 + random(4) }, () => spot()),
             )?.map
-          : dropOnMap(map, {
-              ...positionsOf(map),
-              [ids[random(ids.length)]]: spot(),
-            });
+          : mapOf(dropOnMap(map, { ...positionsOf(map), ...drag(map) }));
         if (!next) continue;
         expectWhole(next);
+        const { touching, crossing } = wallsThatMeet(next);
+        expect(touching).toEqual([]);
+        // A wall can be dropped across another, and the map check says so.
+        if (crossing.length > 0) {
+          expect(isStroke).toBe(false);
+          expect(validateMap(next)).not.toEqual([]);
+          continue;
+        }
         expect(() => compileGraphLumps(defined(next.graph))).not.toThrow();
         map = next;
       }
@@ -535,4 +693,48 @@ function suffixed(base: GameMap, edited: GameMap): GameMap {
     }
   }
   return graphMap(graph, edited);
+}
+
+function mapOf(dropped: ReturnType<typeof dropOnMap>) {
+  if (dropped && "problem" in dropped) throw new Error(dropped.problem);
+  return dropped && dropped.map;
+}
+
+// The walls that lie on each other or end partway along another, and those
+// that cross with no corner between them.
+function wallsThatMeet(map: GameMap) {
+  const { lines, vertices } = defined(map.graph);
+  const walls = Object.entries(lines).map(([id, { from, to }]) => ({
+    id,
+    a: vertices[from],
+    b: vertices[to],
+  }));
+  const touching: string[] = [];
+  const crossing: string[] = [];
+  const side = (a: Point, b: Point, point: Point) =>
+    Math.sign((b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x));
+  const getIsWithin = (a: Point, b: Point, point: Point) =>
+    side(a, b, point) === 0 &&
+    (point.x - a.x) * (point.x - b.x) + (point.y - a.y) * (point.y - b.y) < 0;
+  for (const [index, one] of walls.entries()) {
+    for (const other of walls.slice(index + 1)) {
+      const pair = `${one.id} ${other.id}`;
+      const spots = [one, other].map(({ a, b }) =>
+        [`${a.x},${a.y}`, `${b.x},${b.y}`].toSorted().join(" "),
+      );
+      if (
+        spots[0] === spots[1] ||
+        [other.a, other.b].some((point) => getIsWithin(one.a, one.b, point)) ||
+        [one.a, one.b].some((point) => getIsWithin(other.a, other.b, point))
+      ) {
+        touching.push(pair);
+      } else if (
+        side(one.a, one.b, other.a) * side(one.a, one.b, other.b) < 0 &&
+        side(other.a, other.b, one.a) * side(other.a, other.b, one.b) < 0
+      ) {
+        crossing.push(pair);
+      }
+    }
+  }
+  return { touching, crossing };
 }

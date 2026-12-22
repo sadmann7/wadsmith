@@ -197,6 +197,8 @@ interface MapEditorOptions {
   onRename?: (name: string) => void;
   // The game's texture names, so an agent's edit can't use one it lacks.
   checkContext?: CheckContext;
+  // An edit on the map was refused, and why.
+  onRefuse?: (problem: string) => void;
   onDrawingChange?: (corners: Point[]) => void;
   contextMenuOpen?: boolean;
   grid?: number;
@@ -378,6 +380,7 @@ export const mapEditor = definePrimitive({
     onContextTarget: "callback",
     onAgentAction: "callback",
     onRename: "callback",
+    onRefuse: "callback",
     checkContext: "value",
     onDrawingChange: "callback",
     contextMenuOpen: "boolean",
@@ -525,10 +528,14 @@ export const mapEditor = definePrimitive({
                   ? "corners"
                   : "walls",
             });
+        if (placed && "problem" in placed) {
+          context.options().onRefuse?.(placed.problem);
+          return false;
+        }
         if (placed) {
-          const done = change("map", placed, details);
+          const done = change("map", placed.map, details);
           isDropped = isDrop && done;
-          const isJoined = keys?.some((key) => !(key in placed.vertices));
+          const isJoined = keys?.some((key) => !(key in placed.map.vertices));
           if (isDropped && isJoined) select([]);
           return done;
         }

@@ -11,7 +11,6 @@ import {
   dropVertices,
   joinSectors,
   mergeSectors,
-  moveVertices,
   placeVertices,
   type StrokeEffect,
   strokeEffect,
@@ -45,44 +44,41 @@ export function strokeOnMap(map: GameMap, points: Point[]) {
     : null;
 }
 
-// Moves corners to where they were dropped, joining them to the corners they
-// land on, and to the walls too, unless told not to. Null when the rooms have to
-// land the move instead: when it carries a whole room or a thing, or when it
-// would leave a floor open or gone.
+// Moves corners to where they were dropped, joining them to the corners and
+// walls they land on, unless told not to. A problem when two walls with actions
+// would become one. Null when the rooms have to land the move instead: it
+// carries a whole room or a thing, or would leave a floor open or gone.
 export function dropOnMap(
   map: GameMap,
   positions: Record<string, Point>,
   { join = "walls" }: { join?: "walls" | "corners" | "nothing" } = {},
-): GameMap | null {
+): { map: GameMap } | { problem: string } | null {
   const { graph } = map;
   if (!graph) return null;
   const isMoved = (key: string, at: Point) =>
     key in positions &&
     (positions[key].x !== at.x || positions[key].y !== at.y);
-  if (
-    map.things.some((thing) => isMoved(`${thingKeyPrefix}${thing.id}`, thing))
-  ) {
-    return null;
-  }
   const moves: Record<string, Point> = {};
   for (const [id, vertex] of Object.entries(map.vertices)) {
     if (isMoved(id, vertex)) moves[id] = positions[id];
   }
-  if (
+  if (Object.keys(moves).length === 0) return null;
+  const next =
+    join === "nothing"
+      ? placeVertices(graph, moves)
+      : dropVertices(graph, moves, join);
+  if (!next) return { problem: twoActions };
+  const isForRooms =
+    map.things.some((thing) =>
+      isMoved(`${thingKeyPrefix}${thing.id}`, thing),
+    ) ||
     map.sectors.some((room) => room.vertices.every((id) => id in moves)) ||
-    Object.keys(moves).length === 0
-  ) {
-    return null;
-  }
-  const next = moversOf[join](graph, moves);
-  return opensFloor(graph, next) ? null : graphMap(next, map);
+    opensFloor(graph, next);
+  return isForRooms ? null : { map: graphMap(next, map) };
 }
 
-const moversOf = {
-  walls: dropVertices,
-  corners: moveVertices,
-  nothing: placeVertices,
-};
+const twoActions =
+  "Those walls each have an action or a tag of their own, and a joined wall holds only one. Clear one of them, then join them.";
 
 type Combined = GraphEdit | { problem: string };
 

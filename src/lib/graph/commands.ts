@@ -73,46 +73,18 @@ export function placeVertices(
 }
 
 // Moves vertices and joins what they land on: a vertex dropped on a line
-// splits it, and so does a line dragged onto a vertex.
+// splits it, and so does a line dragged onto a vertex. Null when it would put
+// two different actions on one line.
 export function dropVertices(
   graph: MapGraph,
   moves: Record<string, Point>,
-): MapGraph {
+  onto: "walls" | "corners" = "walls",
+): MapGraph | null {
   const draft = draftOf(graph);
+  const dragged = Object.keys(moves).flatMap((id) => linesAt(draft, id));
   moveOn(draft, moves);
-  for (const id of Object.keys(moves)) {
-    const vertex = recordOf(draft, "vertices", id);
-    if (!vertex) continue;
-    const under = linesNear(draft, areaOf(vertex, vertex, reach)).find(
-      ({ line, a, b }) =>
-        line.from !== id && line.to !== id && getIsOn(vertex, a, b),
-    );
-    if (under) stitch(draft, split(draft, under.id, vertex), id);
-  }
-  const moved = Object.keys(moves).flatMap((id) => linesAt(draft, id));
-  const waiting = [...new Set(moved)];
-  for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
-    const line = recordOf(draft, "lines", id);
-    if (!line) continue;
-    const a = known(draft, "vertices", line.from);
-    const b = known(draft, "vertices", line.to);
-    const on = verticesNear(draft, areaOf(a, b, reach)).find(
-      ([other, vertex]) =>
-        other !== line.from &&
-        other !== line.to &&
-        linesAt(draft, other).length > 0 &&
-        getIsOn(vertex, a, b),
-    );
-    if (!on) continue;
-    const [vertex, point] = on;
-    const before = new Set(draft.changes.lines.keys());
-    stitch(draft, split(draft, id, point), vertex);
-    waiting.push(
-      id,
-      ...[...draft.changes.lines.keys()].filter((item) => !before.has(item)),
-    );
-  }
-  return finishDraft(draft);
+  if (onto === "walls") joinToWalls(draft, Object.keys(moves), dragged);
+  return draft.isClashing ? null : finishDraft(draft);
 }
 
 export function moveSector(
@@ -388,6 +360,44 @@ function moveOn(draft: GraphDraft, moves: Record<string, Point>) {
   }
 }
 
+function joinToWalls(draft: GraphDraft, vertices: string[], dragged: string[]) {
+  for (const id of vertices) {
+    const vertex = recordOf(draft, "vertices", id);
+    if (!vertex) continue;
+    const under = linesNear(draft, areaOf(vertex, vertex, reach)).find(
+      ({ line, a, b }) =>
+        line.from !== id && line.to !== id && getIsOn(vertex, a, b),
+    );
+    if (under) stitch(draft, split(draft, under.id, vertex), id);
+  }
+  const { lines } = draft.index.graph;
+  const added = [...draft.changes.lines.keys()].filter(
+    (id) => !Object.hasOwn(lines, id),
+  );
+  const waiting = [...new Set([...dragged, ...added])];
+  for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+    const line = recordOf(draft, "lines", id);
+    if (!line) continue;
+    const a = known(draft, "vertices", line.from);
+    const b = known(draft, "vertices", line.to);
+    const on = verticesNear(draft, areaOf(a, b, reach)).find(
+      ([other, vertex]) =>
+        other !== line.from &&
+        other !== line.to &&
+        linesAt(draft, other).length > 0 &&
+        getIsOn(vertex, a, b),
+    );
+    if (!on) continue;
+    const [vertex, point] = on;
+    const before = new Set(draft.changes.lines.keys());
+    stitch(draft, split(draft, id, point), vertex);
+    waiting.push(
+      id,
+      ...[...draft.changes.lines.keys()].filter((item) => !before.has(item)),
+    );
+  }
+}
+
 // Whether a point lies along a line, clear of its ends.
 function getIsOn(point: Point, a: Point, b: Point) {
   const { distance, t } = distanceToSegment(point, a, b);
@@ -412,8 +422,9 @@ function stitch(draft: GraphDraft, dropped: string, keep: string) {
     const line = known(draft, "lines", id);
     const other = line.from === keep ? line.to : line.from;
     const first = byEnds.get(other);
-    if (first) fuseLines(draft, first, id);
-    else byEnds.set(other, id);
+    const kept = first ? fuseLines(draft, first, id) : id;
+    if (kept) byEnds.set(other, kept);
+    else byEnds.delete(other);
   }
 }
 
@@ -504,7 +515,7 @@ function drawOn(
     draft,
     new Map([...touched].map((id) => [id, regions.get(id) ?? []])),
   );
-  if (draftOpensFloor(draft)) {
+  if (draft.isClashing || draftOpensFloor(draft)) {
     return { effect: "blocked", added: [], sectors: [] };
   }
   if (cut.length > 0) paintDividers(draft, inside);
@@ -837,9 +848,24 @@ function removeLine(draft: GraphDraft, id: string) {
   if (line.back !== null) drop(draft, "sides", line.back);
 }
 
-function fuseLines(draft: GraphDraft, keepId: string, dropId: string) {
-  const keep = known(draft, "lines", keepId);
-  const other = known(draft, "lines", dropId);
+// The flags a line takes from one joined to it: all but the ones for its sides,
+// blocking and how its special works.
+const sharedFlags = 0x31fa;
+
+// Makes two lines between the same corners one, and gives its id, or null when
+// neither is left. A line holds one special, so the one with an action stays.
+function fuseLines(draft: GraphDraft, first: string, second: string) {
+  const [a, b] = [first, second].map((id) => known(draft, "lines", id));
+  const isSecondKept = !getIsActive(a) && getIsActive(b);
+  const [keepId, dropId] = isSecondKept ? [second, first] : [first, second];
+  const [kept, other] = isSecondKept ? [b, a] : [a, b];
+  if (
+    getIsActive(other) &&
+    (kept.special !== other.special || kept.tag !== other.tag)
+  ) {
+    draft.isClashing = true;
+  }
+  const keep = { ...kept, flags: kept.flags | (other.flags & sharedFlags) };
   if (keep.back === null && other.back === null && keep.from === other.to) {
     for (const side of [keep.front, other.front]) {
       write(draft, "sides", side, opened(known(draft, "sides", side)));
@@ -850,7 +876,7 @@ function fuseLines(draft: GraphDraft, keepId: string, dropId: string) {
       flags: (keep.flags | lineTwoSided) & ~lineBlocks,
     });
     drop(draft, "lines", dropId);
-    return;
+    return keepId;
   }
   // The floor between the two lines is gone, so the side of each that faced it
   // goes, and the side facing away stays.
@@ -863,20 +889,31 @@ function fuseLines(draft: GraphDraft, keepId: string, dropId: string) {
   const isBehind = sectorOf(keep.back) === sectorOf(front);
   const isAhead = sectorOf(keep.front) === sectorOf(back);
   if (isBehind === isAhead) {
-    removeLine(draft, keep.back === null && other.back ? keepId : dropId);
-    return;
+    if (keep.back !== null || other.back === null) {
+      write(draft, "lines", keepId, keep);
+      removeLine(draft, dropId);
+      return keepId;
+    }
+    write(draft, "lines", dropId, {
+      ...other,
+      ...(turned ? turnedLine(other, other.back) : {}),
+      special: keep.special,
+      tag: keep.tag,
+      flags: other.flags | (keep.flags & ~lineBlocks),
+    });
+    removeLine(draft, keepId);
+    return dropId;
   }
   const outer = isBehind ? [keep.front, back] : [front, keep.back];
   const inner = isBehind ? [keep.back, front] : [keep.front, back];
   for (const side of inner) if (side !== null) drop(draft, "sides", side);
   drop(draft, "lines", dropId);
-  const [first, second] = outer;
-  if (first === null && second === null) {
+  const [ahead, behind] = outer;
+  if (ahead === null && behind === null) {
     drop(draft, "lines", keepId);
-    return;
+    return null;
   }
-  const isTwoSided = first !== null && second !== null;
-  const wasTwoSided = keep.back !== null;
+  const isTwoSided = ahead !== null && behind !== null;
   for (const side of outer) {
     if (side === null) continue;
     const isKept = side === keep.front || side === keep.back;
@@ -888,15 +925,28 @@ function fuseLines(draft: GraphDraft, keepId: string, dropId: string) {
       write(draft, "sides", side, closed(looks));
     }
   }
+  const isBlocking =
+    !isTwoSided ||
+    [keep, other].some((line) => line.back !== null && line.flags & lineBlocks);
   write(draft, "lines", keepId, {
     ...keep,
-    ...(first === null ? { from: keep.to, to: keep.from } : {}),
-    front: first ?? second ?? keep.front,
-    back: first === null ? null : second,
-    flags: isTwoSided
-      ? (keep.flags | lineTwoSided) & (wasTwoSided ? ~0 : ~lineBlocks)
-      : (keep.flags & ~lineTwoSided) | lineBlocks,
+    ...(ahead === null ? { from: keep.to, to: keep.from } : {}),
+    front: ahead ?? behind ?? keep.front,
+    back: ahead === null ? null : behind,
+    flags:
+      (keep.flags & ~(lineTwoSided | lineBlocks)) |
+      (isTwoSided ? lineTwoSided : 0) |
+      (isBlocking ? lineBlocks : 0),
   });
+  return keepId;
+}
+
+function getIsActive({ special, tag }: GraphLine) {
+  return special !== 0 || tag !== 0;
+}
+
+function turnedLine({ from, to, front }: GraphLine, back: string) {
+  return { from: to, to: from, front: back, back: front };
 }
 
 function opened(side: GraphSide): GraphSide {
