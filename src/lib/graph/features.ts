@@ -22,6 +22,7 @@ import {
   lineTwoSidedFlag,
   type RoomsView,
   roomsView,
+  sectorOfRoom,
 } from "./rooms-view";
 
 const unbuilt =
@@ -72,7 +73,7 @@ export function reconcileFeatures(
   view: RoomsView,
   edited: GameMap,
 ): Reconciled {
-  const tagged = withFreeTags(graph, edited);
+  const tagged = withFreeTags(graph, withWholeFeatures(graph, edited));
   const plain = withoutFeatures(tagged);
   const before = build(plain);
   const after = build(withFeatureDefaults(tagged, view.map));
@@ -100,7 +101,7 @@ export function reconcileFeatures(
       return next;
     }),
   };
-  const landed = reconcileRooms(graph, view, target);
+  const landed = reconcileRooms(graph, view, target, { isSectorWide: true });
   if ("problem" in landed) return landed;
   const sectorOf = (index: number) =>
     index < count ? landed.rooms.get(tagged.sectors[index].id) : undefined;
@@ -221,11 +222,14 @@ export function reconcileFeatures(
   // A door or lift that opens to a press or a step needs a wall to take its
   // special. A wall with an action of its own, or a shut one, can't.
   const idle = tagged.sectors.find(
-    (room, index) =>
+    (room) =>
       (room.door?.opensBy === "use" ||
         room.lift?.trigger === "use" ||
         room.lift?.trigger === "walk") &&
-      !worked.has(index),
+      !tagged.sectors.some(
+        (other, at) =>
+          worked.has(at) && partOf(graph, other) === partOf(graph, room),
+      ),
   );
   if (idle) {
     return {
@@ -433,6 +437,35 @@ function withFeatureDefaults(map: GameMap, was: GameMap): GameMap {
   };
 }
 
+// A door or lift is a whole sector, so each of its other rooms becomes one too.
+function withWholeFeatures(graph: MapGraph, map: GameMap): GameMap {
+  const featured = new Map(
+    map.sectors
+      .filter((room) => room.door || room.lift)
+      .map((room) => [partOf(graph, room), room]),
+  );
+  return {
+    ...map,
+    sectors: map.sectors.map((room) => {
+      const like = featured.get(partOf(graph, room));
+      if (!like || room.door || room.lift) return room;
+      const { door, lift, floor, ceiling } = like;
+      return {
+        ...room,
+        floor,
+        ceiling,
+        ...(door && { door }),
+        ...(lift && { lift }),
+      };
+    }),
+  };
+}
+
+// The sector a room is part of, or the room itself when it's new.
+function partOf(graph: MapGraph, { id }: Sector) {
+  return sectorOfRoom(graph, id) ?? `new ${id}`;
+}
+
 // The room compiler numbers a lift's or a switched room's tag after the tags
 // the rooms show. The graph can hold tags they don't show, so each such room
 // gets a tag nothing in the graph uses.
@@ -446,11 +479,18 @@ function withFreeTags(graph: MapGraph, map: GameMap): GameMap {
     used.add(line.action?.tag ?? line.raw?.tag ?? 0);
   }
   let free = 1;
+  const given = new Map<string, number>();
   const sectors = map.sectors.map((room) => {
     if (room.tag || !compiled.get(room.id)) return room;
-    while (used.has(free)) free += 1;
-    used.add(free);
-    return { ...room, tag: free };
+    const part = partOf(graph, room);
+    let tag = given.get(part);
+    if (!tag) {
+      while (used.has(free)) free += 1;
+      used.add(free);
+      tag = free;
+      given.set(part, tag);
+    }
+    return { ...room, tag };
   });
   return { ...map, sectors };
 }

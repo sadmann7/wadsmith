@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GameMap } from "@/lib/map/types";
+import type { GameMap, Sector } from "@/lib/map/types";
 
 import { defined } from "@/lib/defined";
 import { runAgentAction } from "@/lib/editor/agent-actions";
@@ -8,6 +8,7 @@ import { checkMap, getHasExit } from "@/lib/map/checks";
 import {
   addSwitchInRoom,
   addThing,
+  defaultDoor,
   freeTag,
   setLineTarget,
   setRoomDoor,
@@ -24,7 +25,9 @@ import { validateMap } from "@/lib/map/validate";
 import { addWallDoor } from "@/lib/map/wall-door";
 import { compileLumps } from "@/lib/wad/compile";
 
+import { graphFromRooms } from "./convert";
 import { withoutFeatures } from "./features";
+import { drawOnMap, joinOnMap } from "./graph-edits";
 import { convertToGraph } from "./model";
 import { landRoomEdit } from "./room-edits";
 import { graphMap } from "./rooms-view";
@@ -147,6 +150,47 @@ describe("doors, lifts and switches on a map that keeps its linedefs and sectors
     }
     expect(graph.vertices).toEqual(was.vertices);
     expect(graph.things).toEqual(was.things);
+  });
+
+  it.each([
+    ["door", { door: defaultDoor }],
+    ["lift", { lift: { trigger: "walk", repeat: true, low: -64 } as const }],
+  ])("makes every room of a joined sector a %s", (_kind, feature) => {
+    const strips = [96, 120, 240, 264].reduce(
+      (map, x) =>
+        defined(
+          drawOnMap(map, [
+            { x, y: 0 },
+            { x, y: 320 },
+          ]),
+        ).map,
+      graphMap(graphFromRooms(twoRooms), twoRooms),
+    );
+    const isStrip = (room: Sector) => {
+      const xs = room.vertices.map((id) => strips.vertices[id].x);
+      return Math.max(...xs) - Math.min(...xs) === 24;
+    };
+    const ids = strips.sectors.filter(isStrip).map((room) => room.id);
+    const joined = joinOnMap(strips, ids);
+    if ("problem" in joined) throw new Error(joined.problem);
+    const [first] = joined.rooms;
+    const landed = landRoomEdit(joined.map, {
+      ...joined.map,
+      sectors: joined.map.sectors.map((room) =>
+        room.id === first ? { ...room, ...feature } : room,
+      ),
+    });
+    if ("problem" in landed) throw new Error(landed.problem);
+    const now = landed.map.sectors.filter((room) =>
+      [first, `${first}_2`].includes(room.id),
+    );
+    expect(now).toHaveLength(2);
+    expect(now[0].ceiling).toBe(now[1].ceiling);
+    expect(now[0].tag).toBe(now[1].tag);
+    expect(now.map((room) => room.vertices.length)).toEqual([4, 4]);
+    const { lines } = defined(landed.map.graph);
+    const specials = Object.values(lines).filter(({ special }) => special > 0);
+    expect(specials.length).toBeGreaterThanOrEqual(4);
   });
 
   it("gives a lift a tag the graph doesn't use, shown or hidden", () => {
