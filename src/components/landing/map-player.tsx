@@ -192,7 +192,9 @@ export function MapPlayer() {
               alt={`The start of ${title}, looking out over the lava to the shrine`}
               className="absolute top-0 left-1/2 block aspect-video h-full w-auto max-w-none min-w-full -translate-x-1/2 [image-rendering:pixelated]"
             />
-            <div className="absolute inset-x-4 top-[27%] grid -translate-y-1/2 justify-items-center gap-3">
+            <div
+              className={`absolute inset-x-4 grid -translate-y-1/2 justify-items-center gap-3 ${status === "failed" ? "top-1/2" : "top-[27%]"}`}
+            >
               {status === "loading" ? (
                 <p className="grid h-16 place-items-center rounded-[4px] bg-page px-8 text-[21px] font-semibold">
                   Loading the game…

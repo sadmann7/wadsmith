@@ -265,5 +265,5 @@ export function engineLoadMessage(detail: string) {
   if (process.env.NODE_ENV === "development") {
     return `The engine could not load: ${detail} Run pnpm setup:engine if it hasn't been built.`;
   }
-  return `The game couldn't load: ${detail} Check your connection and try again.`;
+  return `The game couldn't load: ${detail.replace(/\.?$/, ".")} Check your connection and try again.`;
 }
