@@ -82,19 +82,27 @@ export function HeroActions() {
         ) : (
           <>
             <div className="flex gap-3 max-md:flex-col">
+              <button
+                type="button"
+                className={landingButton({ className: "md:hidden" })}
+                onClick={play}
+              >
+                <PlayIcon />
+                Play this map
+              </button>
               <Link
                 prefetch={false}
                 href="/editor"
-                className={landingButton({
-                  variant: "filledOnDesktop",
-                  className: "max-md:order-1",
-                })}
+                className={landingButton({ variant: "filledOnDesktop" })}
               >
                 Open the editor
               </Link>
               <button
                 type="button"
-                className={landingButton({ variant: "filledOnPhone" })}
+                className={landingButton({
+                  variant: "outlined",
+                  className: "max-md:hidden",
+                })}
                 onClick={play}
               >
                 <PlayIcon />

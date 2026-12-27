@@ -8,7 +8,6 @@ const variants = {
   filled,
   outlined,
   filledOnDesktop: `${outlined} md:bg-foreground md:text-page md:ring-0 md:hover:bg-foreground/90`,
-  filledOnPhone: `${filled} md:bg-transparent md:text-foreground md:ring-[1.5px] md:ring-line-strong/50 md:ring-inset md:hover:bg-foreground/5`,
 };
 
 const sizes = {

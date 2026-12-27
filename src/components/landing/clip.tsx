@@ -9,10 +9,18 @@ interface ClipProps {
   alt: string;
   width: number;
   height: number;
+  position?: string;
   className?: string;
 }
 
-export function Clip({ name, alt, width, height, className }: ClipProps) {
+export function Clip({
+  name,
+  alt,
+  width,
+  height,
+  position,
+  className,
+}: ClipProps) {
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const [isNear, setIsNear] = React.useState(false);
   const [isPlaying, setIsPlaying] = React.useState(false);
@@ -57,7 +65,7 @@ export function Clip({ name, alt, width, height, className }: ClipProps) {
         width={width}
         height={height}
         alt={alt}
-        className="absolute inset-0 size-full object-cover"
+        className={`absolute inset-0 size-full object-cover ${position ?? ""}`}
       />
       <video
         ref={videoRef}
@@ -66,7 +74,7 @@ export function Clip({ name, alt, width, height, className }: ClipProps) {
         playsInline
         preload="none"
         aria-hidden="true"
-        className="absolute inset-0 size-full object-cover motion-reduce:hidden"
+        className={`absolute inset-0 size-full object-cover motion-reduce:hidden ${position ?? ""}`}
         onPlaying={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
       />
@@ -75,7 +83,7 @@ export function Clip({ name, alt, width, height, className }: ClipProps) {
         <button
           type="button"
           aria-label={isPlaying ? `Pause: ${alt}` : `Play: ${alt}`}
-          className="picture absolute right-3 bottom-3 grid size-9 cursor-pointer place-items-center border-0 bg-page/80 p-0 text-foreground outline-offset-2 transition-control hover:bg-page motion-reduce:hidden"
+          className="picture absolute right-3 bottom-3 grid size-9 cursor-pointer place-items-center border-0 bg-page/80 p-0 text-foreground -outline-offset-4 transition-control hover:bg-page motion-reduce:hidden"
           onClick={toggle}
         >
           {isPlaying ? (

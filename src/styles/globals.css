@@ -983,6 +983,15 @@
     height: 100%;
   }
 
+  .game-stage[data-inline]:has(canvas:focus-visible)::after {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    border: 2px solid var(--color-ring);
+    content: "";
+    pointer-events: none;
+  }
+
   .game-stage input {
     user-select: text;
   }

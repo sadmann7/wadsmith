@@ -57,7 +57,7 @@ export function MapPlayerProvider({
 
   const play = () => {
     const frame = frameRef.current;
-    frame?.scrollIntoView({ block: "center" });
+    frame?.scrollIntoView();
     if (game) {
       frame?.querySelector("canvas")?.focus({ preventScroll: true });
       return;
@@ -138,6 +138,15 @@ export function MapPlayer() {
       playRef.current?.focus({ preventScroll: true });
   }, [status, frameRef]);
 
+  // A turned phone lays the page out again and leaves the game elsewhere.
+  React.useEffect(() => {
+    if (!isActive) return;
+    const onTurn = () =>
+      requestAnimationFrame(() => frameRef.current?.scrollIntoView());
+    screen.orientation.addEventListener("change", onTurn);
+    return () => screen.orientation.removeEventListener("change", onTurn);
+  }, [isActive, frameRef]);
+
   // The mouse wheel would scroll the page under a game that has the mouse.
   React.useEffect(() => {
     if (status !== "playing") return;
@@ -166,7 +175,7 @@ export function MapPlayer() {
         tabIndex={-1}
         role="group"
         aria-label={title}
-        className={`relative overflow-hidden bg-void outline-none max-md:-mx-4 md:aspect-video md:h-auto ${isActive ? "h-[508px]" : "h-[300px]"}`}
+        className={`relative max-h-[calc(100svh-148px)] scroll-mt-4 overflow-hidden bg-void outline-none max-md:-mx-4 md:aspect-video md:h-auto md:max-h-[calc(100svh-84px)] ${isActive ? "h-[508px]" : "h-[300px]"}`}
       >
         {game ? (
           <game.View
@@ -182,7 +191,7 @@ export function MapPlayer() {
           />
         ) : null}
         {status === "playing" ? null : (
-          <div className="picture absolute inset-0 z-10 bg-void">
+          <div className="picture @container-size absolute inset-0 z-10 bg-void">
             <Image
               unoptimized
               loading="eager"
@@ -190,7 +199,7 @@ export function MapPlayer() {
               width={852}
               height={400}
               alt={`The start of ${title}, looking out over the lava to the shrine`}
-              className="absolute top-0 left-1/2 block aspect-video h-full w-auto max-w-none min-w-full -translate-x-1/2 [image-rendering:pixelated]"
+              className="absolute top-1/2 left-1/2 block aspect-video h-auto w-[max(100cqw,177.78cqh)] max-w-none -translate-1/2 [image-rendering:pixelated]"
             />
             <div
               className={`absolute inset-x-4 grid -translate-y-1/2 justify-items-center gap-3 ${status === "failed" ? "top-1/2" : "top-[27%]"}`}
@@ -204,7 +213,8 @@ export function MapPlayer() {
                   ref={playRef}
                   type="button"
                   className={landingButton({
-                    className: "h-16 px-8 text-[21px]",
+                    className:
+                      "h-16 px-8 text-[21px] hover:bg-foreground hover:brightness-90",
                   })}
                   onClick={play}
                 >

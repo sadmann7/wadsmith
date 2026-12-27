@@ -29,6 +29,7 @@ const clips = [
     title: "Draw a room",
     text: "Click where the corners go. Rooms that share a wall open onto each other.",
     name: "draw",
+    position: "object-left",
     width: 1476,
     alt: "Drawing a new room against the west hall",
     isWide: true,
@@ -196,6 +197,7 @@ export function LandingPage() {
                       alt={clip.alt}
                       width={clip.width}
                       height={880}
+                      position={clip.position}
                       className="dark:hidden"
                     />
                     <Clip
@@ -203,6 +205,7 @@ export function LandingPage() {
                       alt={clip.alt}
                       width={clip.width}
                       height={880}
+                      position={clip.position}
                       className="hidden dark:block"
                     />
                   </>

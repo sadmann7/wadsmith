@@ -589,6 +589,12 @@ function GameSession({
     asksToTurn ||
     menuOpen ||
     holdsGame(capture);
+  // The screen is still black until the level's clock runs, which waits while
+  // the game is held.
+  const isShown = Boolean(status?.inLevel && (status.tics > 0 || gameHeld));
+  React.useEffect(() => {
+    if (isShown) reportStart();
+  }, [isShown]);
   const gameHeldRef = React.useRef(gameHeld);
   const { width, height } = screenSize(screen);
 
@@ -623,7 +629,6 @@ function GameSession({
   React.useEffect(() => {
     let stopped = false;
     let client: GameClient | null = null;
-    let hasStarted = false;
     let reachedLevel = false;
     let serverReady = false;
     let launched = false;
@@ -745,11 +750,6 @@ function GameSession({
               if (past) {
                 finish();
                 return;
-              }
-              // The screen is still black until the level's clock runs.
-              if (!hasStarted && next.tics > 0) {
-                hasStarted = true;
-                reportStart();
               }
               reachedLevel = true;
               setCoopStarted(true);
