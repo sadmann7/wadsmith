@@ -1057,6 +1057,21 @@ export function EpisodeScreen() {
     (route: Route) => void routeTo(route, true),
   );
 
+  React.useEffect(() => {
+    const onPop = () => {
+      // Next.js is on its way to the landing page.
+      if (location.pathname === "/") return;
+      const route = parseRoute(location.pathname);
+      if (route.kind !== "home" && route.play && coopEntry()) {
+        const page = { ...route, play: false };
+        history.replaceState(null, "", pathOf(page));
+        applyRoute(page);
+      } else applyRoute(route);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   const page: { key: string; route: Route } | null =
     !store || !episodeId
       ? null
@@ -1090,34 +1105,6 @@ export function EpisodeScreen() {
   const wantedPlay = page?.route.kind !== "home" && Boolean(page?.route.play);
   const pageKey = page?.key ?? null;
   const coop = mapPlaying ? coopPlaying : Boolean(playing?.hosted);
-
-  const holdUnsaved = React.useEffectEvent((event: PopStateEvent) => {
-    if (!sessionRef.current?.saver.failed) return;
-    event.stopImmediatePropagation();
-    history.pushState(null, "", wantedPath);
-    setBlockedLeave(() => () => {
-      sessionRef.current = null;
-      history.back();
-    });
-  });
-
-  React.useEffect(() => {
-    const onPop = (event: PopStateEvent) => {
-      if (location.pathname === "/") {
-        holdUnsaved(event);
-        return;
-      }
-      const route = parseRoute(location.pathname);
-      if (route.kind !== "home" && route.play && coopEntry()) {
-        const page = { ...route, play: false };
-        history.replaceState(null, "", pathOf(page));
-        applyRoute(page);
-      } else applyRoute(route);
-    };
-    // Capturing runs this before Next.js, which would open the landing page.
-    window.addEventListener("popstate", onPop, true);
-    return () => window.removeEventListener("popstate", onPop, true);
-  }, []);
 
   // Changes within one page, such as a slot rename, keep their history entry.
   // Leaving a game the app pushed goes back rather than adding an entry.

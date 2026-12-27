@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import * as React from "react";
 
 import { pathOf } from "@/lib/episodes/routes";
@@ -8,6 +7,7 @@ import { readSavedMap, type SavedMap } from "@/lib/episodes/saved-map";
 
 import type { SavedMapPlan } from "./saved-map-plan";
 
+import { EditorLink } from "./editor-link";
 import { landingButton, textLink } from "./landing-button";
 
 export function HeroActions() {
@@ -51,8 +51,7 @@ export function HeroActions() {
             </div>
           </div>
           <div className="flex gap-2 max-md:flex-col">
-            <Link
-              prefetch={false}
+            <EditorLink
               href={pathOf({
                 kind: "map",
                 id: saved.episodeId,
@@ -61,32 +60,29 @@ export function HeroActions() {
               className={landingButton()}
             >
               Continue your map
-            </Link>
-            <Link
-              prefetch={false}
+            </EditorLink>
+            <EditorLink
               href="/editor?new"
               className={landingButton({ variant: "outlined" })}
             >
               Start a new map
-            </Link>
+            </EditorLink>
           </div>
         </>
       ) : (
         <>
-          <Link
-            prefetch={false}
+          <EditorLink
             href="/editor"
             className={landingButton({ className: "mt-8 max-md:hidden" })}
           >
             Open the editor
-          </Link>
-          <Link
-            prefetch={false}
+          </EditorLink>
+          <EditorLink
             href="/editor"
             className={`${textLink} mt-2 inline-block md:hidden`}
           >
             Open the editor
-          </Link>
+          </EditorLink>
           <p className="mt-4 text-muted-foreground max-md:hidden">
             Free. No account needed.
           </p>

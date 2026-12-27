@@ -4,11 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { defined } from "@/lib/defined";
-import {
-  createMapEntry,
-  lastMapKey,
-  prepareEpisodes,
-} from "@/lib/episodes/episode-data";
+import { lastMapKey, prepareEpisodes } from "@/lib/episodes/episode-data";
 import {
   createMemoryStore,
   openEpisodeStore,
@@ -95,49 +91,11 @@ describe("the editor opened from the landing page", () => {
     );
     expect(button("Playtest actions")).toBeNull();
   }, 60_000);
-
-  it("holds Back to the landing page while the last edit isn't saved", async () => {
-    const { episodeId } = await prepareEpisodes(store);
-    const entry = createMapEntry(episodeId, "MAP09", structuredClone(noted));
-    await store.putMap(entry);
-    await store.setSetting(lastMapKey, entry.id);
-    window.history.replaceState(null, "", "/editor");
-    await open(() => expect(button("Playtest actions")).toBeTruthy());
-    const path = location.pathname;
-    const onNext = vi.fn();
-    window.addEventListener("popstate", onNext);
-    const back = () =>
-      React.act(async () => {
-        window.history.replaceState(null, "", "/");
-        window.dispatchEvent(new PopStateEvent("popstate"));
-      });
-
-    const saving = vi.spyOn(store, "updateMap");
-    saving.mockRejectedValue(new Error("full"));
-    await click(button("Playtest actions"));
-    const items = document.querySelectorAll<HTMLElement>('[role="menuitem"]');
-    await click(
-      [...items].find((item) => item.textContent?.startsWith("Playtest notes")),
-    );
-    await click(button("Delete note: check light"));
-    await back();
-    expect(onNext).not.toHaveBeenCalled();
-    expect(location.pathname).toBe(path);
-    expect(document.body.textContent).toContain(
-      "Your latest changes aren't saved",
-    );
-
-    await click(
-      [...document.querySelectorAll("button")].find(
-        (item) => item.textContent === "Leave without saving",
-      ),
-    );
-    await back();
-    expect(onNext).toHaveBeenCalled();
-    window.removeEventListener("popstate", onNext);
-    saving.mockRestore();
-  }, 60_000);
 });
+
+async function click(element: HTMLElement | null | undefined) {
+  await React.act(async () => defined(element).click());
+}
 
 async function open(check: () => void) {
   const { EpisodeScreen } = await import("./episode-screen");
@@ -155,8 +113,4 @@ async function open(check: () => void) {
     },
     { timeout: 20_000 },
   );
-}
-
-async function click(element: HTMLElement | null | undefined) {
-  await React.act(async () => defined(element).click());
 }

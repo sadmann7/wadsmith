@@ -8,6 +8,7 @@ import { defined } from "@/lib/defined";
 import { databaseName } from "@/lib/episodes/saved-map";
 import { featuredMaps } from "@/lib/map/featured";
 
+import { EditorLink } from "./editor-link";
 import { EditorStory } from "./editor-story";
 import { HeroActions } from "./hero-actions";
 import { HeroMap } from "./hero-map";
@@ -101,18 +102,16 @@ export function LandingPage() {
                 {heroMap.title}, open in the editor.
               </p>
             </div>
-            <Link
-              prefetch={false}
+            <EditorLink
               href={editorLink}
               className={landingButton({ className: "max-md:hidden" })}
             >
               Open this map in the editor
-            </Link>
+            </EditorLink>
           </div>
           <EditorStory />
           <div className="mt-6 md:hidden">
-            <Link
-              prefetch={false}
+            <EditorLink
               href={editorLink}
               className={landingButton({
                 variant: "outlined",
@@ -120,7 +119,7 @@ export function LandingPage() {
               })}
             >
               Open this map in the editor
-            </Link>
+            </EditorLink>
             <p className="mt-2 text-center text-muted-foreground">
               Easiest with a keyboard and mouse.
             </p>
@@ -131,13 +130,9 @@ export function LandingPage() {
             <h2 id="more-title" className={h2}>
               More maps to play
             </h2>
-            <Link
-              prefetch={false}
-              href="/maps"
-              className={`${textLink} max-md:hidden`}
-            >
+            <EditorLink href="/maps" className={`${textLink} max-md:hidden`}>
               All maps
-            </Link>
+            </EditorLink>
           </div>
           <div className="grid gap-8 md:grid-cols-3 md:gap-6">
             {moreMaps.map(({ entry, text, view }) => (
@@ -164,8 +159,7 @@ export function LandingPage() {
                     </h3>
                     <p className="text-muted-foreground">{text}</p>
                   </div>
-                  <Link
-                    prefetch={false}
+                  <EditorLink
                     href={`/maps/${entry.id}/play`}
                     aria-label={`Play ${entry.title}`}
                     className={landingButton({
@@ -175,13 +169,12 @@ export function LandingPage() {
                   >
                     <PlayIcon />
                     Play
-                  </Link>
+                  </EditorLink>
                 </div>
               </article>
             ))}
           </div>
-          <Link
-            prefetch={false}
+          <EditorLink
             href="/maps"
             className={landingButton({
               variant: "outlined",
@@ -189,7 +182,7 @@ export function LandingPage() {
             })}
           >
             All maps
-          </Link>
+          </EditorLink>
         </section>
       </main>
       <footer className={`${wrap} mt-20 md:mt-32`}>
@@ -232,13 +225,12 @@ interface NavLinkProps {
 
 function NavLink({ href, children }: NavLinkProps) {
   return (
-    <Link
-      prefetch={false}
+    <EditorLink
       href={href}
       className="text-foreground no-underline hover:underline hover:underline-offset-[5px]"
     >
       {children}
-    </Link>
+    </EditorLink>
   );
 }
 
