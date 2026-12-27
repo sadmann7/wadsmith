@@ -59,7 +59,7 @@ export function EditorStory() {
   React.useEffect(() => {
     if (isPlaying) void videoRef.current?.play().catch(() => {});
     else videoRef.current?.pause();
-  }, [isPlaying, recording]);
+  }, [isPlaying]);
 
   const jumpTo = (index: number) => {
     position.current = starts[index];
@@ -86,6 +86,7 @@ export function EditorStory() {
           className={`absolute inset-0 size-full object-cover object-top ${isShown ? "" : "invisible"}`}
           onLoadedMetadata={(event) => {
             event.currentTarget.currentTime = position.current;
+            if (isPlaying) void event.currentTarget.play().catch(() => {});
           }}
           onLoadedData={() => setIsShown(true)}
           onEmptied={() => setIsShown(false)}

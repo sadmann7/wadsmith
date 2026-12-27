@@ -5,7 +5,6 @@ import { loopsPath, sectorPolygon, wallOwners } from "@/lib/map/geometry";
 const sketchSeam = -430;
 const finishedSeam = 210;
 const far = 5000;
-const handle = 9;
 
 interface HeroMapProps {
   map: GameMap;
@@ -150,6 +149,8 @@ function Sketch({ map }: PlanProps) {
     </g>
   );
 }
+
+const handle = 9;
 
 function EditorPlan({ map }: PlanProps) {
   const walls = [...wallOwners(map)].map(([key, owners]) => {
