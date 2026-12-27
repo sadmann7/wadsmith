@@ -154,7 +154,7 @@ export function LandingPage() {
                   <MapPlan
                     map={entry.map}
                     label={`Plan of ${entry.title}`}
-                    className="landing-plan absolute top-2 right-2 h-14 w-26 bg-background p-2"
+                    className="landing-plan absolute top-2 right-2 h-14 w-26 bg-background p-2 md:max-lg:h-9 md:max-lg:w-17 md:max-lg:p-1.5"
                   />
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-2 md:max-xl:flex-col md:max-xl:items-start md:max-xl:gap-4 xl:gap-4">

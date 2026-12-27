@@ -31,7 +31,6 @@ export function EditorStory() {
   const isStill = useMediaQuery("(prefers-reduced-motion: reduce)");
   const frameRef = React.useRef<HTMLDivElement>(null);
   const videoRef = React.useRef<HTMLVideoElement>(null);
-  const position = React.useRef(0);
   const [isInView, setIsInView] = React.useState(false);
   const [choice, setChoice] = React.useState<"play" | "pause" | null>(null);
   const [isLoaded, setIsLoaded] = React.useState(false);
@@ -62,7 +61,6 @@ export function EditorStory() {
   }, [isPlaying]);
 
   const jumpTo = (index: number) => {
-    position.current = starts[index];
     setStep(index);
     setIsLoaded(true);
     if (videoRef.current) videoRef.current.currentTime = starts[index];
@@ -85,15 +83,17 @@ export function EditorStory() {
           aria-hidden="true"
           className={`absolute inset-0 size-full object-cover object-top ${isShown ? "" : "invisible"}`}
           onLoadedMetadata={(event) => {
-            event.currentTarget.currentTime = position.current;
+            event.currentTarget.currentTime = starts[step];
             if (isPlaying) void event.currentTarget.play().catch(() => {});
           }}
           onLoadedData={() => setIsShown(true)}
           onEmptied={() => setIsShown(false)}
           onTimeUpdate={(event) => {
-            const time = event.currentTarget.currentTime;
-            position.current = time;
-            setStep(starts.findLastIndex((start) => start <= time + 0.05));
+            const { currentTime, readyState } = event.currentTarget;
+            if (readyState === 0) return;
+            setStep(
+              starts.findLastIndex((start) => start <= currentTime + 0.05),
+            );
           }}
         />
       </div>
