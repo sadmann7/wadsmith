@@ -414,6 +414,15 @@ export function EpisodeScreen() {
     setPeers([]);
     setAskingLiveName(false);
   }, []);
+  React.useEffect(
+    () => () => {
+      sessionRef.current = null;
+      live.current?.link.close();
+      live.current = null;
+    },
+    [],
+  );
+
   // The live link's steps, which need the sync loop declared after them.
   const cloudSteps = React.useRef({
     goLive: (
@@ -767,6 +776,12 @@ export function EpisodeScreen() {
         }
         const parsed = parseRoute(location.pathname);
         const play = parsed.kind !== "home" && parsed.play && !coopEntry();
+        // Next.js sets the address after the first render when a link opens
+        // the app a second time.
+        setView(viewOfPath());
+        if (parsed.kind === "featured") {
+          setFeaturedId(knownFeatured(parsed.map));
+        }
         setStore(opened);
         const badSlot = /^\/episodes\/([^/]+)\/[^/]+\/?$/.exec(
           location.pathname,
