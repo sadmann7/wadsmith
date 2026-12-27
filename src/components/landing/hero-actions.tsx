@@ -18,18 +18,26 @@ export function HeroActions() {
     const root = document.documentElement;
     if (root.dataset.savedMap !== "none") root.dataset.savedMap = "checking";
     let isLive = true;
-    readSavedMap()
-      .catch(() => null)
-      .then(async (found) => {
-        if (!isLive) return;
-        setSaved(found);
-        if (!found) return;
-        const part = await import("./saved-map-plan");
-        if (isLive) setPlan(() => part.SavedMapPlan);
-      })
-      .catch((error: unknown) => console.error(error));
+    const check = () =>
+      readSavedMap()
+        .catch(() => null)
+        .then(async (found) => {
+          if (!isLive) return;
+          setSaved(found);
+          if (!found) return;
+          const part = await import("./saved-map-plan");
+          if (isLive) setPlan(() => part.SavedMapPlan);
+        })
+        .catch((error: unknown) => console.error(error));
+    // Back can bring the page as it was before the editor saved.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void check();
+    };
+    void check();
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       isLive = false;
+      window.removeEventListener("pageshow", onPageShow);
       delete root.dataset.savedMap;
     };
   }, []);

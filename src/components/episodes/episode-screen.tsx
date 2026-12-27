@@ -986,6 +986,7 @@ export function EpisodeScreen() {
     const play = route.kind !== "home" && Boolean(route.play);
     playPushed.current = play;
     setMessage(null);
+    setMapDialog(null);
     setBuildingEpisode(null);
     if (fromHistory) settling.current = true;
     try {
