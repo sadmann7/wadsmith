@@ -110,19 +110,19 @@ export function buildMap(unscaled: MapSpec): GameMap {
     vertices: Object.fromEntries(
       corners.map((corner) => [id(corner), { x: corner[0], y: corner[1] }]),
     ),
-    sectors: spec.rooms.map(({ points, walls, ...room }) => ({
-      id: roomId(room.name),
+    sectors: spec.rooms.map(({ points, walls, ...room }, index) => ({
+      id: `sector-${index + 1}`,
       ...room,
       ...(walls && {
         wallOverrides: Object.fromEntries(
           walls.map((item) => [wall(item.wall), item.texture]),
         ),
       }),
-      vertices: points.flatMap((corner, index) => [
+      vertices: points.flatMap((corner, side) => [
         id(corner),
         ...cornersOnWall(
           corner,
-          points[(index + 1) % points.length],
+          points[(side + 1) % points.length],
           corners,
         ).map(id),
       ]),

@@ -4,7 +4,7 @@ export const cinderChapel = buildMap({
   name: "Cinder Chapel",
   rooms: [
     {
-      name: "Terrace west",
+      name: "",
       points: [
         [0, -768],
         [-320, -768],
@@ -27,7 +27,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "Terrace east",
+      name: "",
       points: [
         [0, -768],
         [320, -768],
@@ -50,7 +50,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "Lava west",
+      name: "",
       points: [
         [-64, -576],
         [-240, -576],
@@ -74,7 +74,7 @@ export const cinderChapel = buildMap({
       effect: "damage-20",
     },
     {
-      name: "Lava east",
+      name: "",
       points: [
         [64, -576],
         [240, -576],
@@ -113,7 +113,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "North causeway",
+      name: "",
       points: [
         [-64, -576],
         [64, -576],
@@ -128,7 +128,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "Island west",
+      name: "",
       points: [
         [0, 224],
         [-96, 224],
@@ -151,7 +151,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "Island east",
+      name: "",
       points: [
         [0, 224],
         [96, 224],
@@ -174,7 +174,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "Dais",
+      name: "",
       points: [
         [48, -112],
         [112, -48],
@@ -193,7 +193,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "Lavafall NW",
+      name: "",
       points: [
         [-480, -608],
         [-608, -480],
@@ -209,7 +209,7 @@ export const cinderChapel = buildMap({
       effect: "damage-20",
     },
     {
-      name: "Lavafall NE",
+      name: "",
       points: [
         [480, -608],
         [608, -480],
@@ -225,7 +225,7 @@ export const cinderChapel = buildMap({
       effect: "damage-20",
     },
     {
-      name: "Lavafall SW",
+      name: "",
       points: [
         [-480, 608],
         [-608, 480],
@@ -241,7 +241,7 @@ export const cinderChapel = buildMap({
       effect: "damage-20",
     },
     {
-      name: "Lavafall SE",
+      name: "",
       points: [
         [480, 608],
         [608, 480],
@@ -257,7 +257,7 @@ export const cinderChapel = buildMap({
       effect: "damage-20",
     },
     {
-      name: "Gatehouse",
+      name: "",
       points: [
         [-160, 768],
         [160, 768],
@@ -272,7 +272,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "Step 1",
+      name: "",
       points: [
         [-192, -800],
         [192, -800],
@@ -287,7 +287,7 @@ export const cinderChapel = buildMap({
       wallTexture: "MARBLE2",
     },
     {
-      name: "Step 2",
+      name: "",
       points: [
         [-192, -832],
         [192, -832],
@@ -352,7 +352,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "West passage",
+      name: "",
       points: [
         [-1168, 192],
         [-1040, 192],
@@ -367,7 +367,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "South passage",
+      name: "",
       points: [
         [-1040, 896],
         [-160, 896],
@@ -382,7 +382,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "Crypt",
+      name: "",
       points: [
         [-736, 1024],
         [-544, 1024],
@@ -434,7 +434,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "East passage",
+      name: "",
       points: [
         [944, -1088],
         [1072, -1088],
@@ -449,7 +449,7 @@ export const cinderChapel = buildMap({
       wallTexture: "GSTONE1",
     },
     {
-      name: "North passage",
+      name: "",
       points: [
         [192, -1088],
         [944, -1088],
