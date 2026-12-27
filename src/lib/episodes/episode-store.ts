@@ -8,6 +8,7 @@ import {
   type EpisodeStore,
   parseStoredMap,
 } from "./episode-data";
+import { databaseName } from "./saved-map";
 
 export interface StoredFile {
   key: string;
@@ -300,7 +301,6 @@ async function withFiles<T>(
   }
 }
 
-const databaseName = "wadsmith";
 const databaseVersion = 2;
 
 // Version 2 added the files store, which holds the game IWAD a person brings.

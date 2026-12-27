@@ -74,5 +74,5 @@ export function pathOf(route: Route) {
   if (route.kind === "map") {
     return `/episodes/${episodeSlug(route.id)}/${route.slot.toLowerCase()}${play}`;
   }
-  return "/";
+  return "/editor";
 }

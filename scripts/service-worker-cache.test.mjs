@@ -38,12 +38,16 @@ describe("service worker cache", () => {
   });
 
   it("answers a page offline with its own shell, with or without a slash", () => {
-    const shells = ["/", "/maps", "/source"];
+    const shells = ["/", "/editor", "/maps", "/source"];
     expect(shellFor("/source", shells)).toBe("/source");
     expect(shellFor("/source/", shells)).toBe("/source");
     expect(shellFor("/", shells)).toBe("/");
-    expect(shellFor("/episodes/abc/map01", shells)).toBe("/maps");
-    expect(shellFor("/episodes/abc/map01", ["/"])).toBe("/");
+    expect(shellFor("/editor", shells)).toBe("/editor");
+    expect(shellFor("/editor/", shells)).toBe("/editor");
+    expect(shellFor("/maps", shells)).toBe("/maps");
+    for (const path of ["/episodes/abc/map01", "/shared/abc", "/join/abc"]) {
+      expect(shellFor(path, shells)).toBe("/editor");
+    }
   });
 
   it("keeps the new build and the one before it after a deploy", () => {

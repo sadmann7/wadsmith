@@ -92,7 +92,7 @@ export function MapDialog({
       description: entry?.description ?? "",
       par: parValue,
       music: entry?.music,
-      sky: entry?.sky,
+      sky: source === "featured" ? featured.sky : entry?.sky,
       intertext: entry?.intertext,
       complevel: entry?.map.complevel ?? "vanilla",
       template,

@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, "..");
 const next = join(root, ".next");
 const engine = join(root, "public", "engine");
 
-const pages = ["/", "/maps", "/source"];
+const pages = ["/", "/editor", "/maps", "/source"];
 const icons = ["/icon.svg", "/icon.png", "/apple-icon.png"];
 const freedoom = existsSync(engine)
   ? readdirSync(engine).find((name) => /^freedoom-[\d.]+\.wad\.gz$/.test(name))
@@ -22,6 +22,9 @@ const version = readFileSync(join(next, "BUILD_ID"), "utf8").trim();
 const files = [
   ...pages,
   ...icons,
+  ...readdirSync(join(root, "public", "landing"))
+    .filter((name) => /\.(webp|png)$/.test(name))
+    .map((name) => `/landing/${name}`),
   ...listFiles(join(next, "static"))
     .map((path) => relative(join(next, "static"), path).split(sep).join("/"))
     .filter((path) => !path.endsWith(".map") && !/opengraph-image/.test(path))

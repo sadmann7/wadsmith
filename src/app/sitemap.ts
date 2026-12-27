@@ -6,6 +6,7 @@ import { siteUrl } from "@/lib/site";
 export default function sitemap(): MetadataRoute.Sitemap {
   const paths = [
     "/",
+    "/editor",
     "/maps",
     ...featuredMaps.map((entry) => `/maps/${entry.id}`),
     "/source",

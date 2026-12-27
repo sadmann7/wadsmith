@@ -584,5 +584,5 @@ function Ended({ reason, info, hostGame }: EndedProps) {
 }
 
 function backHome() {
-  location.assign("/");
+  location.assign("/editor");
 }

@@ -1,0 +1,211 @@
+import type { GameMap, Point } from "@/lib/map/types";
+
+import { loopsPath, sectorPolygon, wallOwners } from "@/lib/map/geometry";
+
+import { EditorPlan, planBox } from "./editor-plan";
+
+const sketchSeam = -430;
+const finishedSeam = 210;
+const far = 5000;
+
+interface HeroMapProps {
+  map: GameMap;
+  className?: string;
+}
+
+export function HeroMap({ map, className }: HeroMapProps) {
+  return (
+    <svg
+      role="img"
+      aria-label={`The map ${map.name}: a pencil sketch on the left, the editor in the middle, the finished floors on the right`}
+      className={className}
+      viewBox={planBox(map, 36)}
+      fill="none"
+    >
+      <defs>
+        <clipPath id="hero-sketch">
+          <path className="hero-editor-seam" d={sideOf(sketchSeam, -far)} />
+        </clipPath>
+        <clipPath id="hero-editor-from">
+          <path className="hero-editor-seam" d={sideOf(sketchSeam, far)} />
+        </clipPath>
+        <clipPath id="hero-editor-to">
+          <path className="hero-floor-seam" d={sideOf(finishedSeam, -far)} />
+        </clipPath>
+        <clipPath id="hero-finished">
+          <path className="hero-floor-seam" d={sideOf(finishedSeam, far)} />
+        </clipPath>
+        <filter id="hero-grain" x="0" y="0" width="1" height="1">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.9"
+            numOctaves="2"
+          />
+          <feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.6 2.05" />
+          <feComposite in="SourceGraphic" operator="in" />
+        </filter>
+      </defs>
+      <g clipPath="url(#hero-sketch)">
+        <Sketch map={map} />
+      </g>
+      <g clipPath="url(#hero-editor-from)">
+        <g clipPath="url(#hero-editor-to)">
+          <EditorPlan map={map} />
+        </g>
+      </g>
+      <g clipPath="url(#hero-finished)">
+        <Finished map={map} />
+      </g>
+    </svg>
+  );
+}
+
+// The seams lean at the logo's angle.
+const lean = 367;
+const reach = 1300;
+
+function sideOf(seam: number, end: number) {
+  return `M${end} ${-reach}H${seam + lean}L${seam - lean} ${reach}H${end}z`;
+}
+
+const wallStrokes = [
+  { opacity: 0.66, width: 4.8 },
+  { opacity: 0.77, width: 5.8 },
+  { opacity: 0.88, width: 6.8 },
+];
+
+interface PlanProps {
+  map: GameMap;
+}
+
+function Sketch({ map }: PlanProps) {
+  const random = seeded(7);
+  const jitter = (size: number) => (random() - 0.5) * size;
+  const at = (point: Point, size: number) =>
+    `${Math.round(point.x + jitter(size))} ${Math.round(point.y + jitter(size))}`;
+  const stroke = (from: Point, to: Point, overshoot: number) => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const x = ((to.x - from.x) / length) * overshoot;
+    const y = ((to.y - from.y) / length) * overshoot;
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    return `M${at({ x: from.x - x, y: from.y - y }, 6)}Q${at(middle, 9)} ${at({ x: to.x + x, y: to.y + y }, 6)}`;
+  };
+  const walls = [...wallOwners(map)].map(([key, owners]) => {
+    const [from, to] = key.split("|").map((id) => map.vertices[id]);
+    return { from, to, open: owners.length > 1 };
+  });
+  const hatch = Array.from({ length: 185 }, (_, index) => {
+    const x = index * 26 - 2400;
+    return `M${Math.round(x + random() * 9)} 700L${Math.round(x + 1400 + random() * 9)} -700`;
+  });
+  return (
+    <g
+      stroke="var(--landing-pencil)"
+      strokeLinecap="round"
+      filter="url(#hero-grain)"
+    >
+      <clipPath id="hero-hatch">
+        <path
+          d={map.sectors
+            .filter((sector) => sector.effect?.startsWith("damage"))
+            .map((sector) => loopsPath([sectorPolygon(map, sector)]))
+            .join("")}
+        />
+      </clipPath>
+      <path
+        clipPath="url(#hero-hatch)"
+        d={hatch.join("")}
+        opacity={0.37}
+        strokeWidth={4}
+      />
+      <path
+        d={walls
+          .filter((wall) => wall.open)
+          .map((wall) => stroke(wall.from, wall.to, -4))
+          .join("")}
+        opacity={0.42}
+        strokeWidth={3}
+      />
+      {wallStrokes.map(({ opacity, width }) => (
+        <path
+          key={width}
+          d={walls
+            .filter((wall) => !wall.open)
+            .map((wall) => stroke(wall.from, wall.to, 8 + random() * 16))
+            .join("")}
+          opacity={opacity}
+          strokeWidth={width}
+        />
+      ))}
+    </g>
+  );
+}
+
+function Finished({ map }: PlanProps) {
+  const flats = [...new Set(map.sectors.map((sector) => sector.floorTexture))];
+  const walls = [...wallOwners(map)].map(([key, owners]) => {
+    const [from, to] = key.split("|").map((id) => map.vertices[id]);
+    return { d: `M${from.x} ${from.y}L${to.x} ${to.y}`, owners };
+  });
+  return (
+    <>
+      <defs>
+        {flats.map((flat) => (
+          <pattern
+            key={flat}
+            id={`hero-${flat}`}
+            width={128}
+            height={128}
+            patternUnits="userSpaceOnUse"
+          >
+            <image
+              href={`/landing/${flat}.png`}
+              width={128}
+              height={128}
+              className="[image-rendering:pixelated]"
+            />
+          </pattern>
+        ))}
+      </defs>
+      {map.sectors.map((sector) => {
+        const d = loopsPath([sectorPolygon(map, sector)]);
+        const shade = Math.max(0, (200 - sector.light) / 190).toFixed(2);
+        return (
+          <g key={sector.id}>
+            <path d={d} fill={`url(#hero-${sector.floorTexture})`} />
+            <path d={d} fill="#000" opacity={shade} />
+          </g>
+        );
+      })}
+      <path
+        d={walls
+          .filter(
+            ({ owners: [first, second] }) =>
+              second && first.floor !== second.floor,
+          )
+          .map((wall) => wall.d)
+          .join("")}
+        stroke="#000"
+        strokeWidth={7}
+        opacity={0.55}
+      />
+      <path
+        d={walls
+          .filter(({ owners }) => owners.length === 1)
+          .map((wall) => wall.d)
+          .join("")}
+        stroke="#0b0b0a"
+        strokeWidth={16}
+        strokeLinecap="square"
+      />
+    </>
+  );
+}
+
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 16807) % 2147483647;
+    return state / 2147483647;
+  };
+}

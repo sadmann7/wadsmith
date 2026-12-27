@@ -72,6 +72,7 @@ import {
 import {
   backUpEpisode,
   bySlot,
+  copyFeatured,
   createEpisode,
   createMapEntry,
   createMapSaver,
@@ -79,6 +80,7 @@ import {
   type EpisodeMap,
   episodeMaps,
   type EpisodeStore,
+  featuredSlot,
   freeSlots,
   getIsSlotConflict,
   lastEpisodeKey,
@@ -90,6 +92,7 @@ import {
   mapSlots,
   mapStatus,
   maxBackupBytes,
+  openFeaturedCopy,
   parseEpisodeBackup,
   prepareEpisodes,
   serializeEpisode,
@@ -752,8 +755,16 @@ export function EpisodeScreen() {
         if (cancelled) return;
         run = ++routeRun.current;
         const shared = sharedTarget(location.pathname, location.hash);
-        // The secret stays out of the address bar and history once read.
-        if (shared) history.replaceState(null, "", location.pathname);
+        const search = new URLSearchParams(location.search);
+        const copied = featuredMaps.find(
+          (item) => item.id === search.get("copy"),
+        );
+        const isTogether = search.has("together");
+        // The secret stays out of the address bar and history once read, and
+        // a reload doesn't ask for the copy or the lobby again.
+        if (shared || copied || isTogether) {
+          history.replaceState(null, "", location.pathname);
+        }
         const parsed = parseRoute(location.pathname);
         const play = parsed.kind !== "home" && parsed.play && !coopEntry();
         setStore(opened);
@@ -777,22 +788,22 @@ export function EpisodeScreen() {
             : parsed;
         const wanted = found?.id ?? ready.episodeId;
         selectEpisode(wanted);
-        if (location.pathname === "/") setHomeId(wanted);
+        if (location.pathname === "/editor") setHomeId(wanted);
         await refresh(opened, wanted);
         if (stale()) return;
-        if (shared) {
-          const found_ = await openShared(
-            opened,
-            shared,
-            wanted,
-            currentContext().game,
-          );
+        const { game } = currentContext();
+        const linked = shared
+          ? await openShared(opened, shared, wanted, game)
+          : copied
+            ? await openFeaturedCopy(opened, copied, wanted, game)
+            : null;
+        if (linked) {
           if (stale()) return;
-          if (typeof found_ === "string") setMessage(found_);
+          if (typeof linked === "string") setMessage(linked);
           else {
-            await refresh(opened, found_.episodeId);
+            await refresh(opened, linked.episodeId);
             if (stale()) return;
-            startSession(opened, found_);
+            startSession(opened, linked);
           }
         } else if (missing) {
           setMessage(
@@ -809,7 +820,7 @@ export function EpisodeScreen() {
           setMessage(
             "That invite link isn't valid. Ask the host for a new one.",
           );
-        } else if (route.kind === "home" && location.pathname !== "/") {
+        } else if (route.kind === "home" && location.pathname !== "/editor") {
           setMessage("That address doesn't match a page in Wadsmith.");
         } else if (route.kind === "home" && ready.entry) {
           const entry = await opened.getMap(ready.entry.id);
@@ -835,6 +846,8 @@ export function EpisodeScreen() {
         } else if (route.kind === "featured" && play) {
           const entry = soloFeatured(route.map);
           if (entry) setPlaying({ entry, hosted: null });
+        } else if (route.kind === "featured" && isTogether) {
+          setLobby(featuredMaps.find((item) => item.id === route.map) ?? null);
         }
       })
       .catch(() => {
@@ -1032,6 +1045,8 @@ export function EpisodeScreen() {
 
   React.useEffect(() => {
     const onPop = () => {
+      // Next.js is on its way to the landing page.
+      if (location.pathname === "/") return;
       const route = parseRoute(location.pathname);
       if (route.kind !== "home" && route.play && coopEntry()) {
         const page = { ...route, play: false };
@@ -1287,22 +1302,16 @@ export function EpisodeScreen() {
 
   const openCopy = (featured: FeaturedMap) =>
     void attempt(async () => {
-      const slots = freeSlots(
+      const slot = featuredSlot(
+        featured,
         await store.listMaps(episode.id),
-        undefined,
         game,
       );
-      const slot = slots.includes(featured.slot) ? featured.slot : slots[0];
       if (!slot) {
         setMessage(`All ${slotCount(game)} map slots are in use.`);
         return;
       }
-      const entry = createMapEntry(
-        episode.id,
-        slot,
-        structuredClone(featured.map),
-        { description: featured.blurb, par: featured.par },
-      );
+      const entry = copyFeatured(featured, episode.id, slot);
       await store.putMap(entry);
       await openMap(entry);
     });
@@ -2192,6 +2201,7 @@ export function EpisodeScreen() {
         title={entry.title}
         slot={entry.slot}
         par={entry.par}
+        sky={entry.sky}
         coop={hosted?.session ?? null}
         exit="maps"
         onExit={endPlay}
@@ -2249,6 +2259,7 @@ export function EpisodeScreen() {
             title={lobby.title}
             slot={lobby.slot}
             par={lobby.par}
+            sky={lobby.sky}
             initialMode={lobby.mode === "deathmatch" ? "deathmatch" : "coop"}
             onStart={(hosted) => {
               setFeaturedId(lobby.id);

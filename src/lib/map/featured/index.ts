@@ -1,5 +1,6 @@
 import type { GameMap } from "@/lib/map/types";
 
+import { cinderChapel } from "./cinder-chapel";
 import { firstLight } from "./first-light";
 import { fourCorners } from "./four-corners";
 import { furnaceRing } from "./furnace-ring";
@@ -18,6 +19,7 @@ export interface FeaturedMap {
   players: { min: number; max: number };
   skill: "Easy" | "Medium" | "Hard" | "Any";
   par: number | null;
+  sky?: string;
   blurb: string;
   tags: string[];
   map: GameMap;
@@ -114,5 +116,19 @@ export const featuredMaps: FeaturedMap[] = [
       "One idea per room: a door, steps, a key and its door, a lift, a secret and an exit switch. Open a copy to see how each one is built.",
     tags: ["Doors", "Blue key", "Lift", "Secret"],
     map: theBasics,
+  },
+  {
+    id: "cinder-chapel",
+    title: "Cinder Chapel",
+    slot: "MAP08",
+    mode: "coop",
+    players: { min: 1, max: 4 },
+    skill: "Hard",
+    par: 240,
+    sky: "SKY3",
+    blurb:
+      "A lava courtyard with a shrine at the far end. Passages run around both sides, one past the crypt and one past the bell tower.",
+    tags: ["Lava courtyard", "Shrine", "Side passages"],
+    map: cinderChapel,
   },
 ];
