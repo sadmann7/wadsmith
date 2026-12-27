@@ -166,7 +166,7 @@ export function MapPlayer() {
         tabIndex={-1}
         role="group"
         aria-label={title}
-        className={`relative overflow-hidden bg-black outline-none max-md:-mx-4 md:aspect-video md:h-auto ${isActive ? "h-[508px]" : "h-[300px]"}`}
+        className={`relative overflow-hidden bg-void outline-none max-md:-mx-4 md:aspect-video md:h-auto ${isActive ? "h-[508px]" : "h-[300px]"}`}
       >
         {game ? (
           <game.View
@@ -182,7 +182,7 @@ export function MapPlayer() {
           />
         ) : null}
         {status === "playing" ? null : (
-          <div className="absolute inset-0 z-10 bg-black">
+          <div className="picture absolute inset-0 z-10 bg-void">
             <Image
               unoptimized
               loading="eager"
@@ -194,7 +194,7 @@ export function MapPlayer() {
             />
             <div className="absolute inset-x-4 top-[27%] grid -translate-y-1/2 justify-items-center gap-3">
               {status === "loading" ? (
-                <p className="grid h-16 place-items-center rounded-[4px] bg-[#101116] px-8 text-[21px] font-semibold text-[#f4f4f6]">
+                <p className="grid h-16 place-items-center rounded-[4px] bg-page px-8 text-[21px] font-semibold">
                   Loading the game…
                 </p>
               ) : (
@@ -202,8 +202,7 @@ export function MapPlayer() {
                   ref={playRef}
                   type="button"
                   className={landingButton({
-                    className:
-                      "h-16 bg-[#f4f4f6] px-8 text-[21px] text-[#101116] hover:bg-white",
+                    className: "h-16 px-8 text-[21px]",
                   })}
                   onClick={play}
                 >
@@ -214,7 +213,7 @@ export function MapPlayer() {
               {status === "failed" ? (
                 <p
                   role="alert"
-                  className="max-w-[520px] rounded-[4px] bg-[#101116] px-4 py-3 text-center text-[#f4f4f6]"
+                  className="max-w-[520px] rounded-[4px] bg-page px-4 py-3 text-center"
                 >
                   {problem}
                 </p>

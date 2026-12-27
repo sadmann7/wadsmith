@@ -94,15 +94,15 @@ const headingFont =
 const h2 = `${headingFont} text-[32px] leading-[1.08] md:text-[48px]`;
 const h3 = `m-0 ${headingFont}`;
 const footLink =
-  "text-foreground underline decoration-(--landing-rule) underline-offset-[5px] hover:decoration-current";
+  "text-foreground underline decoration-line-strong/50 underline-offset-[5px] hover:decoration-current";
 
 export function LandingPage() {
   return (
     <MapPlayerProvider id={heroMap.id} title={heroMap.title}>
       <div
-        className={`landing ${display.variable} min-h-full bg-(--landing-page) text-[17px] leading-[1.5] text-foreground`}
+        className={`landing ${display.variable} min-h-full bg-page text-[17px] leading-[1.5] text-foreground`}
       >
-        <div className="overflow-hidden bg-(--landing-paper)">
+        <div className="overflow-hidden bg-paper">
           <header
             className={`${wrap} flex h-16 items-center justify-between md:h-20`}
           >
@@ -119,7 +119,7 @@ export function LandingPage() {
           >
             <div className="pt-5 pb-6 lg:py-0">
               <h1
-                className={`m-0 ${headingFont} max-w-[400px] text-[42px] leading-[1.02] lg:max-w-none lg:text-[clamp(48px,4.75vw,68px)]`}
+                className={`m-0 ${headingFont} max-w-[400px] text-[42px] leading-[1.02] lg:max-w-none lg:[font-size:clamp(48px,4.75vw,68px)]`}
               >
                 Draw a Doom map, then play it
               </h1>
@@ -257,7 +257,7 @@ export function LandingPage() {
             </div>
           </section>
         </main>
-        <footer className="border-t border-(--landing-rule)">
+        <footer className="border-t border-line-strong/50">
           <div
             className={`${wrap} grid gap-5 pt-9 pb-11 md:grid-cols-[auto_1fr_auto] md:items-center md:gap-12 md:py-10`}
           >

@@ -1,14 +1,14 @@
 import { cn } from "@/lib/cn";
 
-const filled = "bg-foreground text-(--landing-page) hover:bg-foreground/90";
+const filled = "bg-foreground text-page hover:bg-foreground/90";
 const outlined =
-  "bg-transparent text-foreground ring-[1.5px] ring-(--landing-rule) ring-inset hover:bg-foreground/5";
+  "bg-transparent text-foreground ring-[1.5px] ring-line-strong/50 ring-inset hover:bg-foreground/5";
 
 const variants = {
   filled,
   outlined,
-  filledOnDesktop: `${outlined} md:bg-foreground md:text-(--landing-page) md:ring-0 md:hover:bg-foreground/90`,
-  filledOnPhone: `${filled} md:bg-transparent md:text-foreground md:ring-[1.5px] md:ring-(--landing-rule) md:ring-inset md:hover:bg-foreground/5`,
+  filledOnDesktop: `${outlined} md:bg-foreground md:text-page md:ring-0 md:hover:bg-foreground/90`,
+  filledOnPhone: `${filled} md:bg-transparent md:text-foreground md:ring-[1.5px] md:ring-line-strong/50 md:ring-inset md:hover:bg-foreground/5`,
 };
 
 const sizes = {

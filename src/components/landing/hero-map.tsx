@@ -100,7 +100,7 @@ function Sketch({ map }: PlanProps) {
   });
   return (
     <g
-      stroke="var(--landing-pencil)"
+      stroke="var(--color-foreground)"
       strokeLinecap="round"
       filter="url(#hero-grain)"
     >
@@ -173,7 +173,7 @@ function Finished({ map }: PlanProps) {
         return (
           <g key={sector.id}>
             <path d={d} fill={`url(#hero-${sector.floorTexture})`} />
-            <path d={d} fill="#000" opacity={shade} />
+            <path d={d} fill="var(--color-void)" opacity={shade} />
           </g>
         );
       })}
@@ -185,7 +185,7 @@ function Finished({ map }: PlanProps) {
           )
           .map((wall) => wall.d)
           .join("")}
-        stroke="#000"
+        stroke="var(--color-void)"
         strokeWidth={7}
         opacity={0.55}
       />
@@ -194,7 +194,7 @@ function Finished({ map }: PlanProps) {
           .filter(({ owners }) => owners.length === 1)
           .map((wall) => wall.d)
           .join("")}
-        stroke="#0b0b0a"
+        stroke="var(--color-void)"
         strokeWidth={16}
         strokeLinecap="square"
       />

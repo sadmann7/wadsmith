@@ -49,7 +49,7 @@ export function Clip({ name, alt, width, height, className }: ClipProps) {
 
   return (
     <div
-      className={`relative h-[280px] overflow-hidden bg-black md:h-[440px] ${className ?? ""}`}
+      className={`relative h-[280px] overflow-hidden bg-map-bg md:h-[440px] ${className ?? ""}`}
     >
       <Image
         unoptimized
@@ -70,12 +70,12 @@ export function Clip({ name, alt, width, height, className }: ClipProps) {
         onPlaying={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
       />
-      <div className="pointer-events-none absolute inset-0 ring-1 ring-(--landing-rule) ring-inset" />
+      <div className="pointer-events-none absolute inset-0 ring-1 ring-line-strong/50 ring-inset" />
       {isNear ? (
         <button
           type="button"
           aria-label={isPlaying ? `Pause: ${alt}` : `Play: ${alt}`}
-          className="absolute right-3 bottom-3 grid size-9 cursor-pointer place-items-center border-0 bg-[#101116]/80 p-0 text-[#f4f4f6] outline-offset-2 transition-control hover:bg-[#101116] motion-reduce:hidden"
+          className="picture absolute right-3 bottom-3 grid size-9 cursor-pointer place-items-center border-0 bg-page/80 p-0 text-foreground outline-offset-2 transition-control hover:bg-page motion-reduce:hidden"
           onClick={toggle}
         >
           {isPlaying ? (
