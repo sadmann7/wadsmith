@@ -107,7 +107,7 @@ export function EditorStory() {
               <button
                 type="button"
                 aria-current={index === step || undefined}
-                className="flex-1 cursor-pointer rounded-none border-0 border-l-2 border-line-strong bg-transparent py-2 pl-4 text-left text-muted-foreground hover:text-foreground aria-[current]:border-foreground aria-[current]:font-semibold aria-[current]:text-foreground lg:border-t-2 lg:border-l-0 lg:pt-3.5 lg:pb-0 lg:pl-0 lg:outline-offset-4"
+                className="flex-1 cursor-pointer rounded-none border-0 border-l-2 border-line-strong bg-transparent py-2 pl-4 text-left text-muted-foreground hover:text-foreground aria-[current]:border-foreground aria-[current]:font-semibold aria-[current]:text-foreground max-lg:-outline-offset-2 lg:border-t-2 lg:border-l-0 lg:pt-3.5 lg:pb-0 lg:pl-0 lg:outline-offset-4"
                 onClick={() => jumpTo(index)}
               >
                 {title}
