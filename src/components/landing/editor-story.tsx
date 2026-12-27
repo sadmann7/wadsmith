@@ -19,10 +19,10 @@ const steps = [
 
 // Seconds at which each step starts in each recording.
 const recordings = {
-  "editor-dark": [0, 3, 7, 17, 22],
-  "editor-light": [0, 3, 7, 17, 22],
-  "editor-phone-dark": [0, 3, 7, 17, 22],
-  "editor-phone-light": [0, 3, 7, 17, 22],
+  "editor-dark": [0, 2.8, 6.6, 27.25, 32.2],
+  "editor-light": [0, 2.8, 6.6, 28.65, 33.6],
+  "editor-phone-dark": [0, 2.8, 6.6, 19.95, 24.9],
+  "editor-phone-light": [0, 2.8, 6.6, 25.05, 30],
 };
 
 export function EditorStory() {
