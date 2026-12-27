@@ -175,7 +175,7 @@ export function MapPlayer() {
         tabIndex={-1}
         role="group"
         aria-label={title}
-        className={`relative max-h-[calc(100svh-148px)] scroll-mt-4 overflow-hidden bg-void outline-none max-md:-mx-4 md:aspect-video md:h-auto md:max-h-[calc(100svh-84px)] ${isActive ? "h-[508px]" : "h-[300px]"}`}
+        className={`relative max-h-[max(220px,100svh-148px)] scroll-mt-4 overflow-hidden bg-void outline-none max-md:-mx-4 md:aspect-video md:h-auto md:max-h-[max(220px,100svh-84px)] ${isActive ? "h-[508px]" : "h-[300px]"}`}
       >
         {game ? (
           <game.View
