@@ -768,11 +768,10 @@ export function EpisodeScreen() {
         const copied = featuredMaps.find(
           (item) => item.id === search.get("copy"),
         );
-        const isTogether = search.has("together");
         const isNew = search.has("new");
         // The secret stays out of the address bar and history once read, and
-        // a reload doesn't ask for the copy, the lobby or a new map again.
-        if (shared || copied || isTogether || isNew) {
+        // a reload doesn't ask for the copy or a new map again.
+        if (shared || copied || isNew) {
           history.replaceState(null, "", location.pathname);
         }
         const parsed = parseRoute(location.pathname);
@@ -838,8 +837,8 @@ export function EpisodeScreen() {
           );
         } else if (route.kind === "home" && location.pathname !== "/editor") {
           setMessage("That address doesn't match a page in Wadsmith.");
-        } else if (route.kind === "home" && ready.entry) {
-          const entry = await opened.getMap(ready.entry.id);
+        } else if (route.kind === "home") {
+          const entry = ready.entry && (await opened.getMap(ready.entry.id));
           if (stale()) return;
           if (entry && !entry.broken) startSession(opened, entry, true);
           if (isNew) setMapDialog("new");
@@ -863,8 +862,6 @@ export function EpisodeScreen() {
         } else if (route.kind === "featured" && play) {
           const entry = soloFeatured(route.map);
           if (entry) setPlaying({ entry, hosted: null });
-        } else if (route.kind === "featured" && isTogether) {
-          setLobby(featuredMaps.find((item) => item.id === route.map) ?? null);
         }
       })
       .catch(() => {
@@ -1060,21 +1057,6 @@ export function EpisodeScreen() {
     (route: Route) => void routeTo(route, true),
   );
 
-  React.useEffect(() => {
-    const onPop = () => {
-      // Next.js is on its way to the landing page.
-      if (location.pathname === "/") return;
-      const route = parseRoute(location.pathname);
-      if (route.kind !== "home" && route.play && coopEntry()) {
-        const page = { ...route, play: false };
-        history.replaceState(null, "", pathOf(page));
-        applyRoute(page);
-      } else applyRoute(route);
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
-
   const page: { key: string; route: Route } | null =
     !store || !episodeId
       ? null
@@ -1108,6 +1090,34 @@ export function EpisodeScreen() {
   const wantedPlay = page?.route.kind !== "home" && Boolean(page?.route.play);
   const pageKey = page?.key ?? null;
   const coop = mapPlaying ? coopPlaying : Boolean(playing?.hosted);
+
+  const holdUnsaved = React.useEffectEvent((event: PopStateEvent) => {
+    if (!sessionRef.current?.saver.failed) return;
+    event.stopImmediatePropagation();
+    history.pushState(null, "", wantedPath);
+    setBlockedLeave(() => () => {
+      sessionRef.current = null;
+      history.back();
+    });
+  });
+
+  React.useEffect(() => {
+    const onPop = (event: PopStateEvent) => {
+      if (location.pathname === "/") {
+        holdUnsaved(event);
+        return;
+      }
+      const route = parseRoute(location.pathname);
+      if (route.kind !== "home" && route.play && coopEntry()) {
+        const page = { ...route, play: false };
+        history.replaceState(null, "", pathOf(page));
+        applyRoute(page);
+      } else applyRoute(route);
+    };
+    // Capturing runs this before Next.js, which would open the landing page.
+    window.addEventListener("popstate", onPop, true);
+    return () => window.removeEventListener("popstate", onPop, true);
+  }, []);
 
   // Changes within one page, such as a slot rename, keep their history entry.
   // Leaving a game the app pushed goes back rather than adding an entry.
@@ -2378,6 +2388,8 @@ export function EpisodeScreen() {
         }
         onPlayEpisode={() => void playEpisode(maps)}
         onOpenMap={(entry) => void openMap(entry)}
+        isCreatingMap={mapDialog === "new"}
+        onCreatingMapChange={(isOpen) => setMapDialog(isOpen ? "new" : null)}
         onCreateMap={createMap}
         onUpdateMap={(entry, form) => updateMap(entry.id, form)}
         onDuplicateMap={(entry) =>
