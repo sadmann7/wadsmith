@@ -623,6 +623,7 @@ function GameSession({
   React.useEffect(() => {
     let stopped = false;
     let client: GameClient | null = null;
+    let hasStarted = false;
     let reachedLevel = false;
     let serverReady = false;
     let launched = false;
@@ -745,7 +746,11 @@ function GameSession({
                 finish();
                 return;
               }
-              if (!reachedLevel) reportStart();
+              // The screen is still black until the level's clock runs.
+              if (!hasStarted && next.tics > 0) {
+                hasStarted = true;
+                reportStart();
+              }
               reachedLevel = true;
               setCoopStarted(true);
               lastInLevel = next;
