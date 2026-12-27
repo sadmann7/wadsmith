@@ -769,9 +769,10 @@ export function EpisodeScreen() {
           (item) => item.id === search.get("copy"),
         );
         const isTogether = search.has("together");
+        const isNew = search.has("new");
         // The secret stays out of the address bar and history once read, and
-        // a reload doesn't ask for the copy or the lobby again.
-        if (shared || copied || isTogether) {
+        // a reload doesn't ask for the copy, the lobby or a new map again.
+        if (shared || copied || isTogether || isNew) {
           history.replaceState(null, "", location.pathname);
         }
         const parsed = parseRoute(location.pathname);
@@ -841,6 +842,7 @@ export function EpisodeScreen() {
           const entry = await opened.getMap(ready.entry.id);
           if (stale()) return;
           if (entry && !entry.broken) startSession(opened, entry, true);
+          if (isNew) setMapDialog("new");
         } else if (route.kind === "map") {
           const entry = (await opened.listMaps(route.id)).find(
             (item) => item.slot === route.slot && !item.broken,

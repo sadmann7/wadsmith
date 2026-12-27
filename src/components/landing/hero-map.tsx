@@ -2,11 +2,10 @@ import type { GameMap, Point } from "@/lib/map/types";
 
 import { loopsPath, sectorPolygon, wallOwners } from "@/lib/map/geometry";
 
-import { EditorPlan, planBox } from "./editor-plan";
-
 const sketchSeam = -430;
 const finishedSeam = 210;
 const far = 5000;
+const handle = 9;
 
 interface HeroMapProps {
   map: GameMap;
@@ -68,6 +67,11 @@ function sideOf(seam: number, end: number) {
   return `M${end} ${-reach}H${seam + lean}L${seam - lean} ${reach}H${end}z`;
 }
 
+const hatchStrokes = [
+  { opacity: 0.27, width: 3.3 },
+  { opacity: 0.37, width: 4 },
+  { opacity: 0.47, width: 4.7 },
+];
 const wallStrokes = [
   { opacity: 0.66, width: 4.8 },
   { opacity: 0.77, width: 5.8 },
@@ -100,7 +104,7 @@ function Sketch({ map }: PlanProps) {
   });
   return (
     <g
-      stroke="var(--color-foreground)"
+      stroke="var(--color-pencil)"
       strokeLinecap="round"
       filter="url(#hero-grain)"
     >
@@ -112,12 +116,18 @@ function Sketch({ map }: PlanProps) {
             .join("")}
         />
       </clipPath>
-      <path
-        clipPath="url(#hero-hatch)"
-        d={hatch.join("")}
-        opacity={0.37}
-        strokeWidth={4}
-      />
+      <g clipPath="url(#hero-hatch)">
+        {hatchStrokes.map(({ opacity, width }, group) => (
+          <path
+            key={width}
+            d={hatch
+              .filter((_, index) => index % hatchStrokes.length === group)
+              .join("")}
+            opacity={opacity}
+            strokeWidth={width}
+          />
+        ))}
+      </g>
       <path
         d={walls
           .filter((wall) => wall.open)
@@ -138,6 +148,49 @@ function Sketch({ map }: PlanProps) {
         />
       ))}
     </g>
+  );
+}
+
+function EditorPlan({ map }: PlanProps) {
+  const walls = [...wallOwners(map)].map(([key, owners]) => {
+    const [from, to] = key.split("|").map((id) => map.vertices[id]);
+    return {
+      d: `M${from.x} ${from.y}L${to.x} ${to.y}`,
+      open: owners.length > 1,
+    };
+  });
+  const pathOf = (open: boolean) =>
+    walls
+      .filter((wall) => wall.open === open)
+      .map((wall) => wall.d)
+      .join("");
+  return (
+    <>
+      <path
+        d={map.sectors
+          .map((sector) => loopsPath([sectorPolygon(map, sector)]))
+          .join("")}
+        fill="var(--color-map-sector)"
+      />
+      <path
+        d={pathOf(true)}
+        stroke="var(--color-map-portal)"
+        strokeWidth={2.4}
+        strokeDasharray="7 7"
+      />
+      <path d={pathOf(false)} stroke="var(--color-map-wall)" strokeWidth={4} />
+      <path
+        d={Object.values(map.vertices)
+          .map(
+            ({ x, y }) =>
+              `M${x - handle} ${y - handle}h${handle * 2}v${handle * 2}h${-handle * 2}z`,
+          )
+          .join("")}
+        fill="var(--color-map-bg)"
+        stroke="var(--color-map-wall)"
+        strokeWidth={3.4}
+      />
+    </>
   );
 }
 
@@ -200,6 +253,15 @@ function Finished({ map }: PlanProps) {
       />
     </>
   );
+}
+
+function planBox(map: GameMap, pad: number) {
+  const points = Object.values(map.vertices);
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const [left, top] = [Math.min(...xs) - pad, Math.min(...ys) - pad];
+  const [right, bottom] = [Math.max(...xs) + pad, Math.max(...ys) + pad];
+  return [left, top, right - left, bottom - top].join(" ");
 }
 
 function seeded(seed: number) {

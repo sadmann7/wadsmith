@@ -28,6 +28,10 @@ const otherUtilities: Record<string, RegExp> = {
 };
 
 const css = readFileSync(join(root, "styles/globals.css"), "utf8");
+const theme = css.slice(
+  css.indexOf("@theme static"),
+  css.indexOf("@theme inline"),
+);
 const components = css.slice(css.indexOf("@layer components"));
 const tokens = new Set(
   [...css.matchAll(/--color-([\w-]+):/g)].map((match) => match[1]),
@@ -68,10 +72,6 @@ describe("color tokens", () => {
       [...text.matchAll(/(--(?:color|shadow)-[\w-]+):\s*([^;]+);/g)].map(
         (match) => `${match[1]}: ${match[2].replace(/\s+/g, " ")}`,
       );
-    const theme = css.slice(
-      css.indexOf("@theme static"),
-      css.indexOf("@theme inline"),
-    );
     expect(start).toBeGreaterThan(0);
     expect(declared(scope)).toEqual(declared(theme));
   });
@@ -295,7 +295,7 @@ function luminance(name: string, scheme: Scheme) {
 }
 
 const values = new Map(
-  [...css.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((match) => [
+  [...theme.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((match) => [
     match[1],
     match[2].replace(/\s+/g, " ").replace(/\( | \)/g, (gap) => gap.trim()),
   ]),

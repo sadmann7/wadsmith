@@ -16,6 +16,6 @@ export function SavedMapPlan({ map }: SavedMapPlanProps) {
     }
   }, [map]);
   return parsed && parsed.sectors.length > 0 ? (
-    <MapPlan map={parsed} className="size-full" />
+    <MapPlan map={parsed} className="landing-plan size-full" />
   ) : null;
 }

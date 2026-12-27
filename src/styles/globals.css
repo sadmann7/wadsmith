@@ -67,8 +67,6 @@
     oklch(0.788 0.154 147.2)
   );
   --color-info: light-dark(oklch(0.505 0.146 254.8), oklch(0.75 0.133 252));
-  --color-page: light-dark(oklch(0.97 0.004 271.4), oklch(0.174 0.01 276.4));
-  --color-paper: light-dark(oklch(0.929 0.003 240), oklch(0.254 0.006 95));
   --color-void: oklch(0 0 0);
   --color-scrim: light-dark(oklch(0.211 0.014 278.7 / 40%), oklch(0 0 0 / 65%));
   --color-map-bg: light-dark(oklch(0.931 0.008 271.3), oklch(0.174 0.01 276.4));
@@ -283,8 +281,6 @@
     oklch(0.788 0.154 147.2)
   );
   --color-info: light-dark(oklch(0.505 0.146 254.8), oklch(0.75 0.133 252));
-  --color-page: light-dark(oklch(0.97 0.004 271.4), oklch(0.174 0.01 276.4));
-  --color-paper: light-dark(oklch(0.929 0.003 240), oklch(0.254 0.006 95));
   --color-void: oklch(0 0 0);
   --color-scrim: light-dark(oklch(0.211 0.014 278.7 / 40%), oklch(0 0 0 / 65%));
   --color-map-bg: light-dark(oklch(0.931 0.008 271.3), oklch(0.174 0.01 276.4));
@@ -369,6 +365,63 @@
   --ui-shadow: var(--shadow-popover);
   --ui-font-sans: var(--font-sans);
   --ui-font-mono: var(--font-mono);
+}
+
+.landing,
+.landing .picture {
+  --color-background: light-dark(
+    oklch(0.946 0.007 88.6),
+    oklch(0.218 0.004 84.6)
+  );
+  --color-foreground: light-dark(
+    oklch(0.232 0.006 78.2),
+    oklch(0.95 0.009 84.6)
+  );
+  --color-muted-foreground: light-dark(
+    oklch(0.483 0.014 84.6),
+    oklch(0.726 0.015 84.6)
+  );
+  --color-line-strong: light-dark(
+    oklch(0.824 0.014 88.7),
+    oklch(0.38 0.011 84.6)
+  );
+  --color-pencil: light-dark(oklch(0.322 0.008 84.6), oklch(0.871 0.016 86.4));
+}
+
+.landing-plan {
+  --color-map-portal: light-dark(
+    oklch(0.454 0.015 86.9),
+    oklch(0.709 0.016 90.3)
+  );
+  --color-map-sector: light-dark(oklch(1 0 0), oklch(0.286 0.006 78.2));
+  --color-map-sector-raised: light-dark(
+    oklch(0.925 0.01 87.5),
+    oklch(0.326 0.01 80.7)
+  );
+  --color-map-sector-lift: light-dark(
+    oklch(0.907 0.031 254.3),
+    oklch(0.342 0.033 248.8)
+  );
+  --color-map-sector-door: light-dark(
+    oklch(0.907 0.067 89.3),
+    oklch(0.416 0.065 89.3)
+  );
+  --color-map-sector-lava: light-dark(
+    oklch(0.867 0.058 44.1),
+    oklch(0.347 0.076 40.7)
+  );
+  --color-map-sector-acid: light-dark(
+    oklch(0.895 0.071 127.9),
+    oklch(0.376 0.072 136.3)
+  );
+  --color-map-sector-exit: light-dark(
+    oklch(0.898 0.051 156.8),
+    oklch(0.372 0.061 160.1)
+  );
+  --color-map-sector-secret: light-dark(
+    oklch(0.888 0.04 349.7),
+    oklch(0.327 0.049 346)
+  );
 }
 
 /* Below UI SDK's layer, so parts with a radius of their own keep it. */
@@ -1992,6 +2045,15 @@
   :root[data-saved-map="checking"] .hero-actions {
     visibility: hidden;
     animation: show-actions 0s 3s forwards;
+  }
+
+  :root:is([data-saved-map="checking"], [data-saved-map="found"])
+    .hero-actions {
+    min-height: 232px;
+
+    @media (width >= 768px) {
+      min-height: 192px;
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {

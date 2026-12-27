@@ -1,20 +1,19 @@
 import { Archivo } from "next/font/google";
+import Image from "next/image";
 import Link from "next/link";
 
 import { LogoMark } from "@/components/logo";
 import { MapPlan } from "@/components/map-plan";
-import { cn } from "@/lib/cn";
 import { defined } from "@/lib/defined";
 import { databaseName } from "@/lib/episodes/saved-map";
 import { featuredMaps } from "@/lib/map/featured";
 
-import { Clip } from "./clip";
+import { EditorStory } from "./editor-story";
 import { HeroActions } from "./hero-actions";
 import { HeroMap } from "./hero-map";
-import { landingButton } from "./landing-button";
+import { landingButton, textLink } from "./landing-button";
 import { PlayIcon } from "./landing-icons";
-import { MapPlayer, MapPlayerProvider, PlayerHeading } from "./map-player";
-import { ViewMap } from "./view-map";
+import { MapPlayer } from "./map-player";
 
 const display = Archivo({
   subsets: ["latin"],
@@ -23,65 +22,23 @@ const display = Archivo({
 });
 
 const heroMap = findMap("cinder-chapel");
-
-const clips = [
-  {
-    title: "Draw a room",
-    text: "Click where the corners go. Rooms that share a wall open onto each other.",
-    name: "draw",
-    position: "object-left",
-    width: 1476,
-    alt: "Drawing a new room against the west hall",
-    isWide: true,
-    hasThemes: true,
-  },
-  {
-    title: "Play it",
-    text: "Press Play and the map opens in Woof, a real Doom engine.",
-    name: "fight",
-    width: 960,
-    alt: "Fighting on the island in Cinder Chapel",
-    isWide: false,
-    hasThemes: false,
-  },
-  {
-    title: "Fix what went wrong",
-    text: "Back in the editor, the map shows where you walked, got hit and died.",
-    name: "trail",
-    width: 1048,
-    alt: "A playtest drawn over the map",
-    isWide: false,
-    hasThemes: true,
-  },
-  {
-    title: "Build together",
-    text: "Send a link. Everyone who opens it edits the same map live.",
-    name: "together",
-    width: 1476,
-    alt: "Two people editing one map",
-    isWide: true,
-    hasThemes: true,
-  },
-];
+const editorLink = `/editor?copy=${heroMap.id}`;
 
 const moreMaps = [
   {
-    entry: findMap("first-light"),
-    text: "A courtyard, one door, one switch and a hidden room.",
-    action: "Play",
-    href: "/maps/first-light/play",
+    entry: findMap("the-basics"),
+    text: "Grab the blue key and get out.",
+    view: "The blue key on a platform in front of a locked door",
   },
   {
     entry: findMap("slag-channel"),
-    text: "Walkways run along a channel of acid. The blue key opens the way out.",
-    action: "Play",
-    href: "/maps/slag-channel/play",
+    text: "Keep your feet out of the acid.",
+    view: "Firing at an imp from the acid channel",
   },
   {
-    entry: findMap("furnace-ring"),
-    text: "A ring of walkways around a lava pit, made for co-op.",
-    action: "Play together",
-    href: "/maps/furnace-ring?together",
+    entry: findMap("first-light"),
+    text: "Hit the switch to open the exit.",
+    view: "A zombie beside the switch in a brick room",
   },
 ];
 
@@ -92,201 +49,166 @@ const checkScript = `(async()=>{const root=document.documentElement;root.dataset
 const wrap = "mx-auto w-full max-w-[1360px] px-4 md:px-10";
 const headingFont =
   "font-display font-[640] tracking-[-0.022em] text-balance [font-stretch:108%]";
-const h2 = `${headingFont} text-[32px] leading-[1.08] md:text-[48px]`;
-const h3 = `m-0 ${headingFont}`;
-const footLink =
-  "text-foreground underline decoration-line-strong/50 underline-offset-[5px] hover:decoration-current";
+const h2 = `${headingFont} text-[32px] leading-9 md:text-[44px] md:leading-[48px]`;
+const section = `${wrap} pt-20 md:pt-32`;
 
 export function LandingPage() {
   return (
-    <MapPlayerProvider id={heroMap.id} title={heroMap.title}>
-      <div
-        className={`landing ${display.variable} min-h-full bg-page text-[17px] leading-[1.5] text-foreground`}
+    <div
+      className={`landing ${display.variable} min-h-full bg-background text-[17px] leading-6 text-foreground`}
+    >
+      <header
+        className={`${wrap} flex h-16 items-center justify-between md:h-20`}
       >
-        <div className="overflow-hidden bg-paper">
-          <header
-            className={`${wrap} flex h-16 items-center justify-between md:h-20`}
-          >
-            <Brand />
-            <nav aria-label="Site" className="flex md:gap-8">
-              <NavLink href="/maps">Maps</NavLink>
-              <NavLink href="/source" className="max-md:hidden">
-                Source
-              </NavLink>
-            </nav>
-          </header>
-          <div
-            className={`${wrap} pb-4 lg:grid lg:min-h-[640px] lg:grid-cols-[minmax(0,500px)_minmax(0,1fr)] lg:items-center lg:gap-5 lg:pb-12`}
-          >
-            <div className="pt-5 pb-6 lg:py-0">
-              <h1
-                className={`m-0 ${headingFont} max-w-[400px] text-[42px] leading-[1.02] lg:max-w-none lg:[font-size:clamp(48px,4.75vw,68px)]`}
-              >
-                Draw a Doom map, then play it
-              </h1>
-              <p className="mt-4 mb-6 max-w-[300px] text-[18px] leading-[1.45] text-balance md:max-w-[440px] md:text-[21px] lg:mt-6 lg:mb-8">
-                Wadsmith is a Doom map editor that runs in your browser.
-              </p>
-              <script dangerouslySetInnerHTML={{ __html: checkScript }} />
-              <HeroActions />
-            </div>
-            <HeroMap
-              map={heroMap.map}
-              className="mx-auto block w-full max-w-[560px] lg:h-[clamp(520px,calc(100svh-128px),772px)] lg:max-w-none"
-            />
+        <Brand />
+        <nav aria-label="Site" className="flex gap-6 md:gap-8">
+          <NavLink href="/maps">Maps</NavLink>
+          <NavLink href="/source">Source</NavLink>
+        </nav>
+      </header>
+      <main>
+        <div
+          className={`${wrap} pb-6 lg:grid lg:grid-cols-[minmax(0,480fr)_minmax(0,760fr)] lg:items-center lg:gap-10 lg:pb-12`}
+        >
+          <div className="pt-2 lg:pt-0 lg:pb-8">
+            <h1
+              className={`${headingFont} text-[40px] leading-[42px] md:text-[56px] md:leading-[56px] xl:text-[72px] xl:leading-[72px]`}
+            >
+              Draw a Doom map, then play it
+            </h1>
+            <p className="mt-4 text-[18px] leading-6 text-balance md:mt-6 md:text-[21px] md:leading-8">
+              Wadsmith is a Doom map editor that runs in your browser.
+              <span className="md:hidden"> Free, no account needed.</span>
+            </p>
+            <script dangerouslySetInnerHTML={{ __html: checkScript }} />
+            <HeroActions />
           </div>
+          <HeroMap
+            map={heroMap.map}
+            className="mx-auto mt-4 block aspect-[760/772] w-full max-w-80 md:max-w-[560px] lg:mt-0 lg:max-w-none"
+          />
         </div>
-        <main>
-          <section
-            aria-labelledby="play-title"
-            className={`${wrap} pt-16 md:pt-28`}
-          >
-            <h2 id="play-title" className={`${h2} mb-5 md:mb-8`}>
-              <PlayerHeading />
-            </h2>
-            <MapPlayer />
-          </section>
-          <section
-            aria-labelledby="standing-title"
-            className={`${wrap} grid items-center gap-8 pt-16 md:pt-28 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:gap-20`}
-          >
+        <section aria-label="Play" className={wrap}>
+          <MapPlayer id={heroMap.id} title={heroMap.title} />
+        </section>
+        <section aria-labelledby="editor-title" className={section}>
+          <div className="mb-6 flex items-end justify-between gap-6 md:mb-8">
             <div>
-              <h2 id="standing-title" className={h2}>
+              <h2 id="editor-title" className={h2}>
                 You were standing here
               </h2>
-              <p className="mt-4 mb-6 max-w-[400px] text-[18px] leading-[1.45] md:text-[21px] lg:mt-6 lg:mb-8">
-                This is the map from that screen. Move a wall, press Play, and
-                you&apos;re back in it.
+              <p className="mt-2 text-muted-foreground">
+                {heroMap.title}, open in the editor.
               </p>
-              <Link
-                prefetch={false}
-                href={`/editor?copy=${heroMap.id}`}
-                className={landingButton({ className: "max-md:w-full" })}
-              >
-                Open this map in the editor
-              </Link>
             </div>
-            <ViewMap
-              map={heroMap.map}
-              className="block w-full bg-map-bg p-4 md:h-[560px] md:p-8"
-            />
-          </section>
-          <section
-            aria-label="What you can do"
-            className={`${wrap} grid gap-12 pt-[72px] md:pt-[120px] lg:grid-cols-12 lg:gap-x-6 lg:gap-y-[72px]`}
-          >
-            {clips.map((clip) => (
-              <article
-                key={clip.name}
-                className={`flex min-w-0 flex-col ${clip.isWide ? "lg:col-span-7" : "lg:col-span-5"}`}
-              >
-                <div className="pb-4 lg:min-h-[104px] lg:pb-0">
-                  <h3
-                    className={`${h3} mb-2 text-[25px] leading-[1.15] md:text-[30px]`}
-                  >
-                    {clip.title}
-                  </h3>
-                  <p className="max-w-[460px] text-balance text-muted-foreground">
-                    {clip.text}
-                  </p>
-                </div>
-                {clip.hasThemes ? (
-                  <>
-                    <Clip
-                      name={`${clip.name}-light`}
-                      alt={clip.alt}
-                      width={clip.width}
-                      height={880}
-                      position={clip.position}
-                      className="dark:hidden"
-                    />
-                    <Clip
-                      name={`${clip.name}-dark`}
-                      alt={clip.alt}
-                      width={clip.width}
-                      height={880}
-                      position={clip.position}
-                      className="hidden dark:block"
-                    />
-                  </>
-                ) : (
-                  <Clip
-                    name={clip.name}
-                    alt={clip.alt}
-                    width={clip.width}
-                    height={540}
-                  />
-                )}
-              </article>
-            ))}
-          </section>
-          <section
-            aria-labelledby="more-title"
-            className={`${wrap} py-[72px] md:pt-32 md:pb-28`}
-          >
-            <h2 id="more-title" className={`${h2} mb-5 md:mb-8`}>
+            <Link
+              prefetch={false}
+              href={editorLink}
+              className={landingButton({ className: "max-md:hidden" })}
+            >
+              Open this map in the editor
+            </Link>
+          </div>
+          <EditorStory />
+          <div className="mt-6 md:hidden">
+            <Link
+              prefetch={false}
+              href={editorLink}
+              className={landingButton({
+                variant: "outlined",
+                className: "w-full",
+              })}
+            >
+              Open this map in the editor
+            </Link>
+            <p className="mt-2 text-center text-muted-foreground">
+              Easiest with a keyboard and mouse.
+            </p>
+          </div>
+        </section>
+        <section aria-labelledby="more-title" className={section}>
+          <div className="mb-6 flex items-end justify-between gap-6 md:mb-8">
+            <h2 id="more-title" className={h2}>
               More maps to play
             </h2>
-            <div className="grid gap-10 md:grid-cols-3 md:gap-6">
-              {moreMaps.map(({ entry, text, action, href }) => (
-                <article
-                  key={entry.id}
-                  className="flex min-w-0 flex-col items-start"
-                >
+            <Link
+              prefetch={false}
+              href="/maps"
+              className={`${textLink} max-md:hidden`}
+            >
+              All maps
+            </Link>
+          </div>
+          <div className="grid gap-8 md:grid-cols-3 md:gap-6">
+            {moreMaps.map(({ entry, text, view }) => (
+              <article key={entry.id} className="min-w-0">
+                <div className="picture relative aspect-video bg-void max-md:-mx-4">
+                  <Image
+                    unoptimized
+                    src={`/landing/map-${entry.id}.webp`}
+                    width={852}
+                    height={400}
+                    alt={view}
+                    className="block size-full [image-rendering:pixelated]"
+                  />
                   <MapPlan
                     map={entry.map}
                     label={`Plan of ${entry.title}`}
-                    className="h-[220px] w-full bg-card p-7 md:h-[300px]"
+                    className="landing-plan absolute top-2 right-2 h-14 w-26 bg-background p-2"
                   />
-                  <h3 className={`${h3} mt-5 mb-1 text-[24px] leading-[1.15]`}>
-                    {entry.title}
-                  </h3>
-                  <p className="mb-4 text-muted-foreground">{text}</p>
+                </div>
+                <div className="mt-4 flex items-center justify-between gap-2 md:max-xl:flex-col md:max-xl:items-start md:max-xl:gap-4 xl:gap-4">
+                  <div>
+                    <h3 className="mb-1 text-[21px] leading-6 font-semibold">
+                      {entry.title}
+                    </h3>
+                    <p className="text-muted-foreground">{text}</p>
+                  </div>
                   <Link
                     prefetch={false}
-                    href={href}
-                    aria-label={`${action}: ${entry.title}`}
+                    href={`/maps/${entry.id}/play`}
+                    aria-label={`Play ${entry.title}`}
                     className={landingButton({
                       variant: "outlined",
                       size: "small",
-                      className: "mt-auto max-md:w-full",
                     })}
                   >
                     <PlayIcon />
-                    {action}
+                    Play
                   </Link>
-                </article>
-              ))}
-            </div>
-          </section>
-        </main>
-        <footer className="border-t border-line-strong/50">
-          <div
-            className={`${wrap} grid gap-5 pt-9 pb-11 md:grid-cols-[auto_1fr_auto] md:items-center md:gap-12 md:py-10`}
-          >
-            <Brand />
-            <p className="text-pretty text-muted-foreground">
-              Wadsmith plays maps with the Woof engine and Freedoom&apos;s art
-              and sound.
-            </p>
-            <nav aria-label="More" className="flex flex-wrap gap-x-7 gap-y-3.5">
-              <Link prefetch={false} href="/maps" className={footLink}>
-                All maps
-              </Link>
-              <a
-                href="https://github.com/sadmann7/wadsmith"
-                className={footLink}
-              >
-                Source on GitHub
-              </a>
-              <Link prefetch={false} href="/source" className={footLink}>
-                Licenses
-              </Link>
-            </nav>
+                </div>
+              </article>
+            ))}
           </div>
-        </footer>
-      </div>
-    </MapPlayerProvider>
+          <Link
+            prefetch={false}
+            href="/maps"
+            className={landingButton({
+              variant: "outlined",
+              className: "mt-8 w-full md:hidden",
+            })}
+          >
+            All maps
+          </Link>
+        </section>
+      </main>
+      <footer className={`${wrap} mt-20 md:mt-32`}>
+        <div className="grid gap-4 border-t border-line-strong py-8 lg:grid-cols-[auto_1fr_auto] lg:items-center lg:gap-12 lg:py-12">
+          <Brand />
+          <p className="text-muted-foreground">
+            Maps play in the Woof engine with Freedoom&apos;s art and sound.
+          </p>
+          <nav aria-label="More" className="flex gap-6">
+            <a href="https://github.com/sadmann7/wadsmith" className={textLink}>
+              Source on GitHub
+            </a>
+            <Link prefetch={false} href="/source" className={textLink}>
+              Licenses
+            </Link>
+          </nav>
+        </div>
+      </footer>
+    </div>
   );
 }
 
@@ -305,19 +227,15 @@ function Brand() {
 
 interface NavLinkProps {
   href: string;
-  className?: string;
   children: React.ReactNode;
 }
 
-function NavLink({ href, className, children }: NavLinkProps) {
+function NavLink({ href, children }: NavLinkProps) {
   return (
     <Link
       prefetch={false}
       href={href}
-      className={cn(
-        "text-foreground no-underline hover:underline hover:underline-offset-[5px]",
-        className,
-      )}
+      className="text-foreground no-underline hover:underline hover:underline-offset-[5px]"
     >
       {children}
     </Link>

@@ -18,36 +18,19 @@ interface Game {
   featured: FeaturedMap;
 }
 
-interface Player {
-  title: string;
-  status: Status;
-  problem: string | null;
-  game: Game | null;
-  frameRef: React.RefObject<HTMLDivElement | null>;
-  play: () => void;
-  stop: () => void;
-  onStart: () => void;
-  onFail: (problem: string) => void;
-}
-
-const PlayerContext = React.createContext<Player | null>(null);
-
-interface MapPlayerProviderProps {
+interface MapPlayerProps {
   id: string;
   title: string;
-  children: React.ReactNode;
 }
 
-export function MapPlayerProvider({
-  id,
-  title,
-  children,
-}: MapPlayerProviderProps) {
+export function MapPlayer({ id, title }: MapPlayerProps) {
   const [status, setStatus] = React.useState<Status>("idle");
   const [problem, setProblem] = React.useState<string | null>(null);
   const [game, setGame] = React.useState<Game | null>(null);
   const frameRef = React.useRef<HTMLDivElement>(null);
   const run = React.useRef(0);
+  const playRef = React.useRef<HTMLButtonElement>(null);
+  const isActive = status === "loading" || status === "playing";
 
   const onFail = (next: string) => {
     setGame(null);
@@ -56,14 +39,8 @@ export function MapPlayerProvider({
   };
 
   const play = () => {
-    const frame = frameRef.current;
-    frame?.scrollIntoView();
-    if (game) {
-      frame?.querySelector("canvas")?.focus({ preventScroll: true });
-      return;
-    }
-    frame?.focus({ preventScroll: true });
-    if (status === "loading") return;
+    frameRef.current?.scrollIntoView();
+    frameRef.current?.focus({ preventScroll: true });
     setStatus("loading");
     run.current += 1;
     const current = run.current;
@@ -85,50 +62,11 @@ export function MapPlayerProvider({
     setStatus("stopped");
   };
 
-  return (
-    <PlayerContext
-      value={{
-        title,
-        status,
-        problem,
-        game,
-        frameRef,
-        play,
-        stop,
-        onStart: () => setStatus("playing"),
-        onFail,
-      }}
-    >
-      {children}
-    </PlayerContext>
-  );
-}
-
-export function usePlayer() {
-  const player = React.useContext(PlayerContext);
-  if (!player) throw new Error("The player needs a MapPlayerProvider.");
-  return player;
-}
-
-export function PlayerHeading() {
-  const { title, status } = usePlayer();
-  return status === "playing" ? `Playing ${title}` : "Play the map above";
-}
-
-export function MapPlayer() {
-  const {
-    title,
-    status,
-    problem,
-    game,
-    frameRef,
-    play,
-    stop,
-    onStart,
-    onFail,
-  } = usePlayer();
-  const playRef = React.useRef<HTMLButtonElement>(null);
-  const isActive = status === "loading" || status === "playing";
+  const fillScreen = async () => {
+    const stage = frameRef.current?.querySelector(".game-stage");
+    await stage?.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+    stage?.querySelector("canvas")?.focus();
+  };
 
   // The game or the button that had the focus is gone.
   React.useEffect(() => {
@@ -136,7 +74,7 @@ export function MapPlayer() {
     const focused = document.activeElement;
     if (!focused || focused === document.body || focused === frameRef.current)
       playRef.current?.focus({ preventScroll: true });
-  }, [status, frameRef]);
+  }, [status]);
 
   // A turned phone lays the page out again and leaves the game elsewhere.
   React.useEffect(() => {
@@ -145,7 +83,7 @@ export function MapPlayer() {
       requestAnimationFrame(() => frameRef.current?.scrollIntoView());
     screen.orientation.addEventListener("change", onTurn);
     return () => screen.orientation.removeEventListener("change", onTurn);
-  }, [isActive, frameRef]);
+  }, [isActive]);
 
   // The mouse wheel would scroll the page under a game that has the mouse.
   React.useEffect(() => {
@@ -160,14 +98,19 @@ export function MapPlayer() {
   return (
     // Shift+Tab out of the game goes to its buttons, so they come first.
     <div className="flex flex-col-reverse">
-      <div className="flex min-h-16 flex-wrap items-center gap-x-5 gap-y-1 pt-3 md:py-3">
-        <p className="font-semibold">{title}</p>
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 md:min-h-10">
+        <h2 className="text-[21px] leading-6 font-semibold">{title}</h2>
         {isActive ? (
-          <PlayingControls />
+          <PlayingControls onStop={stop} onFillScreen={fillScreen} />
         ) : (
-          <p className="text-muted-foreground max-md:w-full">
-            The game loads when you press Play. Works with keyboard and mouse.
-          </p>
+          <>
+            <p className="text-muted-foreground max-md:hidden">
+              Runs right here on the page. Use a keyboard and mouse.
+            </p>
+            <p className="w-full text-muted-foreground md:hidden">
+              Play with touch, or a keyboard and mouse.
+            </p>
+          </>
         )}
       </div>
       <div
@@ -175,7 +118,7 @@ export function MapPlayer() {
         tabIndex={-1}
         role="group"
         aria-label={title}
-        className={`relative max-h-[max(220px,100svh-148px)] scroll-mt-4 overflow-hidden bg-void outline-none max-md:-mx-4 md:aspect-video md:h-auto md:max-h-[max(220px,100svh-84px)] ${isActive ? "h-[508px]" : "h-[300px]"}`}
+        className={`relative max-h-[max(220px,100svh-148px)] scroll-mt-4 overflow-hidden bg-void outline-none max-md:-mx-4 md:aspect-video md:h-auto md:max-h-[max(220px,100svh-84px)] ${isActive ? "h-[508px]" : "aspect-video"}`}
       >
         {game ? (
           <game.View
@@ -186,7 +129,7 @@ export function MapPlayer() {
             sky={game.featured.sky}
             exit="page"
             onExit={stop}
-            onStart={onStart}
+            onStart={() => setStatus("playing")}
             onFail={onFail}
           />
         ) : null}
@@ -202,10 +145,10 @@ export function MapPlayer() {
               className="absolute top-1/2 left-1/2 block aspect-video h-auto w-[max(100cqw,177.78cqh)] max-w-none -translate-1/2 [image-rendering:pixelated]"
             />
             <div
-              className={`absolute inset-x-4 grid -translate-y-1/2 justify-items-center gap-3 ${status === "failed" ? "top-1/2" : "top-[27%]"}`}
+              className={`absolute inset-x-4 grid -translate-y-1/2 justify-items-center gap-3 ${status === "failed" ? "top-1/2" : "top-1/4"}`}
             >
               {status === "loading" ? (
-                <p className="grid h-16 place-items-center rounded-[4px] bg-page px-8 text-[21px] font-semibold">
+                <p className="grid h-12 place-items-center rounded-[4px] bg-background px-6 text-[18px] font-semibold md:h-16 md:px-8 md:text-[21px]">
                   Loading the game…
                 </p>
               ) : (
@@ -214,7 +157,7 @@ export function MapPlayer() {
                   type="button"
                   className={landingButton({
                     className:
-                      "h-16 px-8 text-[21px] hover:bg-foreground hover:brightness-90",
+                      "hover:bg-foreground hover:brightness-90 md:h-16 md:px-8 md:text-[21px]",
                   })}
                   onClick={play}
                 >
@@ -225,7 +168,7 @@ export function MapPlayer() {
               {status === "failed" ? (
                 <p
                   role="alert"
-                  className="max-w-[520px] rounded-[4px] bg-page px-4 py-3 text-center"
+                  className="max-w-[520px] rounded-[4px] bg-background px-4 py-3 text-center"
                 >
                   {problem}
                 </p>
@@ -242,7 +185,7 @@ export function MapPlayer() {
 }
 
 const playLabels = {
-  idle: "Play this map",
+  idle: "Play",
   stopped: "Play again",
   failed: "Try again",
   playing: null,
@@ -256,14 +199,13 @@ const announcements: Record<Status, string | null> = {
   failed: null,
 };
 
-function PlayingControls() {
-  const { frameRef, stop } = usePlayer();
+interface PlayingControlsProps {
+  onStop: () => void;
+  onFillScreen: () => Promise<void>;
+}
+
+function PlayingControls({ onStop, onFillScreen }: PlayingControlsProps) {
   const isTouch = useTouchInput();
-  const fillScreen = async () => {
-    const stage = frameRef.current?.querySelector(".game-stage");
-    await stage?.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
-    stage?.querySelector("canvas")?.focus();
-  };
   return (
     <>
       <p className="text-muted-foreground max-md:w-full">
@@ -279,7 +221,7 @@ function PlayingControls() {
             size: "small",
             className: "max-md:flex-1",
           })}
-          onClick={stop}
+          onClick={onStop}
         >
           <StopIcon />
           Stop
@@ -292,7 +234,7 @@ function PlayingControls() {
               size: "small",
               className: "max-md:flex-1",
             })}
-            onClick={() => void fillScreen()}
+            onClick={() => void onFillScreen()}
           >
             <FullScreenIcon />
             Full screen
