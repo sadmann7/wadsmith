@@ -2035,6 +2035,8 @@
   .landing {
     --spacing: 4px;
     -webkit-font-smoothing: antialiased;
+    /* Space held for a returning visitor would move a restored scroll. */
+    overflow-anchor: none;
   }
 
   .landing .game-stage {

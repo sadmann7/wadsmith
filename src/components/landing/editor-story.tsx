@@ -70,7 +70,7 @@ export function EditorStory() {
     <>
       <div
         ref={frameRef}
-        className="relative h-[496px] overflow-hidden bg-map-bg ring-1 ring-line-strong max-md:-mx-4 md:aspect-[8/5] md:h-auto"
+        className="relative h-[496px] overflow-hidden bg-map-bg ring-1 ring-line-strong max-md:-mx-4 md:mx-px md:aspect-[8/5] md:h-auto"
       >
         <Poster scheme="light" className="dark:hidden" />
         <Poster scheme="dark" className="hidden dark:block" />
@@ -107,7 +107,7 @@ export function EditorStory() {
               <button
                 type="button"
                 aria-current={index === step || undefined}
-                className="flex-1 cursor-pointer rounded-none border-0 border-l-2 border-line-strong bg-transparent py-2 pl-4 text-left text-muted-foreground hover:text-foreground aria-[current]:border-foreground aria-[current]:font-semibold aria-[current]:text-foreground lg:border-t-2 lg:border-l-0 lg:pt-3.5 lg:pb-0 lg:pl-0"
+                className="flex-1 cursor-pointer rounded-none border-0 border-l-2 border-line-strong bg-transparent py-2 pl-4 text-left text-muted-foreground hover:text-foreground aria-[current]:border-foreground aria-[current]:font-semibold aria-[current]:text-foreground lg:border-t-2 lg:border-l-0 lg:pt-3.5 lg:pb-0 lg:pl-0 lg:outline-offset-4"
                 onClick={() => jumpTo(index)}
               >
                 {title}
@@ -122,7 +122,7 @@ export function EditorStory() {
             variant: "outlined",
             size: "small",
             className:
-              "size-11 px-0 max-lg:absolute max-lg:top-0 max-lg:right-0 md:size-10",
+              "size-10 px-0 max-lg:absolute max-lg:top-0 max-lg:right-0",
           })}
           onClick={() => setChoice(isOn ? "pause" : "play")}
         >
