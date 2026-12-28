@@ -11,7 +11,8 @@ interface HeroMapProps {
   className?: string;
 }
 
-export function HeroMap({ map, className }: HeroMapProps) {
+export function HeroMap({ map: wholeMap, className }: HeroMapProps) {
+  const map = roomOutlines(wholeMap);
   return (
     <svg
       role="img"
@@ -253,6 +254,17 @@ function Finished({ map }: PlanProps) {
       />
     </>
   );
+}
+
+function roomOutlines(map: GameMap): GameMap {
+  const corners = new Set(map.sectors.flatMap((sector) => sector.vertices));
+  return {
+    ...map,
+    sectors: map.sectors.map((sector) => ({ ...sector, details: undefined })),
+    vertices: Object.fromEntries(
+      Object.entries(map.vertices).filter(([id]) => corners.has(id)),
+    ),
+  };
 }
 
 function planBox(map: GameMap, pad: number) {

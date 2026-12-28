@@ -205,9 +205,14 @@ function PlayingControls({ onStop, onFillScreen }: PlayingControlsProps) {
   return (
     <>
       <p className="text-muted-foreground max-md:w-full">
-        {isTouch
-          ? "Drag on the left to move, on the right to turn."
-          : "WASD to move. Click to fire. Esc frees the mouse or stops."}
+        {isTouch ? (
+          "Drag on the left to move, on the right to turn."
+        ) : (
+          <>
+            <span className="md:max-lg:hidden">WASD to move. </span>
+            Click to fire. Esc frees the mouse or stops.
+          </>
+        )}
       </p>
       <div className="flex gap-2 max-md:mt-2.5 max-md:w-full md:ml-auto">
         <button
