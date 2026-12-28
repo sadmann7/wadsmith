@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { defined } from "@/lib/defined";
+import { lastMapKey, prepareEpisodes } from "@/lib/episodes/episode-data";
 import {
   createMemoryStore,
   openEpisodeStore,
@@ -26,18 +27,21 @@ const noted = addNote(converted.map, { x: 12, y: 12 }, "check light");
 
 let root: Root | null = null;
 
+const store = createMemoryStore();
+vi.mocked(openEpisodeStore).mockResolvedValue(store);
+
 const button = (label: string) =>
   document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
-describe("a map's edit link opened with graph sharing off", () => {
-  afterEach(() => {
-    React.act(() => root?.unmount());
-    root = null;
-    document.body.replaceChildren();
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-  });
+afterEach(() => {
+  React.act(() => root?.unmount());
+  root = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
+describe("a map's edit link opened with graph sharing off", () => {
   it("brings back a deleted note on undo, and makes ids as an unshared map does", async () => {
     vi.stubEnv("NEXT_PUBLIC_ROOMS_URL", "wss://rooms.test");
     vi.stubEnv("NEXT_PUBLIC_GRAPH_SHARING", undefined);
@@ -46,25 +50,9 @@ describe("a map's edit link opened with graph sharing off", () => {
         ? Response.json({ revision: 1, map: storedMap(noted) })
         : new Response(null, { status: 404 }),
     );
-    const store = createMemoryStore();
-    vi.mocked(openEpisodeStore).mockResolvedValue(store);
     const id = "e".repeat(16);
     window.history.replaceState(null, "", `/shared/${id}#${"f".repeat(48)}`);
-    const { EpisodeScreen } = await import("./episode-screen");
-    await import("@/components/editor/editor-screen");
-    const host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-    await React.act(async () => root?.render(<EpisodeScreen />));
-    await vi.waitFor(
-      async () => {
-        await React.act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 20));
-        });
-        expect(button("Playtest actions")).toBeTruthy();
-      },
-      { timeout: 20_000 },
-    );
+    await open(() => expect(button("Playtest actions")).toBeTruthy());
     const notes = async () => {
       const [episode] = await store.listEpisodes();
       const maps = await store.listMaps(episode.id);
@@ -90,6 +78,38 @@ describe("a map's edit link opened with graph sharing off", () => {
   }, 60_000);
 });
 
+describe("the editor opened from the landing page", () => {
+  it("asks for a new map when no map was open last", async () => {
+    await prepareEpisodes(store);
+    await store.setSetting(lastMapKey, null);
+    window.history.replaceState(null, "", "/editor?new");
+    await open(() =>
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+        "New map",
+      ),
+    );
+    expect(button("Playtest actions")).toBeNull();
+  }, 60_000);
+});
+
 async function click(element: HTMLElement | null | undefined) {
   await React.act(async () => defined(element).click());
+}
+
+async function open(check: () => void) {
+  const { EpisodeScreen } = await import("./episode-screen");
+  await import("@/components/editor/editor-screen");
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await React.act(async () => root?.render(<EpisodeScreen />));
+  await vi.waitFor(
+    async () => {
+      await React.act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      check();
+    },
+    { timeout: 20_000 },
+  );
 }

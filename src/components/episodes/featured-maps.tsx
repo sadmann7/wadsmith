@@ -42,6 +42,7 @@ const countWords = [
   "Five",
   "Six",
   "Seven",
+  "Eight",
 ];
 
 const defaultId =

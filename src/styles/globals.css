@@ -138,9 +138,22 @@
       light-dark(oklch(0.211 0.014 278.7 / 28%), oklch(0 0 0 / 70%));
 }
 
+@custom-variant dark {
+  &:where(:root[data-color-scheme="dark"] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-color-scheme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
+  --font-display: var(--font-display);
 }
 
 /* UI SDK gives button[data-slot] a 0.3s transition-delay for its pending dim; filter keeps it and colors drop it. */
@@ -206,6 +219,7 @@
 
 /* Lightning CSS resolves light-dark() where a token is declared, so a part
    that stays dark in every theme declares the tokens again. */
+.picture,
 .game-stage,
 .scene {
   color-scheme: dark;
@@ -351,6 +365,63 @@
   --ui-shadow: var(--shadow-popover);
   --ui-font-sans: var(--font-sans);
   --ui-font-mono: var(--font-mono);
+}
+
+.landing,
+.landing .picture {
+  --color-background: light-dark(
+    oklch(0.946 0.007 88.6),
+    oklch(0.218 0.004 84.6)
+  );
+  --color-foreground: light-dark(
+    oklch(0.232 0.006 78.2),
+    oklch(0.95 0.009 84.6)
+  );
+  --color-muted-foreground: light-dark(
+    oklch(0.483 0.014 84.6),
+    oklch(0.726 0.015 84.6)
+  );
+  --color-line-strong: light-dark(
+    oklch(0.824 0.014 88.7),
+    oklch(0.38 0.011 84.6)
+  );
+  --color-pencil: light-dark(oklch(0.322 0.008 84.6), oklch(0.871 0.016 86.4));
+}
+
+.landing-plan {
+  --color-map-portal: light-dark(
+    oklch(0.454 0.015 86.9),
+    oklch(0.709 0.016 90.3)
+  );
+  --color-map-sector: light-dark(oklch(1 0 0), oklch(0.286 0.006 78.2));
+  --color-map-sector-raised: light-dark(
+    oklch(0.925 0.01 87.5),
+    oklch(0.326 0.01 80.7)
+  );
+  --color-map-sector-lift: light-dark(
+    oklch(0.907 0.031 254.3),
+    oklch(0.342 0.033 248.8)
+  );
+  --color-map-sector-door: light-dark(
+    oklch(0.907 0.067 89.3),
+    oklch(0.416 0.065 89.3)
+  );
+  --color-map-sector-lava: light-dark(
+    oklch(0.867 0.058 44.1),
+    oklch(0.347 0.076 40.7)
+  );
+  --color-map-sector-acid: light-dark(
+    oklch(0.895 0.071 127.9),
+    oklch(0.376 0.072 136.3)
+  );
+  --color-map-sector-exit: light-dark(
+    oklch(0.898 0.051 156.8),
+    oklch(0.372 0.061 160.1)
+  );
+  --color-map-sector-secret: light-dark(
+    oklch(0.888 0.04 349.7),
+    oklch(0.327 0.049 346)
+  );
 }
 
 /* Below UI SDK's layer, so parts with a radius of their own keep it. */
@@ -956,6 +1027,22 @@
     touch-action: none;
     user-select: none;
     -webkit-touch-callout: none;
+  }
+
+  .game-stage[data-inline] {
+    position: relative;
+    z-index: 0;
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+  }
+
+  .game-stage[data-inline]:has(canvas:focus-visible)::after {
+    position: absolute;
+    z-index: 20;
+    inset: 0;
+    border: 2px solid var(--color-ring);
+    content: "";
+    pointer-events: none;
   }
 
   .game-stage input {
@@ -1945,12 +2032,61 @@
     }
   }
 
+  .landing {
+    --spacing: 4px;
+    -webkit-font-smoothing: antialiased;
+    /* Chrome would move a restored scroll when space above it closes. */
+    overflow-anchor: none;
+  }
+
+  .landing .game-stage {
+    --spacing: 0.25rem;
+  }
+
+  :root[data-saved-map="checking"] .hero-actions {
+    visibility: hidden;
+    animation: show-actions 0s 3s forwards;
+  }
+
+  :root:is([data-saved-map="checking"], [data-saved-map="found"])
+    .hero-actions {
+    min-height: 232px;
+
+    @media (width >= 768px) {
+      min-height: 192px;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-editor-seam {
+      --seam-from: 1700px;
+      animation: move-seam 1.1s 0.4s cubic-bezier(0.65, 0, 0.35, 1) backwards;
+    }
+
+    .hero-floor-seam {
+      --seam-from: 1400px;
+      animation: move-seam 1.1s 0.9s cubic-bezier(0.65, 0, 0.35, 1) backwards;
+    }
+  }
+
   .editor-loading {
     display: grid;
     place-items: center;
     height: 100%;
     color: var(--color-muted-foreground);
     font: 11px var(--font-mono);
+  }
+}
+
+@keyframes show-actions {
+  to {
+    visibility: visible;
+  }
+}
+
+@keyframes move-seam {
+  from {
+    transform: translateX(var(--seam-from));
   }
 }
 

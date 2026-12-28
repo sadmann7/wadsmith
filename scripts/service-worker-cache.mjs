@@ -34,13 +34,9 @@ export function fetchOptions(key) {
   return { cache: isShared(key) ? "default" : "no-cache" };
 }
 
-// Routes without their own cached shell share the bare EditorLoader tree from
-// /maps; / includes SiteStrip, which only renders on / and causes a hydration
-// mismatch on other paths.
 export function shellFor(pathname, shells) {
   const path = pathname.replace(/\/+$/, "") || "/";
-  if (shells.includes(path)) return path;
-  return shells.includes("/maps") ? "/maps" : "/";
+  return shells.includes(path) ? path : "/editor";
 }
 
 export function recordActivation(history, version, now) {

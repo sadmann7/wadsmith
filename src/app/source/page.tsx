@@ -125,7 +125,8 @@ export default function SourcePage() {
                 >
                   BSD license
                 </a>
-                .
+                . The pictures and clips of the game on the home page show it
+                too.
               </p>
             </Section>
             <Section title="Built into the engine">

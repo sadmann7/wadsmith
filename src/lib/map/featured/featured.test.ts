@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { maxDescriptionLength } from "@/lib/episodes/episode-data";
-import {
-  deathmatchStarts,
-  doorTextures,
-  switchTextures,
-} from "@/lib/map/catalog";
+import { deathmatchStarts } from "@/lib/map/catalog";
 import { checkMap } from "@/lib/map/checks";
-import { freedoomFlats, freedoomWalls } from "@/lib/map/freedoom-textures";
+import { bundledNames } from "@/lib/map/freedoom-names";
 import { validateMap } from "@/lib/map/validate";
 import { compileMap } from "@/lib/wad/compile";
 
@@ -111,12 +107,8 @@ describe.each(featuredMaps)("$title", ({ map, slot, players, mode }) => {
   });
 
   it("uses only textures the engine has", () => {
-    const flats = new Set<string>(freedoomFlats);
-    const walls = new Set<string>([
-      ...freedoomWalls,
-      ...doorTextures,
-      ...switchTextures,
-    ]);
+    const flats = new Set(bundledNames.flats);
+    const walls = new Set(bundledNames.walls);
     for (const sector of map.sectors) {
       expect(flats.has(sector.floorTexture), sector.floorTexture).toBe(true);
       expect(flats.has(sector.ceilingTexture), sector.ceilingTexture).toBe(

@@ -140,7 +140,7 @@ Every commit is authored by sadmann7, and agents commit as sadmann7. No commit h
 
 The LGPL package is `@img/sharp-libvips-linux-x64`, a prebuilt native library that `sharp` loads, which comes in through `next` and `wrangler`. It isn't in the repo or in the client bundle, and the LGPL allows dynamic use from code under any license. Nothing is GPL.
 
-Nothing is vendored. Woof, its third-party libraries and Freedoom (BSD-3-Clause) are downloaded by `scripts/setup-engine.mjs` and aren't committed.
+Nothing is vendored. Woof, its third-party libraries and Freedoom (BSD-3-Clause) are downloaded by `scripts/setup-engine.mjs` and aren't committed. `public/landing` holds a few of Freedoom's floor textures and captures of the game, beside its license.
 
 ## Files checked
 

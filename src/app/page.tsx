@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
-import { EditorLoader } from "@/components/editor-loader";
+import { LandingPage } from "@/components/landing/landing-page";
 
 const title = "Wadsmith: a Doom map editor in your browser";
 const description =
-  "Draw rooms from above, walk them in 3D, then press Play to fight through them in a real Doom engine. Free, with nothing to install.";
+  "Draw a Doom map in your browser, then play it in a real Doom engine. Free, with no account needed.";
 
 export const metadata: Metadata = {
   title: { absolute: title },
@@ -14,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <EditorLoader />;
+  return <LandingPage />;
 }

@@ -24,6 +24,7 @@ export interface RoomSpec {
   tag?: number;
   door?: DoorSettings;
   walls?: { wall: [Corner, Corner]; texture: string }[];
+  details?: Corner[][];
 }
 
 interface ThingSpec {
@@ -41,7 +42,7 @@ interface SwitchSpec {
   door?: string;
 }
 
-interface LineSpec {
+export interface LineSpec {
   wall: [Corner, Corner];
   settings: LineSettings;
 }
@@ -76,9 +77,10 @@ export function buildMap(unscaled: MapSpec): GameMap {
   const spec = scaled(unscaled);
   const corners = [
     ...new Map(
-      spec.rooms
-        .flatMap((room) => room.points)
-        .map((corner) => [cornerKey(corner), corner]),
+      [
+        ...spec.rooms.flatMap((room) => room.points),
+        ...spec.rooms.flatMap((room) => (room.details ?? []).flat()),
+      ].map((corner) => [cornerKey(corner), corner]),
     ).values(),
   ];
   const ids = new Map(
@@ -110,19 +112,20 @@ export function buildMap(unscaled: MapSpec): GameMap {
     vertices: Object.fromEntries(
       corners.map((corner) => [id(corner), { x: corner[0], y: corner[1] }]),
     ),
-    sectors: spec.rooms.map(({ points, walls, ...room }) => ({
-      id: roomId(room.name),
+    sectors: spec.rooms.map(({ points, walls, details, ...room }, index) => ({
+      id: `sector-${index + 1}`,
       ...room,
+      ...(details && { details: details.map((chain) => chain.map(id)) }),
       ...(walls && {
         wallOverrides: Object.fromEntries(
           walls.map((item) => [wall(item.wall), item.texture]),
         ),
       }),
-      vertices: points.flatMap((corner, index) => [
+      vertices: points.flatMap((corner, side) => [
         id(corner),
         ...cornersOnWall(
           corner,
-          points[(index + 1) % points.length],
+          points[(side + 1) % points.length],
           corners,
         ).map(id),
       ]),
@@ -162,6 +165,7 @@ function scaled(spec: MapSpec): MapSpec {
     rooms: spec.rooms.map((room) => ({
       ...room,
       points: room.points.map(corner),
+      details: room.details?.map((chain) => chain.map(corner)),
       walls: room.walls?.map((item) => ({ ...item, wall: wall(item.wall) })),
     })),
     things: spec.things.map((thing) => ({ ...thing, at: corner(thing.at) })),

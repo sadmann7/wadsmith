@@ -18,7 +18,7 @@ const PublishedPlayer = lazyPart(
 );
 
 function goHome() {
-  history.pushState(null, "", "/");
+  history.pushState(null, "", "/editor");
 }
 
 export function AppRoot() {

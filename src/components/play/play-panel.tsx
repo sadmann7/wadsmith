@@ -97,7 +97,7 @@ export interface CoopSession {
   onServerReady: () => void;
 }
 
-export type GameExit = "editor" | "maps" | "episode" | "leave";
+export type GameExit = "editor" | "maps" | "episode" | "leave" | "page";
 
 export interface Level {
   map: GameMap;
@@ -130,6 +130,8 @@ interface GameViewProps {
   onEditSpot?: (spot: PlayerSpot) => void;
   // What the engine saw of a single map's playtest, once the game is left.
   onRun?: (run: PlaytestRun) => void;
+  onStart?: () => void;
+  onFail?: (message: string) => void;
   coop?: CoopSession | null;
   episode?: Level[] | null;
   exit?: GameExit;
@@ -156,6 +158,8 @@ export function GameView({
   onAddNote,
   onEditSpot,
   onRun,
+  onStart,
+  onFail,
   coop = null,
   episode = null,
   exit = "editor",
@@ -181,6 +185,7 @@ export function GameView({
   // A room's host sets its skill for everyone, and the editor's Balance card
   // describes playtests on Medium.
   const canPickSkill = !coop && !canEdit;
+  const isInline = exit === "page" && !fullscreen;
   const skill = coop?.skill ?? (canPickSkill ? pickedSkill : "medium");
 
   React.useEffect(() => {
@@ -214,7 +219,12 @@ export function GameView({
   };
 
   return (
-    <section ref={stageRef} className="game-stage" aria-label="Game">
+    <section
+      ref={stageRef}
+      className="game-stage"
+      data-inline={isInline || undefined}
+      aria-label="Game"
+    >
       <GameSession
         key={`${run}-${screen.resolution}-${screen.widescreen}-${skill}`}
         map={map}
@@ -260,8 +270,11 @@ export function GameView({
         onAddNote={onAddNote}
         onEditSpot={onEditSpot}
         onRun={onRun}
+        onStart={onStart}
+        onFail={onFail}
         coop={coop}
         exit={exit}
+        isInline={isInline}
         canEdit={canEdit}
         skill={skill}
         onSkillChange={
@@ -370,6 +383,12 @@ const gameExits: Record<
     hint: "Esc leaves the game",
     action: "leaves the game",
   },
+  page: {
+    label: "Stop playing",
+    to: null,
+    hint: "Esc stops the game",
+    action: "stops the game",
+  },
 };
 
 type GameSessionProps = Omit<Level, "map"> & {
@@ -396,8 +415,11 @@ type GameSessionProps = Omit<Level, "map"> & {
   onEditSpot?: (spot: PlayerSpot) => void;
   // What the engine saw of a single map's playtest, once the game is left.
   onRun?: (run: PlaytestRun) => void;
+  onStart?: () => void;
+  onFail?: (message: string) => void;
   coop: CoopSession | null;
   exit: GameExit;
+  isInline: boolean;
   canEdit: boolean;
   skill: Skill;
   onSkillChange?: (skill: Skill) => void;
@@ -435,8 +457,11 @@ function GameSession({
   onAddNote,
   onEditSpot,
   onRun,
+  onStart,
+  onFail,
   coop,
   exit,
+  isInline,
   canEdit,
   skill,
   onSkillChange,
@@ -457,9 +482,14 @@ function GameSession({
     React.useRef<ReturnType<typeof setTimeout>>(undefined);
   const leaveGame = React.useEffectEvent(onExit);
   const reportRun = React.useEffectEvent((run: PlaytestRun) => onRun?.(run));
+  const reportStart = React.useEffectEvent(() => onStart?.());
   const recorderRef = React.useRef<RunRecorder | null>(null);
   const [status, setStatus] = React.useState<GameStatus | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const fail = React.useEffectEvent((message: string) => {
+    setError(message);
+    onFail?.(message);
+  });
   const [audioUnavailable, setAudioUnavailable] = React.useState(false);
   const [showHelp, setShowHelp] = React.useState(true);
   const [noteSpot, setNoteSpot] = React.useState<
@@ -540,7 +570,8 @@ function GameSession({
   const isUpright = useMediaQuery(phoneUpright);
   const isSideways = useMediaQuery(phoneSideways);
   const [menuWanted, setMenuWanted] = React.useState(false);
-  const hasMenu = isTouch && isSideways && !error && !showExitConfirm;
+  const hasMenu =
+    isTouch && isSideways && !isInline && !error && !showExitConfirm;
   const menuOpen = hasMenu && menuWanted;
   const asksToTurn =
     isTouch &&
@@ -557,6 +588,11 @@ function GameSession({
     asksToTurn ||
     menuOpen ||
     holdsGame(capture);
+  // The engine draws black until its first tic, which waits while it's held.
+  const isShown = Boolean(status?.inLevel && (status.tics > 0 || gameHeld));
+  React.useEffect(() => {
+    if (isShown) reportStart();
+  }, [isShown]);
   const gameHeldRef = React.useRef(gameHeld);
   const { width, height } = screenSize(screen);
 
@@ -640,7 +676,7 @@ function GameSession({
         const canvas = canvasRef.current;
         const context = canvas?.getContext("2d");
         if (stopped || !canvas || !context) return;
-        canvas.focus();
+        canvas.focus({ preventScroll: true });
         setGame(iwad.game);
         const startSlot = episode ? 1 : playSlotIndex(slot, iwad.game);
         const built =
@@ -753,7 +789,7 @@ function GameSession({
             canvas.dataset.audioDropouts = String(count);
           },
           onAudioUnavailable: () => setAudioUnavailable(true),
-          onError: setError,
+          onError: fail,
           onExit: leaveGame,
           network: coop
             ? {
@@ -833,7 +869,7 @@ function GameSession({
       })
       .catch((loadError: Error) => {
         if (!stopped) {
-          setError(engineLoadMessage(loadError.message));
+          fail(engineLoadMessage(loadError.message));
         }
       });
 
@@ -1040,6 +1076,8 @@ function GameSession({
   };
 
   const onShortcut = React.useEffectEvent((event: KeyboardEvent) => {
+    const target = event.target as Element;
+    if (isInline && !target.closest(".game-stage")) return;
     if (showExitConfirm) {
       if (event.code === "Escape" && !event.repeat) {
         event.preventDefault();
@@ -1047,7 +1085,7 @@ function GameSession({
       }
       return;
     }
-    const typing = (event.target as Element).closest?.("form");
+    const typing = target.closest?.("form");
     if (event.code === "Escape") {
       if (event.defaultPrevented) return;
       event.preventDefault();
@@ -1082,36 +1120,38 @@ function GameSession({
 
   return (
     <>
-      <GameTopBar
-        title={level.title}
-        mapName={mapNames?.[level.slot]}
-        slot={level.slot}
-        par={level.par}
-        status={status}
-        sound={sound}
-        fullscreen={fullscreen}
-        coop={coop?.role ?? null}
-        skill={skill}
-        deathmatch={coop?.mode === "deathmatch"}
-        exit={gameExit}
-        screen={screen}
-        cheats={canEdit ? cheats : null}
-        crosshair={crosshair}
-        onSkillChange={onSkillChange && pickSkill}
-        onSkillOpenChange={(open) => {
-          setChoosingSkill(open);
-          // Left on the picker, the game's keys would type in it instead.
-          if (!open) requestAnimationFrame(focusGame);
-        }}
-        onCrosshairChange={onCrosshairChange}
-        onSoundChange={onSoundChange}
-        onScreenChange={onScreenChange}
-        onCheatsChange={onCheatsChange}
-        onRestart={onRestart}
-        onToggleFullscreen={onToggleFullscreen}
-        onExit={requestExit}
-        onControlUsed={focusGame}
-      />
+      {isInline ? null : (
+        <GameTopBar
+          title={level.title}
+          mapName={mapNames?.[level.slot]}
+          slot={level.slot}
+          par={level.par}
+          status={status}
+          sound={sound}
+          fullscreen={fullscreen}
+          coop={coop?.role ?? null}
+          skill={skill}
+          deathmatch={coop?.mode === "deathmatch"}
+          exit={gameExit}
+          screen={screen}
+          cheats={canEdit ? cheats : null}
+          crosshair={crosshair}
+          onSkillChange={onSkillChange && pickSkill}
+          onSkillOpenChange={(open) => {
+            setChoosingSkill(open);
+            // Left on the picker, the game's keys would type in it instead.
+            if (!open) requestAnimationFrame(focusGame);
+          }}
+          onCrosshairChange={onCrosshairChange}
+          onSoundChange={onSoundChange}
+          onScreenChange={onScreenChange}
+          onCheatsChange={onCheatsChange}
+          onRestart={onRestart}
+          onToggleFullscreen={onToggleFullscreen}
+          onExit={requestExit}
+          onControlUsed={focusGame}
+        />
+      )}
       <TouchScreen
         className="game-screen"
         shown={isTouch}

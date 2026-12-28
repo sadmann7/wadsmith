@@ -10,7 +10,7 @@ import {
 
 describe("routes", () => {
   it.each<[string, Route]>([
-    ["/", { kind: "home" }],
+    ["/editor", { kind: "home" }],
     ["/maps", { kind: "featured" }],
     ["/episodes/k3j9xq2m", { kind: "episode", id: "k3j9xq2m" }],
     [

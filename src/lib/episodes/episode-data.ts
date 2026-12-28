@@ -12,7 +12,7 @@ import {
 } from "@/lib/engine/game";
 import { checkMap } from "@/lib/map/checks";
 import { addRoomOnSide, type RoomSide } from "@/lib/map/edit";
-import { featuredMaps } from "@/lib/map/featured";
+import { type FeaturedMap, featuredMaps } from "@/lib/map/featured";
 import { firstLight } from "@/lib/map/featured/first-light";
 import { formatLimitIssues } from "@/lib/map/format-limits";
 import { blankMap, starterMap } from "@/lib/map/starter-map";
@@ -48,6 +48,8 @@ export interface EpisodeMap {
   intertext?: string;
   editedAt: number;
   mapRevision: number;
+  editedHere?: boolean;
+  copyOfFeatured?: string;
   map: GameMap;
   broken?: boolean;
   cloud?: CloudLink;
@@ -274,11 +276,63 @@ export function episodeMaps(
     ];
   }
   return featuredMaps.map((featured, index) =>
-    createMapEntry(episodeId, mapSlots[index], structuredClone(featured.map), {
+    copyFeatured(featured, episodeId, mapSlots[index]),
+  );
+}
+
+export function copyFeatured(
+  featured: FeaturedMap,
+  episodeId: string,
+  slot: string,
+): EpisodeMap {
+  return {
+    ...createMapEntry(episodeId, slot, structuredClone(featured.map), {
       description: featured.blurb,
       par: featured.par,
+      sky: featured.sky,
     }),
+    copyOfFeatured: featured.id,
+  };
+}
+
+export function featuredSlot(
+  featured: FeaturedMap,
+  maps: readonly Pick<EpisodeMap, "slot">[],
+  game?: GameInfo,
+) {
+  const slots = freeSlots(maps, undefined, game);
+  return slots.includes(featured.slot) ? featured.slot : slots.at(0);
+}
+
+export async function openFeaturedCopy(
+  store: EpisodeStore,
+  featured: FeaturedMap,
+  episodeId: string,
+  game?: GameInfo,
+) {
+  const episodes = await store.listEpisodes();
+  const lists = await Promise.all(
+    episodes.map((episode) => store.listMaps(episode.id)),
   );
+  let entry = lists
+    .flat()
+    .filter((item) => item.copyOfFeatured === featured.id && !item.broken)
+    .toSorted((a, b) => b.editedAt - a.editedAt)
+    .at(0);
+  if (!entry) {
+    const slot = featuredSlot(featured, await store.listMaps(episodeId), game);
+    if (slot) {
+      entry = copyFeatured(featured, episodeId, slot);
+      await store.putMap(entry);
+    } else {
+      const episode = createEpisode(featured.title);
+      entry = copyFeatured(featured, episode.id, mapSlots[0]);
+      await store.addEpisode(episode, [entry]);
+    }
+  }
+  await store.setSetting(lastEpisodeKey, entry.episodeId);
+  await store.setSetting(lastMapKey, entry.id);
+  return entry;
 }
 
 export function getIsSlotConflict(error: unknown) {
@@ -372,7 +426,7 @@ export function createMapSaver(
   // Each local edit starts its transaction at once, so a closing tab still
   // commits it. Remote edits are already on the server, so their local copy
   // can wait a beat behind painting.
-  const write = (map: GameMap, settledRevision?: number) => {
+  const write = (map: GameMap, settledRevision?: number, isRemote = false) => {
     pending += 1;
     onStatus("saving");
     const saving = store
@@ -384,6 +438,7 @@ export function createMapSaver(
           map: { ...map, name: entry.map.name },
           mapRevision: entry.mapRevision + 1,
           editedAt: Date.now(),
+          ...(!isRemote && { editedHere: true }),
           ...(entry.cloud && {
             cloud:
               cloudRevision !== undefined
@@ -421,7 +476,7 @@ export function createMapSaver(
     deferred = undefined;
     const settledRevision = deferredRevision;
     deferredRevision = undefined;
-    write(latest, settledRevision);
+    write(latest, settledRevision, true);
   };
 
   return {

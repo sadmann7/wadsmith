@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { defined } from "@/lib/defined";
 import { games } from "@/lib/engine/game";
 import { checkMap } from "@/lib/map/checks";
+import { featuredMaps } from "@/lib/map/featured";
 import { firstLight } from "@/lib/map/featured/first-light";
 import { starterMap } from "@/lib/map/starter-map";
 import { serializeMap } from "@/lib/map/storage";
@@ -18,7 +20,9 @@ import {
   getIsSlotConflict,
   lastMapKey,
   mapFromTemplate,
+  mapSlots,
   mapStatus,
+  openFeaturedCopy,
   parseEpisodeBackup,
   parsePar,
   prepareEpisodes,
@@ -26,6 +30,10 @@ import {
   slotMoves,
 } from "./episode-data";
 import { createMemoryStore } from "./episode-store";
+
+const cinder = defined(
+  featuredMaps.find((item) => item.id === "cinder-chapel"),
+);
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -280,13 +288,6 @@ describe("first episode", () => {
   });
 });
 
-function stubLegacy(saved: string | null) {
-  vi.stubGlobal("localStorage", {
-    getItem: () => saved,
-    setItem: () => {},
-  });
-}
-
 describe("episode order", () => {
   it("moves maps into the slots the episode already uses", () => {
     const [a, b, c] = ["MAP01", "MAP02", "MAP05"].map((slot) =>
@@ -312,6 +313,61 @@ describe("episode order", () => {
     expect(await store.countMaps(episode.id)).toBe(2);
   });
 
+  it("opens one copy of a featured map however often it's asked", async () => {
+    stubLegacy(null);
+    const store = createMemoryStore();
+    const { episodeId } = await prepareEpisodes(store);
+    const first = await openFeaturedCopy(store, cinder, episodeId);
+    expect(first).toMatchObject({ episodeId, slot: "MAP08", par: 240 });
+    expect(await store.getSetting(lastMapKey)).toBe(first.id);
+    const moved = { ...cinder.map, things: cinder.map.things.slice(1) };
+    const saver = createMapSaver(store, first, { onStatus: () => {} });
+    saver.saveMap(moved);
+    await saver.flush();
+    const again = await openFeaturedCopy(store, cinder, episodeId);
+    expect(again.id).toBe(first.id);
+    expect(again.map.things).toHaveLength(moved.things.length);
+    expect(await store.listMaps(episodeId)).toHaveLength(2);
+  });
+
+  it("copies a featured map beside the maps already in its slot", async () => {
+    const store = createMemoryStore();
+    const episode = createEpisode("Ashfall");
+    const mine = createMapEntry(episode.id, "MAP08", starterMap);
+    await store.addEpisode(episode, [mine]);
+    const copy = await openFeaturedCopy(store, cinder, episode.id);
+    expect(copy.slot).toBe("MAP01");
+    expect(await store.getMap(mine.id)).toEqual(mine);
+  });
+
+  it("starts an episode for a featured map when this one is full", async () => {
+    const store = createMemoryStore();
+    const episode = createEpisode("Ashfall");
+    const maps = mapSlots.map((slot) =>
+      createMapEntry(episode.id, slot, starterMap),
+    );
+    await store.addEpisode(episode, maps);
+    const copy = await openFeaturedCopy(store, cinder, episode.id);
+    expect(copy.episodeId).not.toBe(episode.id);
+    expect(await store.listMaps(episode.id)).toEqual(maps);
+    expect((await store.listEpisodes()).map(({ name }) => name)).toContain(
+      "Cinder Chapel",
+    );
+  });
+
+  it("marks a map edited here, not one only edited over its link", async () => {
+    const store = createMemoryStore();
+    const entry = createMapEntry("p", "MAP01", starterMap);
+    await store.putMap(entry);
+    const saver = createMapSaver(store, entry, { onStatus: () => {} });
+    saver.saveMap(starterMap, { settledRevision: 2, defer: true });
+    await saver.flush();
+    expect((await store.getMap(entry.id))?.editedHere).toBeUndefined();
+    saver.saveMap(starterMap);
+    await saver.flush();
+    expect((await store.getMap(entry.id))?.editedHere).toBe(true);
+  });
+
   it("starts a new episode empty, with one map or with the featured maps", () => {
     expect(episodeMaps("p", "empty")).toEqual([]);
     expect(episodeMaps("p", "one").map((entry) => entry.slot)).toEqual([
@@ -326,6 +382,7 @@ describe("episode order", () => {
       "MAP05",
       "MAP06",
       "MAP07",
+      "MAP08",
     ]);
     expect(
       featured.every(
@@ -492,3 +549,10 @@ describe("episode maps", () => {
     expect(new DataView(wad.buffer).getInt32(4, true)).toBe(24);
   });
 });
+
+function stubLegacy(saved: string | null) {
+  vi.stubGlobal("localStorage", {
+    getItem: () => saved,
+    setItem: () => {},
+  });
+}

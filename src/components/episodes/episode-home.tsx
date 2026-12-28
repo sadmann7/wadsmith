@@ -252,6 +252,8 @@ interface EpisodeHomeProps {
   onPublishEpisode?: () => void;
   onPlayEpisode: () => void;
   onOpenMap: (entry: EpisodeMap) => void;
+  isCreatingMap: boolean;
+  onCreatingMapChange: (isOpen: boolean) => void;
   onCreateMap: (details: MapDetails) => Promise<string | null>;
   onUpdateMap: (
     entry: EpisodeMap,
@@ -278,6 +280,8 @@ export function EpisodeHome({
   onPublishEpisode,
   onPlayEpisode,
   onOpenMap,
+  isCreatingMap,
+  onCreatingMapChange,
   onCreateMap,
   onUpdateMap,
   onDuplicateMap,
@@ -285,7 +289,6 @@ export function EpisodeHome({
   onReorderMaps,
 }: EpisodeHomeProps) {
   const now = useNow(60_000);
-  const [creatingMap, setCreatingMap] = React.useState(false);
   const [editing, setEditing] = React.useState<EpisodeMap | null>(null);
   const [renaming, setRenaming] = React.useState(false);
   const [confirmation, setConfirmation] = React.useState<Confirmation | null>(
@@ -543,7 +546,7 @@ export function EpisodeHome({
                   <button
                     type="button"
                     className="-mx-1 flex min-h-[24px] items-center gap-2 border-0 bg-transparent px-1 py-0 text-sm font-semibold text-primary hover:underline"
-                    onClick={() => setCreatingMap(true)}
+                    onClick={() => onCreatingMapChange(true)}
                   >
                     <Plus size={14} aria-hidden="true" />
                     Add a map in {nextSlot}
@@ -580,11 +583,11 @@ export function EpisodeHome({
           event.target.value = "";
         }}
       />
-      {creatingMap ? (
+      {isCreatingMap ? (
         <MapDialog
           maps={maps}
           game={game}
-          onClose={() => setCreatingMap(false)}
+          onClose={() => onCreatingMapChange(false)}
           onSubmit={onCreateMap}
         />
       ) : null}
