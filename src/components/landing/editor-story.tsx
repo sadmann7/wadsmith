@@ -18,10 +18,10 @@ const steps = [
 ];
 
 const stepStartSeconds = {
-  "editor-dark": [0, 2.8, 6.6, 27.25, 32.2],
-  "editor-light": [0, 2.8, 6.6, 28.65, 33.6],
-  "editor-phone-dark": [0, 2.8, 6.6, 19.95, 24.9],
-  "editor-phone-light": [0, 2.8, 6.6, 25.05, 30],
+  "editor-dark": [0, 2.8, 6.6, 27.35, 32.35],
+  "editor-light": [0, 2.8, 6.6, 28.55, 33.55],
+  "editor-phone-dark": [0, 2.8, 6.6, 29.55, 34.55],
+  "editor-phone-light": [0, 2.8, 6.6, 25.8, 30.8],
 };
 
 export function EditorStory() {
