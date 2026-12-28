@@ -2035,7 +2035,7 @@
   .landing {
     --spacing: 4px;
     -webkit-font-smoothing: antialiased;
-    /* Space held for a returning visitor would move a restored scroll. */
+    /* Chrome would move a restored scroll when space above it closes. */
     overflow-anchor: none;
   }
 
@@ -2043,7 +2043,6 @@
     --spacing: 0.25rem;
   }
 
-  /* The buttons still show if the check never finishes. */
   :root[data-saved-map="checking"] .hero-actions {
     visibility: hidden;
     animation: show-actions 0s 3s forwards;

@@ -29,9 +29,9 @@ export function HeroActions() {
           if (isLive) setPlan(() => part.SavedMapPlan);
         })
         .catch((error: unknown) => console.error(error));
-    // Back can bring the page as it was before the editor saved.
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) void check();
+      const isRestoredByBack = event.persisted;
+      if (isRestoredByBack) void check();
     };
     void check();
     window.addEventListener("pageshow", onPageShow);

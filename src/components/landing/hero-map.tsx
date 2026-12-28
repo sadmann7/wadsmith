@@ -58,12 +58,11 @@ export function HeroMap({ map, className }: HeroMapProps) {
   );
 }
 
-// The seams lean at the logo's angle.
-const lean = 367;
+const logoLean = 367;
 const reach = 1300;
 
 function sideOf(seam: number, end: number) {
-  return `M${end} ${-reach}H${seam + lean}L${seam - lean} ${reach}H${end}z`;
+  return `M${end} ${-reach}H${seam + logoLean}L${seam - logoLean} ${reach}H${end}z`;
 }
 
 const hatchStrokes = [

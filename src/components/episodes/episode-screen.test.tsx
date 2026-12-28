@@ -27,7 +27,6 @@ const noted = addNote(converted.map, { x: 12, y: 12 }, "check light");
 
 let root: Root | null = null;
 
-// The editor keeps the first store it opens.
 const store = createMemoryStore();
 vi.mocked(openEpisodeStore).mockResolvedValue(store);
 

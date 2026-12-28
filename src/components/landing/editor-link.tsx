@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-// A full page load, so the browser can warn on Back about unsaved edits.
+// Only a full page load lets the browser warn about unsaved edits on Back.
 export function EditorLink(props: React.ComponentProps<"a">) {
   return <a {...props} />;
 }

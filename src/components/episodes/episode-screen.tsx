@@ -769,15 +769,13 @@ export function EpisodeScreen() {
           (item) => item.id === search.get("copy"),
         );
         const isNew = search.has("new");
-        // The secret stays out of the address bar and history once read, and
-        // a reload doesn't ask for the copy or a new map again.
+        // The secret stays out of the address bar and history once read.
         if (shared || copied || isNew) {
           history.replaceState(null, "", location.pathname);
         }
         const parsed = parseRoute(location.pathname);
         const play = parsed.kind !== "home" && parsed.play && !coopEntry();
-        // Next.js sets the address after the first render when a link opens
-        // the app a second time.
+        // Next.js sets the address only after this renders on a client link.
         setView(viewOfPath());
         if (parsed.kind === "featured") {
           setFeaturedId(knownFeatured(parsed.map));
@@ -1060,8 +1058,8 @@ export function EpisodeScreen() {
 
   React.useEffect(() => {
     const onPop = () => {
-      // Next.js is on its way to the landing page.
-      if (location.pathname === "/") return;
+      const isLeaving = location.pathname === "/";
+      if (isLeaving) return;
       const route = parseRoute(location.pathname);
       if (route.kind !== "home" && route.play && coopEntry()) {
         const page = { ...route, play: false };

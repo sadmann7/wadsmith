@@ -16,7 +16,7 @@ it("ignores a map the editor made by itself", () => {
 });
 
 it("picks the map edited last, not one opened or shared later", () => {
-  const mine = { ...record, slot: "MAP02", edited: true, mapRevision: 3 };
+  const mine = { ...record, slot: "MAP02", editedHere: true, mapRevision: 3 };
   const older = { ...record, slot: "MAP03", editedAt: 5, mapRevision: 9 };
   const shared = { ...record, editedAt: 99, mapRevision: 4, cloud: {} };
   const copy = { ...record, editedAt: 50 };

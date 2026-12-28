@@ -362,10 +362,10 @@ describe("episode order", () => {
     const saver = createMapSaver(store, entry, { onStatus: () => {} });
     saver.saveMap(starterMap, { settledRevision: 2, defer: true });
     await saver.flush();
-    expect((await store.getMap(entry.id))?.edited).toBeUndefined();
+    expect((await store.getMap(entry.id))?.editedHere).toBeUndefined();
     saver.saveMap(starterMap);
     await saver.flush();
-    expect((await store.getMap(entry.id))?.edited).toBe(true);
+    expect((await store.getMap(entry.id))?.editedHere).toBe(true);
   });
 
   it("starts a new episode empty, with one map or with the featured maps", () => {

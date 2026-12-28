@@ -48,10 +48,8 @@ export interface EpisodeMap {
   intertext?: string;
   editedAt: number;
   mapRevision: number;
-  // Set by an edit made in this browser, not by one from the live link.
-  edited?: boolean;
-  // The featured map this one began as.
-  copyOf?: string;
+  editedHere?: boolean;
+  copyOfFeatured?: string;
   map: GameMap;
   broken?: boolean;
   cloud?: CloudLink;
@@ -293,7 +291,7 @@ export function copyFeatured(
       par: featured.par,
       sky: featured.sky,
     }),
-    copyOf: featured.id,
+    copyOfFeatured: featured.id,
   };
 }
 
@@ -306,8 +304,6 @@ export function featuredSlot(
   return slots.includes(featured.slot) ? featured.slot : slots.at(0);
 }
 
-// The landing page's button can be pressed again and again, so it comes back
-// to the copy it made before. A full episode gets a new one beside it.
 export async function openFeaturedCopy(
   store: EpisodeStore,
   featured: FeaturedMap,
@@ -320,7 +316,7 @@ export async function openFeaturedCopy(
   );
   let entry = lists
     .flat()
-    .filter((item) => item.copyOf === featured.id && !item.broken)
+    .filter((item) => item.copyOfFeatured === featured.id && !item.broken)
     .toSorted((a, b) => b.editedAt - a.editedAt)
     .at(0);
   if (!entry) {
@@ -442,7 +438,7 @@ export function createMapSaver(
           map: { ...map, name: entry.map.name },
           mapRevision: entry.mapRevision + 1,
           editedAt: Date.now(),
-          ...(!isRemote && { edited: true }),
+          ...(!isRemote && { editedHere: true }),
           ...(entry.cloud && {
             cloud:
               cloudRevision !== undefined

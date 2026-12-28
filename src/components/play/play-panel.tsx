@@ -185,7 +185,6 @@ export function GameView({
   // A room's host sets its skill for everyone, and the editor's Balance card
   // describes playtests on Medium.
   const canPickSkill = !coop && !canEdit;
-  // Within a page, the page has the buttons until the game fills the screen.
   const isInline = exit === "page" && !fullscreen;
   const skill = coop?.skill ?? (canPickSkill ? pickedSkill : "medium");
 
@@ -589,8 +588,7 @@ function GameSession({
     asksToTurn ||
     menuOpen ||
     holdsGame(capture);
-  // The screen is still black until the level's clock runs, which waits while
-  // the game is held.
+  // The engine draws black until its first tic, which waits while it's held.
   const isShown = Boolean(status?.inLevel && (status.tics > 0 || gameHeld));
   React.useEffect(() => {
     if (isShown) reportStart();

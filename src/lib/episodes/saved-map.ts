@@ -12,13 +12,12 @@ export interface SavedMapRecord {
   slot: string;
   editedAt: number;
   mapRevision: number;
-  edited?: boolean;
+  editedHere?: boolean;
   cloud?: unknown;
   map: { name?: string };
 }
 
-// Reads what the editor saved without opening its store, which would create
-// the first episode's database and ask the browser to keep it.
+// Opening the editor's store would create its database and ask to keep it.
 export async function readSavedMap() {
   const database = await openExisting();
   if (!database) return null;
@@ -29,12 +28,12 @@ export async function readSavedMap() {
   }
 }
 
-// Maps saved before edits were marked have only their revision to go by, and
-// a shared map's also counts edits other people made.
+// A shared map's revision also counts edits other people made.
 export function latestEdited(records: SavedMapRecord[]): SavedMap | null {
   const latest = records
     .filter(
-      (record) => record.edited || (record.mapRevision > 0 && !record.cloud),
+      (record) =>
+        record.editedHere || (record.mapRevision > 0 && !record.cloud),
     )
     .toSorted((a, b) => b.editedAt - a.editedAt)
     .at(0);

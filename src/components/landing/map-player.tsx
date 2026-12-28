@@ -68,7 +68,6 @@ export function MapPlayer({ id, title }: MapPlayerProps) {
     stage?.querySelector("canvas")?.focus();
   };
 
-  // The game or the button that had the focus is gone.
   React.useEffect(() => {
     if (status !== "stopped" && status !== "failed") return;
     const focused = document.activeElement;
@@ -76,7 +75,6 @@ export function MapPlayer({ id, title }: MapPlayerProps) {
       playRef.current?.focus({ preventScroll: true });
   }, [status]);
 
-  // A turned phone lays the page out again and leaves the game elsewhere.
   React.useEffect(() => {
     if (!isActive) return;
     const onTurn = () =>
@@ -85,7 +83,6 @@ export function MapPlayer({ id, title }: MapPlayerProps) {
     return () => screen.orientation.removeEventListener("change", onTurn);
   }, [isActive]);
 
-  // The mouse wheel would scroll the page under a game that has the mouse.
   React.useEffect(() => {
     if (status !== "playing") return;
     const onWheel = (event: WheelEvent) => {
@@ -96,7 +93,6 @@ export function MapPlayer({ id, title }: MapPlayerProps) {
   }, [status]);
 
   return (
-    // Shift+Tab out of the game goes to its buttons, so they come first.
     <div className="flex flex-col-reverse">
       <div className="mt-4 flex flex-wrap items-center gap-x-4 md:min-h-10">
         <h2 className="text-[21px] leading-6 font-semibold">{title}</h2>
@@ -211,7 +207,7 @@ function PlayingControls({ onStop, onFillScreen }: PlayingControlsProps) {
       <p className="text-muted-foreground max-md:w-full">
         {isTouch
           ? "Drag on the left to move, on the right to turn."
-          : "WASD to move. Click to fire. Esc to stop."}
+          : "WASD to move. Click to fire. Esc frees the mouse, then stops."}
       </p>
       <div className="flex gap-2 max-md:mt-2.5 max-md:w-full md:ml-auto">
         <button

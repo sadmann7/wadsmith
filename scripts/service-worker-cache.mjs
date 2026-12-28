@@ -34,7 +34,6 @@ export function fetchOptions(key) {
   return { cache: isShared(key) ? "default" : "no-cache" };
 }
 
-// Every other route loads the editor, which reads the address itself.
 export function shellFor(pathname, shells) {
   const path = pathname.replace(/\/+$/, "") || "/";
   return shells.includes(path) ? path : "/editor";

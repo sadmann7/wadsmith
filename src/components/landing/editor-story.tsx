@@ -17,8 +17,7 @@ const steps = [
   "Let a friend help",
 ];
 
-// Seconds at which each step starts in each recording.
-const recordings = {
+const stepStartSeconds = {
   "editor-dark": [0, 2.8, 6.6, 27.25, 32.2],
   "editor-light": [0, 2.8, 6.6, 28.65, 33.6],
   "editor-phone-dark": [0, 2.8, 6.6, 19.95, 24.9],
@@ -40,7 +39,7 @@ export function EditorStory() {
   const recording = isPhone
     ? (`editor-phone-${theme}` as const)
     : (`editor-${theme}` as const);
-  const starts = recordings[recording];
+  const starts = stepStartSeconds[recording];
   const isOn = choice ? choice === "play" : !isStill;
   const isPlaying = isOn && isInView;
   if (isPlaying && !isLoaded) setIsLoaded(true);

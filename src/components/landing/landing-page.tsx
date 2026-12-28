@@ -43,9 +43,7 @@ const moreMaps = [
   },
 ];
 
-// Hides the buttons before the first paint, only in a browser that has used
-// the editor, until the page knows which ones to show.
-const checkScript = `(async()=>{const root=document.documentElement;root.dataset.savedMap="checking";try{const list=await indexedDB.databases();if(!list.some((item)=>item.name===${JSON.stringify(databaseName)}))root.dataset.savedMap="none"}catch{}})()`;
+const hideActionsUntilChecked = `(async()=>{const root=document.documentElement;root.dataset.savedMap="checking";try{const list=await indexedDB.databases();if(!list.some((item)=>item.name===${JSON.stringify(databaseName)}))root.dataset.savedMap="none"}catch{}})()`;
 
 const wrap = "mx-auto w-full max-w-[1360px] px-4 md:px-10";
 const headingFont =
@@ -81,7 +79,9 @@ export function LandingPage() {
               Wadsmith is a Doom map editor that runs in your browser.
               <span className="md:hidden"> Free, no account needed.</span>
             </p>
-            <script dangerouslySetInnerHTML={{ __html: checkScript }} />
+            <script
+              dangerouslySetInnerHTML={{ __html: hideActionsUntilChecked }}
+            />
             <HeroActions />
           </div>
           <HeroMap
