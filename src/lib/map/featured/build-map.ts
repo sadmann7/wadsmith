@@ -41,7 +41,7 @@ interface SwitchSpec {
   door?: string;
 }
 
-interface LineSpec {
+export interface LineSpec {
   wall: [Corner, Corner];
   settings: LineSettings;
 }

@@ -1,4 +1,34 @@
-import { buildMap } from "./build-map";
+import { buildMap, type Corner, type LineSpec } from "./build-map";
+
+const westLava: Corner[] = [
+  [-64, -576],
+  [-240, -576],
+  [-576, -240],
+  [-576, 240],
+  [-240, 576],
+  [-64, 576],
+  [-64, 224],
+  [-96, 224],
+  [-224, 96],
+  [-224, -96],
+  [-96, -224],
+  [-64, -224],
+];
+const eastLava: Corner[] = [
+  [64, -576],
+  [240, -576],
+  [576, -240],
+  [576, 240],
+  [240, 576],
+  [64, 576],
+  [64, 224],
+  [96, 224],
+  [224, 96],
+  [224, -96],
+  [96, -224],
+  [64, -224],
+];
+const causewaysTag = 1;
 
 export const cinderChapel = buildMap({
   name: "Cinder Chapel",
@@ -51,51 +81,25 @@ export const cinderChapel = buildMap({
     },
     {
       name: "",
-      points: [
-        [-64, -576],
-        [-240, -576],
-        [-576, -240],
-        [-576, 240],
-        [-240, 576],
-        [-64, 576],
-        [-64, 224],
-        [-96, 224],
-        [-224, 96],
-        [-224, -96],
-        [-96, -224],
-        [-64, -224],
-      ],
+      points: westLava,
       floor: -56,
       ceiling: 256,
       light: 240,
       floorTexture: "LAVA1",
       ceilingTexture: "F_SKY1",
       wallTexture: "ROCKRED1",
-      effect: "damage-20",
+      effect: "damage-10",
     },
     {
       name: "",
-      points: [
-        [64, -576],
-        [240, -576],
-        [576, -240],
-        [576, 240],
-        [240, 576],
-        [64, 576],
-        [64, 224],
-        [96, 224],
-        [224, 96],
-        [224, -96],
-        [96, -224],
-        [64, -224],
-      ],
+      points: eastLava,
       floor: -56,
       ceiling: 256,
       light: 240,
       floorTexture: "LAVA1",
       ceilingTexture: "F_SKY1",
       wallTexture: "ROCKRED1",
-      effect: "damage-20",
+      effect: "damage-10",
     },
     {
       name: "Causeway",
@@ -111,6 +115,7 @@ export const cinderChapel = buildMap({
       floorTexture: "MFLR8_1",
       ceilingTexture: "F_SKY1",
       wallTexture: "GSTONE1",
+      tag: causewaysTag,
     },
     {
       name: "",
@@ -126,6 +131,7 @@ export const cinderChapel = buildMap({
       floorTexture: "MFLR8_1",
       ceilingTexture: "F_SKY1",
       wallTexture: "GSTONE1",
+      tag: causewaysTag,
     },
     {
       name: "",
@@ -482,12 +488,29 @@ export const cinderChapel = buildMap({
     { kind: "imp", at: [416, -496], angle: 135 },
     { kind: "cacodemon", at: [-352, 0], angle: 45 },
     { kind: "cacodemon", at: [352, 0], angle: 120 },
-    { kind: "revenant", at: [0, -984], angle: 90 },
-    { kind: "imp", at: [-1080, -144], angle: 90, ambush: true },
-    { kind: "imp", at: [-880, -144], angle: 90, ambush: true },
-    { kind: "zombieman", at: [-1104, 600], angle: 270 },
-    { kind: "chaingunner", at: [1024, 0], angle: 180 },
-    { kind: "imp", at: [592, -1024], angle: 180 },
+    { kind: "revenant", at: [0, -984], angle: 90, skills: ["hard"] },
+    {
+      kind: "imp",
+      at: [-1080, -144],
+      angle: 90,
+      ambush: true,
+      skills: ["medium", "hard"],
+    },
+    {
+      kind: "imp",
+      at: [-880, -144],
+      angle: 90,
+      ambush: true,
+      skills: ["medium", "hard"],
+    },
+    { kind: "zombieman", at: [-1104, 600], angle: 270, skills: ["hard"] },
+    { kind: "chaingunner", at: [1024, 0], angle: 180, skills: ["hard"] },
+    { kind: "imp", at: [592, -1024], angle: 180, skills: ["hard"] },
+    { kind: "soulsphere", at: [0, 1064], skills: ["easy", "medium"] },
+    { kind: "blue-armor", at: [-110, 1036] },
+    { kind: "medikit", at: [110, 1036] },
+    { kind: "medikit", at: [-110, 972] },
+    { kind: "medikit", at: [110, 972] },
     { kind: "medikit", at: [-672, 300] },
     { kind: "medikit", at: [672, 300] },
     { kind: "medikit", at: [0, -400] },
@@ -505,6 +528,7 @@ export const cinderChapel = buildMap({
     },
   ],
   lines: [
+    ...[westLava, eastLava].flatMap(lowerCausewaysOnFall),
     {
       wall: [
         [32, -1152],
@@ -516,3 +540,17 @@ export const cinderChapel = buildMap({
     },
   ],
 });
+
+function lowerCausewaysOnFall(lava: Corner[]): LineSpec[] {
+  return lava.map((corner, side) => ({
+    wall: [corner, lava[(side + 1) % lava.length]],
+    settings: {
+      action: {
+        kind: "lift-fast",
+        trigger: "walk",
+        repeat: true,
+        tag: causewaysTag,
+      },
+    },
+  }));
+}

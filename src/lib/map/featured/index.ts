@@ -123,7 +123,7 @@ export const featuredMaps: FeaturedMap[] = [
     slot: "MAP08",
     mode: "single",
     players: { min: 1, max: 1 },
-    skill: "Hard",
+    skill: "Medium",
     par: 240,
     sky: "SKY3",
     blurb:
