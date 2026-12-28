@@ -7,6 +7,7 @@ import { runAgentAction } from "@/lib/editor/agent-actions";
 import { thingCatalog } from "@/lib/map/catalog";
 import { addSwitchInRoom, updateSwitch } from "@/lib/map/edit";
 import { featuredMaps } from "@/lib/map/featured";
+import { cinderChapel } from "@/lib/map/featured/cinder-chapel";
 import { theBasics } from "@/lib/map/featured/the-basics";
 import { starterMap } from "@/lib/map/starter-map";
 import { testMap } from "@/lib/map/test-map";
@@ -44,6 +45,40 @@ describe.skipIf(!ready)("featured maps in the engine", () => {
       }, 30_000);
     }
   }
+});
+
+describe.skipIf(!ready)("Cinder Chapel's lava", () => {
+  it.each([
+    { from: "the middle of the lava", x: -300, backsUp: false },
+    { from: "against a raised causeway", x: -81, backsUp: true },
+  ])(
+    "lifts the player out from $from",
+    async ({ x, backsUp }) => {
+      const game = await launch({
+        ...cinderChapel,
+        things: cinderChapel.things
+          .filter((thing) => thing.kind === "player")
+          .map((thing) => ({ ...thing, x, y: 400, angle: 0 })),
+      });
+      await waitForPlay(game);
+      await play(game, 4000);
+      if (backsUp) {
+        game.key(true, doomKeys.down);
+        await play(game, 400);
+        game.key(false, doomKeys.down);
+      }
+      game.key(true, doomKeys.up);
+      await play(game, 4000, () => game.status().x > -48);
+      game.key(false, doomKeys.up);
+      await play(game, 4000);
+      const { health } = game.status();
+      expect(Math.abs(game.status().x)).toBeLessThan(64);
+      expect(health).toBeGreaterThan(0);
+      await play(game, 2000);
+      expect(game.status().health).toBe(health);
+    },
+    30_000,
+  );
 });
 
 describe.skipIf(!ready)("fast actions in the engine", () => {

@@ -28,6 +28,26 @@ const eastLava: Corner[] = [
   [96, -224],
   [64, -224],
 ];
+const westCrossings: [Corner, Corner][] = [
+  [
+    [-96, -560],
+    [-96, -224],
+  ],
+  [
+    [-96, 224],
+    [-96, 560],
+  ],
+];
+const eastCrossings: [Corner, Corner][] = [
+  [
+    [96, -560],
+    [96, -224],
+  ],
+  [
+    [96, 224],
+    [96, 560],
+  ],
+];
 const causewaysTag = 1;
 
 export const cinderChapel = buildMap({
@@ -82,6 +102,7 @@ export const cinderChapel = buildMap({
     {
       name: "",
       points: westLava,
+      details: westCrossings,
       floor: -56,
       ceiling: 256,
       light: 240,
@@ -93,6 +114,7 @@ export const cinderChapel = buildMap({
     {
       name: "",
       points: eastLava,
+      details: eastCrossings,
       floor: -56,
       ceiling: 256,
       light: 240,
@@ -528,7 +550,12 @@ export const cinderChapel = buildMap({
     },
   ],
   lines: [
-    ...[westLava, eastLava].flatMap(lowerCausewaysOnFall),
+    ...[
+      ...outline(westLava),
+      ...westCrossings,
+      ...outline(eastLava),
+      ...eastCrossings,
+    ].map(lowerCauseways),
     {
       wall: [
         [32, -1152],
@@ -541,9 +568,16 @@ export const cinderChapel = buildMap({
   ],
 });
 
-function lowerCausewaysOnFall(lava: Corner[]): LineSpec[] {
-  return lava.map((corner, side) => ({
-    wall: [corner, lava[(side + 1) % lava.length]],
+function outline(corners: Corner[]): [Corner, Corner][] {
+  return corners.map((corner, side) => [
+    corner,
+    corners[(side + 1) % corners.length],
+  ]);
+}
+
+function lowerCauseways(wall: [Corner, Corner]): LineSpec {
+  return {
+    wall,
     settings: {
       action: {
         kind: "lift-fast",
@@ -552,5 +586,5 @@ function lowerCausewaysOnFall(lava: Corner[]): LineSpec[] {
         tag: causewaysTag,
       },
     },
-  }));
+  };
 }
